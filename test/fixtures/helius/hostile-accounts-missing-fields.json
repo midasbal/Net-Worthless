@@ -1,0 +1,62 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "synthetic-hostile",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T19:30:00Z",
+  "script": "hand-made (not captured from a live upstream)",
+  "note": "accounts with missing data, missing tokenAmount and missing state",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getTokenAccountsByOwner",
+   "params": [
+    "<wallet>",
+    {
+     "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+    },
+    {
+     "encoding": "jsonParsed"
+    }
+   ]
+  }
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "context": {
+     "slot": 1
+    },
+    "value": [
+     {
+      "pubkey": "11111111111111111111111111111111",
+      "account": {
+       "lamports": 2039280
+      }
+     },
+     {
+      "pubkey": "22222222222222222222222222222222",
+      "account": {
+       "data": {
+        "parsed": {
+         "info": {
+          "mint": "So11111111111111111111111111111111111111112"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  }
+ }
+}

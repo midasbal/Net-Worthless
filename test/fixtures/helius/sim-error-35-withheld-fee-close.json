@@ -1,0 +1,108 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T16:08:55.980Z",
+  "script": "ideation/scripts/r02_helius_sim.mjs",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "simulateTransaction",
+   "params": [
+    "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAEEN+OEjUIJJEN2PekkPtBwfSvXKteq2ihWQFd1OYrgC3GApq2QocElsGVKD2vlmEuCJrxfeN+cHSbFT/h0wpM4BreC4i6gKKX/YkipagMMB8RtCU/qMJur2Cpiasx6FZ6/Bt324e51j94YQl285GzN2rYa/E2DuQ0n/r35KNihi/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIDAwECAAoPpoYAAAAAAAACAwMBAAABCQ==",
+    {
+     "encoding": "base64",
+     "sigVerify": false,
+     "replaceRecentBlockhash": true,
+     "commitment": "confirmed"
+    }
+   ]
+  },
+  "note": "close of a Token-2022 account with a withheld transfer fee (expected: custom error 35)"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "result": {
+    "context": {
+     "apiVersion": "4.5.0-rc.1",
+     "slot": 478243577
+    },
+    "value": {
+     "accounts": null,
+     "err": {
+      "InstructionError": [
+       1,
+       {
+        "Custom": 35
+       }
+      ]
+     },
+     "fee": 5000,
+     "innerInstructions": null,
+     "loadedAccountsDataSize": 1382877,
+     "loadedAddresses": {
+      "readonly": [],
+      "writable": []
+     },
+     "logs": [
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb invoke [1]",
+      "Program log: Instruction: BurnChecked",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb consumed 2241 of 400000 compute units",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb success",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb invoke [1]",
+      "Program log: Instruction: CloseAccount",
+      "Program log: Error: An account can only be closed if its withheld fee balance is zero, harvest fees to the mint and try again",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb consumed 1743 of 397759 compute units",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb failed: custom program error: 0x23"
+     ],
+     "postBalances": [129451775, 2157600, 316968498, 75027702],
+     "postTokenBalances": [
+      {
+       "accountIndex": 1,
+       "mint": "DMMN3GPnmaejWSgmMK2vEu7N3whPC1HjmkXHWGcCcjen",
+       "owner": "4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW",
+       "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+       "uiTokenAmount": {
+        "amount": "34470",
+        "decimals": 2,
+        "uiAmount": 344.7,
+        "uiAmountString": "344.7"
+       }
+      }
+     ],
+     "preBalances": [129456775, 2157600, 316968498, 75027702],
+     "preTokenBalances": [
+      {
+       "accountIndex": 1,
+       "mint": "DMMN3GPnmaejWSgmMK2vEu7N3whPC1HjmkXHWGcCcjen",
+       "owner": "4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW",
+       "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+       "uiTokenAmount": {
+        "amount": "34470",
+        "decimals": 2,
+        "uiAmount": 344.7,
+        "uiAmountString": "344.7"
+       }
+      }
+     ],
+     "replacementBlockhash": {
+      "blockhash": "22mfERhMrjXqRE7JjCKBcDgHuYv99Syv9ehA9A1tCyPH",
+      "lastValidBlockHeight": 456252876
+     },
+     "returnData": null,
+     "unitsConsumed": 3984
+    }
+   },
+   "id": 1
+  }
+ }
+}

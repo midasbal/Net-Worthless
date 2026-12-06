@@ -12,6 +12,9 @@ const layers = {
   server: ['client', 'ui', 'app'],
 };
 
+const bigJs = { name: 'big.js', message: 'big.js is imported only by src/core/money.ts; use its functions (R0.4).' };
+const fullZod = ['zod', 'zod/v3', 'zod/v4'].map((name) => ({ name, message: 'Code that can reach the browser imports zod/mini; the full build is for src/server only (R0.3).' }));
+
 export default defineConfig([
   ...nextVitals,
   ...nextTypescript,
@@ -42,5 +45,33 @@ export default defineConfig([
         },
       ],
     },
+  },
+  // Exact money (roadmap R0.4, rule X1). Money paths are every file in src/core, src/server and src/client:
+  // no Number(), parseFloat, .toNumber() or `uiAmount` (a float; `uiAmountString` is fine). src/ui and src/app only
+  // format values that core/money produced, and scripts and tests are not product code, so they are outside the rule.
+  // The allowlist is empty: nothing in the money paths needs these, and a new entry must name its reason here.
+  {
+    files: ['src/core/**/*.ts', 'src/server/**/*.ts', 'src/client/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: "CallExpression[callee.name='Number']", message: 'No Number() on a money path: use core/money (X1).' },
+        { selector: "CallExpression[callee.name='parseFloat']", message: 'No parseFloat on a money path: use parseDecimal from core/money (X1).' },
+        { selector: "CallExpression[callee.object.name='Number'][callee.property.name='parseFloat']", message: 'No Number.parseFloat on a money path: use parseDecimal from core/money (X1).' },
+        { selector: "CallExpression[callee.property.name='toNumber']", message: 'No .toNumber() on a money path (X1).' },
+        { selector: "MemberExpression[property.name='uiAmount'], MemberExpression[property.value='uiAmount'], Property[key.name='uiAmount'], Property[key.value='uiAmount']", message: 'uiAmount is a float: use the raw amount, or uiAmountString for interest-bearing and scaled mints (X1).' },
+      ],
+    },
+  },
+  // big.js stays behind core/money; client-reachable code imports zod/mini only (the full build is for src/server).
+  {
+    files: ['**/*.{ts,tsx,mts,mjs}'],
+    ignores: ['src/core/money.ts'],
+    rules: { 'no-restricted-imports': ['error', { paths: [bigJs] }] },
+  },
+  {
+    files: ['src/core/**/*.ts', 'src/client/**/*.ts', 'src/ui/**/*.{ts,tsx}', 'src/app/**/*.{ts,tsx}'],
+    ignores: ['src/core/money.ts'],
+    rules: { 'no-restricted-imports': ['error', { paths: [bigJs, ...fullZod] }] },
   },
 ]);

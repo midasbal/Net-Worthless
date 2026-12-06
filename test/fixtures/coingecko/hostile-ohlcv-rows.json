@@ -1,0 +1,48 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "synthetic-hostile",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/onchain/networks/solana/pools/{pool}/ohlcv/day",
+  "query": {},
+  "capturedAt": "2026-12-06T19:30:00Z",
+  "script": "hand-made (not captured from a live upstream)",
+  "note": "candle rows of the wrong length, strings, null, negative and huge numbers, timestamps as strings, unsorted and duplicated timestamps"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "data": {
+    "id": "x",
+    "type": "ohlcv_request_response",
+    "attributes": {
+     "ohlcv_list": [
+      [1796515200, 1, 2, 0.5, 1.5],
+      [
+       "1796428800",
+       1,
+       2,
+       0.5,
+       1.5,
+       10
+      ],
+      [
+       1796342400,
+       null,
+       2,
+       0.5,
+       1.5,
+       10
+      ],
+      [1796342400, 1e+308, -2, 0.5, 1.5, -10],
+      [1796256000, 1, 2, 0.5, 1.5, 10]
+     ]
+    }
+   }
+  }
+ }
+}

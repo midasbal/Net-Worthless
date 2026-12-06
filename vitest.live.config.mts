@@ -1,10 +1,13 @@
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { defineConfig } from 'vitest/config';
 
 const dir = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const require = createRequire(import.meta.url);
 
-// Offline suite: recorded fixtures only, no network (roadmap rule X8: well under a minute).
+// Live suite (test:live): single, cheap runs against real upstreams, run by the builder, never by CI.
 export default defineConfig({
   resolve: {
     alias: {
@@ -12,11 +15,12 @@ export default defineConfig({
       '@server': dir('./src/server'),
       '@client': dir('./src/client'),
       '@ui': dir('./src/ui'),
+      'server-only': join(dirname(require.resolve('server-only')), 'empty.js'),
     },
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
-    exclude: ['node_modules/**', 'tests/live/**'],
+    include: ['test/live/**/*.live.test.ts'],
+    testTimeout: 30_000,
   },
 });

@@ -1,0 +1,86 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { assertClean, redact } from './secrets.mjs';
+
+export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+export const RAW_DIR = join(ROOT, '.raw-capture');
+export const FIXTURE_DIR = join(ROOT, 'test', 'fixtures');
+
+const CALL_CAPS = { coingecko: 40, helius: 20, jupiter: 12 };
+const COUNTS_FILE = join(RAW_DIR, 'calls.json');
+
+function writeText(path, text) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+
+/** Counts a live request against the per-upstream cap; the counter persists across runs in the raw buffer. */
+export function spend(upstream, n = 1) {
+  const counts = existsSync(COUNTS_FILE) ? JSON.parse(readFileSync(COUNTS_FILE, 'utf8')) : {};
+  const used = counts[upstream] ?? 0;
+  if (used + n > CALL_CAPS[upstream]) throw new Error(`${upstream} request budget (${CALL_CAPS[upstream]}) exhausted`);
+  counts[upstream] = used + n;
+  writeText(COUNTS_FILE, JSON.stringify(counts, null, 1));
+  return counts[upstream];
+}
+
+export function callCounts() {
+  return existsSync(COUNTS_FILE) ? JSON.parse(readFileSync(COUNTS_FILE, 'utf8')) : {};
+}
+
+const HEADER_ALLOWLIST = new Set(['content-type', 'cache-control', 'x-ratelimit-current', 'x-ratelimit-remaining', 'x-ratelimit-reset']);
+
+export function pickHeaders(headers) {
+  const out = {};
+  for (const [key, value] of headers) if (HEADER_ALLOWLIST.has(key.toLowerCase())) out[key.toLowerCase()] = value;
+  return out;
+}
+
+/** Builds the fixture object. `request.body` and `query` must already be free of secrets. */
+export function buildFixture({ upstream, kind = 'recorded', origin, method, path, query = {}, requestBody, script, capturedAt, note, response }) {
+  const provenance = { upstream, kind, origin, method, path, query, capturedAt: capturedAt ?? new Date().toISOString(), script };
+  if (requestBody !== undefined) provenance.requestBody = requestBody;
+  if (note) provenance.note = note;
+  return { provenance, response };
+}
+
+/** Pretty JSON with arrays of plain numbers kept on one line (candle rows), so fixtures stay small and diff-friendly. */
+export function formatJson(value) {
+  return JSON.stringify(value, null, 1).replace(/\[\n\s*(-?[\d.eE+-]+(?:,\n\s*-?[\d.eE+-]+)*)\n\s*\]/g, (_m, body) => `[${body.replace(/,\n\s*/g, ', ')}]`);
+}
+
+/** Stage 1: write to the git-ignored raw buffer (redacted, then scanned). */
+export function writeRaw(upstream, name, fixture) {
+  const text = redact(formatJson(fixture));
+  const path = join(RAW_DIR, upstream, `${name}.json`);
+  assertClean(text, `raw ${upstream}/${name}`);
+  writeText(path, text + '\n');
+  return path;
+}
+
+/** Stage 2: only after a fresh scan of the raw file, copy it into test/fixtures. */
+export function promote(upstream, name) {
+  const raw = readFileSync(join(RAW_DIR, upstream, `${name}.json`), 'utf8');
+  assertClean(raw, `fixture ${upstream}/${name}`);
+  const dest = join(FIXTURE_DIR, upstream, `${name}.json`);
+  writeText(dest, raw);
+  return { dest, bytes: Buffer.byteLength(raw) };
+}
+
+export function capture(upstream, name, fixtureArgs) {
+  writeRaw(upstream, name, buildFixture({ upstream, ...fixtureArgs }));
+  return promote(upstream, name);
+}
+
+/** Parses a response text into the `response` block (JSON body when parseable, raw text otherwise). */
+export function responseBlock(status, headers, text) {
+  const block = { status, headers };
+  try {
+    block.body = JSON.parse(text);
+  } catch {
+    block.bodyText = text;
+  }
+  return block;
+}

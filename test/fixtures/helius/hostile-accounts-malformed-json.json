@@ -1,0 +1,34 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "synthetic-hostile",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T19:30:00Z",
+  "script": "hand-made (not captured from a live upstream)",
+  "note": "truncated JSON body (connection cut mid-response)",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getTokenAccountsByOwner",
+   "params": [
+    "<wallet>",
+    {
+     "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+    },
+    {
+     "encoding": "jsonParsed"
+    }
+   ]
+  }
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "bodyText": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"context\":{\"slot\":456000000},\"value\":[{\"pubkey\":\"4mAeCB"
+ }
+}

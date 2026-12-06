@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+
+import { ATTRIBUTION, BATCH, BREAKER, EXAMPLE_WALLETS, MARKET_RECORD, PRODUCT_NAME, SLIPPAGE_BPS, TAGLINE, THRESHOLDS } from '@core/constants';
+
+import { loadFixture } from './support/fixtures';
+
+interface CoinGeckoError {
+  status?: { error_code?: number; error_message?: string };
+}
+
+// The classification of SPEC 11 expressed over the constants, to prove the data and the recorded 401 bodies agree.
+function isCounted(status: number, body: CoinGeckoError): boolean {
+  if (BREAKER.counted.statuses.some((s) => s === status)) return true;
+  if (BREAKER.counted.statusRanges.some((r) => status >= r.from && status <= r.to)) return true;
+  if (status !== 401) return false;
+  const { errorCodes, messagePrefixes } = BREAKER.counted.authentication401;
+  const code = body.status?.error_code;
+  const message = body.status?.error_message ?? '';
+  return (code !== undefined && errorCodes.some((c) => c === code)) || messagePrefixes.some((prefix) => message.startsWith(prefix));
+}
+
+function recordedBody(name: string): { status: number; body: CoinGeckoError } {
+  const { status, body, bodyText } = loadFixture<CoinGeckoError>('coingecko', name).response;
+  return { status, body: body ?? (JSON.parse(bodyText ?? '{}') as CoinGeckoError) };
+}
+
+describe('constants', () => {
+  it('match the spec numbers', () => {
+    expect({ PRODUCT_NAME, TAGLINE, THRESHOLDS, BATCH, MARKET_RECORD, SLIPPAGE_BPS }).toEqual({
+      PRODUCT_NAME: 'Net Worthless',
+      TAGLINE: 'Net worth, less the worthless.',
+      THRESHOLDS: { dustUsd: '0.05', typedConsentUsd: '1', meaningfulDayUsd: '10', windowDays: 30, evidenceGapBps: 300, priceMovedBps: 100, sizeLadderBps: [1000, 100], mintTailChars: 4 },
+      BATCH: { maxClosesPerTransaction: 24, maxBurnClosePairsPerTransaction: 10, maxTransactionBytes: 1232, maxReplansPerRun: 2, computeLimitRatio: { numerator: 6, denominator: 5 }, maxSwapComputeUnits: 1_400_000 },
+      MARKET_RECORD: { maxPoolsForGate: 6, maxPagesPerPool: 8, maxPagingCallsPerToken: 12, maxGateCallsPerToken: 7, maxGateEvaluationsPerRun: 12, maxDisplayCallsPerSession: 40, gateEvidenceCacheMs: 600_000, quoteCacheMs: 60_000, ohlcvLimit: 1000, displayModePools: 2 },
+      SLIPPAGE_BPS: { options: [50, 100, 300], default: 100 },
+    });
+    expect(BREAKER.consecutiveFailures).toBe(3);
+    expect(BREAKER.windowMs).toBe(60_000);
+    expect(ATTRIBUTION.coingecko).toEqual({ text: 'Powered by Coingecko API', url: 'https://www.coingecko.com/en/api/?utm_source=networthless&utm_medium=referral' });
+    expect(EXAMPLE_WALLETS.map((w) => w.address)).toEqual([
+      'GfE9RfiszsSiXiryNM4JsuncczLoCGHqCFod2gK1kwCk',
+      'PEwvWiXaDwAN5yDJ18AYn8y892U1KkdqRSwE1UfJzqi',
+      '4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW',
+    ]);
+  });
+
+  it('the breaker data counts the recorded invalid-key and missing-key 401s and none of the others', () => {
+    const counted = (name: string) => {
+      const { status, body } = recordedBody(name);
+      return isCounted(status, body);
+    };
+    expect(counted('error-401-invalid-key-fake')).toBe(true);
+    expect(counted('error-401-missing-key')).toBe(true);
+    expect(counted('error-401-plan-restriction-10005')).toBe(false);
+    expect(counted('error-401-validation-holders-cap')).toBe(false);
+    expect(counted('error-400-validation-per-page')).toBe(false);
+    expect(counted('token-pools-unknown-404')).toBe(false);
+    expect([403, 500, 503, 599].map((s) => isCounted(s, {}))).toEqual([true, true, true, true]);
+    expect([400, 404, 429].map((s) => isCounted(s, {}))).toEqual([false, false, false]);
+  });
+});

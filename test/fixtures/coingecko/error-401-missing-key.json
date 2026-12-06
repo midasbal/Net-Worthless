@@ -1,0 +1,18 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/onchain/simple/networks/solana/token_price/So11111111111111111111111111111111111111112",
+  "query": {},
+  "capturedAt": "2026-12-06T14:03:08.408Z",
+  "script": "research survey: ideation/probes/d6_keyless.json (reused; headers were not recorded)",
+  "note": "request sent with no key at all: HTTP 401, error_code 401, \"Requests without API key are not allowed for this endpoint\""
+ },
+ "response": {
+  "status": 401,
+  "headers": {},
+  "bodyText": "{\"status\":{\"timestamp\":\"2026-12-06T14:03:08.408Z\",\"error_code\":401,\"error_message\":\"Requests without API key are not allowed for this endpoint. Sign up for an API plan at: https://www.coingecko.com/en/api/pricing.\"}}"
+ }
+}

@@ -1,2 +1,160 @@
-// Single source of the product name; every place that shows it reads this constant.
+// The one constants module (roadmap R0.3). Numbers come from SPEC.md; the section is named beside each group.
+// No secrets here: keys live only in the server environment (src/server/env.ts).
+// USD thresholds are decimal strings so they are compared as Decimal (rule X1); ratios are integer basis points.
+
+// SPEC 1: the product name is read from here everywhere.
 export const PRODUCT_NAME = 'Net Worthless';
+export const TAGLINE = 'Net worth, less the worthless.';
+export const SUBTITLE = 'See what your Solana wallet can really sell today, then take your rent back.';
+
+// SPEC 5 (attribution rules) and 10 (Jupiter). One string each, used everywhere.
+export const ATTRIBUTION = {
+  coingecko: {
+    text: 'Powered by Coingecko API',
+    url: 'https://www.coingecko.com/en/api/?utm_source=networthless&utm_medium=referral',
+  },
+  jupiter: { text: 'Powered by Jupiter', apiLabel: 'Metis' },
+} as const;
+
+// SPEC 4.2, 4.4-4.6, 6, 8.2. USD amounts as decimal strings.
+export const THRESHOLDS = {
+  /** Below this a holding is dust and is not quoted. */
+  dustUsd: '0.05',
+  /** At or above this a burn needs a typed confirmation (A15), and the size ladder applies (A4). */
+  typedConsentUsd: '1',
+  /** A day with at least this much traded counts as a meaningful trading day. */
+  meaningfulDayUsd: '10',
+  /** Length of the "recent trading" window and of "last trade is old". */
+  windowDays: 30,
+  /** An evidence line is mandatory unless the row is Sellable with a gap below this (basis points of the listed value). */
+  evidenceGapBps: 300,
+  /** A re-quote that moved by more than this since the row loaded requires a second click. */
+  priceMovedBps: 100,
+  /** Size ladder (A4): full balance, then these shares of it, in basis points. */
+  sizeLadderBps: [1000, 100],
+  /** Characters of the mint typed instead of the symbol when the symbol cannot be used (A15). */
+  mintTailChars: 4,
+} as const;
+
+// SPEC 9 (batching) and 10. Bytes bind before compute does.
+export const BATCH = {
+  maxClosesPerTransaction: 24,
+  maxBurnClosePairsPerTransaction: 10,
+  /** Hard ceiling for a serialised transaction. */
+  maxTransactionBytes: 1232,
+  maxReplansPerRun: 2,
+  /** Compute-unit limit is this ratio of the simulated units (6/5 = 1.2), capped for swaps. */
+  computeLimitRatio: { numerator: 6, denominator: 5 },
+  maxSwapComputeUnits: 1_400_000,
+} as const;
+
+// SPEC 4.3 and 6 (market record and the burn gate). Calls and ages.
+export const MARKET_RECORD = {
+  maxPoolsForGate: 6,
+  maxPagesPerPool: 8,
+  maxPagingCallsPerToken: 12,
+  /** Pool list (1) plus page 0 of up to 6 pools. */
+  maxGateCallsPerToken: 7,
+  maxGateEvaluationsPerRun: 12,
+  maxDisplayCallsPerSession: 40,
+  gateEvidenceCacheMs: 10 * 60 * 1000,
+  quoteCacheMs: 60 * 1000,
+  /** Day candles per request and the candle size: SPEC 4.3, step 1. */
+  ohlcvLimit: 1000,
+  displayModePools: 2,
+} as const;
+
+// SPEC 11 (A7): the CoinGecko circuit breaker, as data. R5.3 implements the classifier against these entries.
+// Recorded bodies (test/fixtures/coingecko): error-401-invalid-key-fake (10002), error-401-missing-key,
+// error-401-plan-restriction-10005, error-401-validation-holders-cap.
+export const BREAKER = {
+  consecutiveFailures: 3,
+  windowMs: 60 * 1000,
+  counted: {
+    /** HTTP 401 with one of these bodies is an authentication or key failure. */
+    authentication401: {
+      errorCodes: [10002],
+      messagePrefixes: ['Requests without API key'],
+    },
+    statuses: [403],
+    statusRanges: [{ from: 500, to: 599 }],
+    networkTimeout: true,
+  },
+  never: {
+    statuses: [400, 404, 429],
+    /** 401 plan restriction. */
+    errorCodes401: [10005],
+    /** Any other 401 message is a validation error (FB-08) and is not counted. */
+    otherAuthentication401Messages: true,
+  },
+  /** A 401 matching no recorded pattern counts only when it answers the breaker's own fixed probe. */
+  unrecognised401CountsOnHealthProbeOnly: true,
+} as const;
+
+// SPEC 4.6 and 9. Compute-unit price cap and the size margin have no number in the spec: they are set with the
+// transaction pipeline (R1.2 and R1.4), measured, not guessed here.
+export const SLIPPAGE_BPS = { options: [50, 100, 300], default: 100 } as const;
+
+// SPEC 10 (A2): the only RPC methods the proxy forwards.
+export const RPC_METHOD_ALLOWLIST = [
+  'getTokenAccountsByOwner',
+  'getTokenAccountsByOwnerV2',
+  'getBalance',
+  'simulateTransaction',
+  'sendTransaction',
+  'getSignatureStatuses',
+  'getLatestBlockhash',
+  'getBlockHeight',
+  'getTransaction',
+  'getMultipleAccounts',
+  'getPriorityFeeEstimate',
+] as const;
+
+// SPEC 4.1: public on-chain addresses of unknown holders, from the research probes (read-only examples).
+export const EXAMPLE_WALLETS = [
+  { id: 'tidy', label: 'Example: tidy wallet', address: 'GfE9RfiszsSiXiryNM4JsuncczLoCGHqCFod2gK1kwCk' },
+  { id: 'airdrop-heavy', label: 'Example: airdrop-heavy wallet', address: 'PEwvWiXaDwAN5yDJ18AYn8y892U1KkdqRSwE1UfJzqi' },
+  { id: 'spam-heavy', label: 'Example: spam-heavy wallet', address: '4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW' },
+] as const;
+
+// SPEC 8.1. Applied by the copy guard to product copy only; token names are user data and are never checked.
+export const FORBIDDEN_WORDS = [
+  'tax',
+  'taxable',
+  'gain',
+  'loss',
+  'deduction',
+  'profit',
+  'return on investment',
+  'rug',
+  'scam',
+  'spam',
+  'died',
+  'worthless-because',
+] as const;
+export const FORBIDDEN_PARTNERSHIP_PHRASES = [
+  'partner',
+  'official data partner',
+  'in collaboration with',
+  'endorsed by',
+  'recommended by',
+  'official',
+] as const;
+
+// SPEC 8.4. `{X}` is the rent to be returned, filled through core/money.
+export const BURN_CONFIRMATION_TEMPLATE =
+  "Burning permanently destroys these tokens. No market was found for them on CoinGecko or Jupiter, but that does not prove they are worthless: some tokens are receipts for something else (deposits, claims, memberships). If you aren't sure, keep them. Closing the account returns about {X} SOL.";
+
+// SPEC 9 and 10: the programs a transaction may call, and the wrapped SOL mint.
+export const PROGRAM_IDS = {
+  token: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+  token2022: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
+  associatedToken: 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
+  computeBudget: 'ComputeBudget111111111111111111111111111111',
+  system: '11111111111111111111111111111111',
+  jupiterV6: 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4',
+} as const;
+export const WRAPPED_SOL_MINT = 'So11111111111111111111111111111111111111112';
+
+// X4: caps for text that came from an upstream or from a token's own metadata.
+export const TEXT_LIMITS = { tokenName: 64, tokenSymbol: 16, generic: 128 } as const;

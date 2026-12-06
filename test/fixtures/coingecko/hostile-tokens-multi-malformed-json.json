@@ -1,0 +1,20 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "synthetic-hostile",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/onchain/networks/solana/tokens/multi/{addresses}",
+  "query": {},
+  "capturedAt": "2026-12-06T19:30:00Z",
+  "script": "hand-made (not captured from a live upstream)",
+  "note": "truncated JSON body"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "bodyText": "{\"data\":[{\"id\":\"solana_GFX1Zj\",\"type\":\"token\",\"attributes\":{\"address\":\"GFX1Zj"
+ }
+}

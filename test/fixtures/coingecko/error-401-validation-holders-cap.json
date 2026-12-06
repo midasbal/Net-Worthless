@@ -1,0 +1,29 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/onchain/networks/solana/tokens/JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN/top_holders",
+  "query": {
+   "holders": "50"
+  },
+  "capturedAt": "2026-12-06T11:57:34.573Z",
+  "script": "research survey: recon/samples/top_holders_over_cap.json (reused, raw)",
+  "note": "a validation error returned as HTTP 401 (holders=50 exceeds the Solana cap of 40)"
+ },
+ "response": {
+  "status": 401,
+  "headers": {
+   "cache-control": "max-age=30, public, must-revalidate, s-maxage=60",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "status": {
+    "timestamp": "2026-12-06T11:57:34.774+00:00",
+    "error_code": 401,
+    "error_message": "Your request exceeds the allowed max number for holders for Solana network (40)."
+   }
+  }
+ }
+}

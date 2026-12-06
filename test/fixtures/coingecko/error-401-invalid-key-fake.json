@@ -1,0 +1,26 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/onchain/networks/solana/tokens/GFX1ZjR2P15tmrSwow6FjyDYcEkoFb4p4gJCpLBjaxHD/info",
+  "query": {},
+  "capturedAt": "2026-12-06T16:09:32.946Z",
+  "script": "scripts/capture/coingecko.mjs",
+  "note": "the request carried an obviously fake placeholder key; records the authentication-failure body for the circuit breaker (SPEC 11)"
+ },
+ "response": {
+  "status": 401,
+  "headers": {
+   "cache-control": "private, max-age=0, no-store, no-cache, must-revalidate, post-check=0, pre-check=0",
+   "content-type": "application/json"
+  },
+  "body": {
+   "status": {
+    "error_code": 10002,
+    "error_message": "API Key Missing"
+   }
+  }
+ }
+}

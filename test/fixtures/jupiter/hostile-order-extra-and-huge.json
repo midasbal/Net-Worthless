@@ -1,0 +1,34 @@
+{
+ "provenance": {
+  "upstream": "jupiter",
+  "kind": "synthetic-hostile",
+  "origin": "https://api.jup.ag",
+  "method": "GET",
+  "path": "/swap/v2/order",
+  "query": {},
+  "capturedAt": "2026-12-06T19:30:00Z",
+  "script": "hand-made (not captured from a live upstream)",
+  "note": "unknown extra fields, outAmount as a number above 2^53, inAmount above 2^64, a transaction that is not base64, priceImpactPct \"NaN\""
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "inputMint": "x",
+   "outputMint": "y",
+   "inAmount": "18446744073709551616",
+   "outAmount": 1e+30,
+   "priceImpactPct": "NaN",
+   "slippageBps": "100",
+   "routePlan": {
+    "not": "an array"
+   },
+   "transaction": "not-base64!!",
+   "futureField": {
+    "a": [1, 2, 3]
+   }
+  }
+ }
+}

@@ -1,0 +1,79 @@
+{
+ "provenance": {
+  "upstream": "jupiter",
+  "kind": "recorded",
+  "origin": "https://api.jup.ag",
+  "method": "GET",
+  "path": "/swap/v2/order",
+  "query": {
+   "inputMint": "MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5",
+   "outputMint": "So11111111111111111111111111111111111111112",
+   "amount": "385236332"
+  },
+  "capturedAt": "2026-12-06T16:09:12.419Z",
+  "script": "scripts/capture/jupiter.mjs",
+  "note": "keyless quote-only request (no taker): success, transaction is null"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json",
+   "x-ratelimit-current": "1",
+   "x-ratelimit-remaining": "19",
+   "x-ratelimit-reset": "1796573362"
+  },
+  "body": {
+   "inputMint": "MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5",
+   "outputMint": "So11111111111111111111111111111111111111112",
+   "inAmount": "385236332",
+   "outAmount": "16547337",
+   "otherAmountThreshold": "16547337",
+   "swapMode": "ExactIn",
+   "slippageBps": 0,
+   "priceImpactPct": "0.005024739133248717",
+   "routePlan": [
+    {
+     "percent": 100,
+     "bps": 10000,
+     "usdValue": 1.0270777121227923,
+     "swapInfo": {
+      "ammKey": "5g1mPDQMYUc7ic4DwaSGHkvgdykbFZsjiswR8eKfdn8E",
+      "label": "JupiterZ",
+      "inputMint": "MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5",
+      "outputMint": "So11111111111111111111111111111111111111112",
+      "inAmount": "385236332",
+      "outAmount": "16547337"
+     }
+    }
+   ],
+   "feeMint": "So11111111111111111111111111111111111111112",
+   "feeBps": 10,
+   "transaction": null,
+   "gasless": true,
+   "jitOptimized": false,
+   "signatureFeeLamports": 0,
+   "signatureFeePayer": null,
+   "prioritizationFeeLamports": 0,
+   "prioritizationFeePayer": null,
+   "rentFeeLamports": 0,
+   "rentFeePayer": null,
+   "requestId": "01a24c1d-d194-7597-8c8b-26c52348e477",
+   "swapType": "rfq",
+   "router": "jupiterz",
+   "guaranteedPrice": true,
+   "quoteId": "4b0c8597-1067-544f-a42c-cdc3088e8f10",
+   "maker": "5g1mPDQMYUc7ic4DwaSGHkvgdykbFZsjiswR8eKfdn8E",
+   "taker": null,
+   "platformFee": {
+    "feeBps": 10,
+    "feeMint": "So11111111111111111111111111111111111111112"
+   },
+   "inUsdValue": 1.02194271656294,
+   "outUsdValue": 1.0270777121227923,
+   "swapUsdValue": 1.0270777121227923,
+   "priceImpact": 0.5024739133248717,
+   "mode": "ultra",
+   "totalTime": 47
+  }
+ }
+}

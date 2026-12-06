@@ -1,0 +1,30 @@
+{
+ "provenance": {
+  "upstream": "jupiter",
+  "kind": "recorded",
+  "origin": "https://api.jup.ag",
+  "method": "GET",
+  "path": "/swap/v2/order",
+  "query": {
+   "inputMint": "GFX1ZjR2P15tmrSwow6FjyDYcEkoFb4p4gJCpLBjaxHD",
+   "outputMint": "So11111111111111111111111111111111111111112",
+   "amount": "1000000"
+  },
+  "capturedAt": "2026-12-06T16:09:12.576Z",
+  "script": "scripts/capture/jupiter.mjs",
+  "note": "keyless quote-only request for a token Jupiter cannot quote: HTTP 400 \"Failed to get quotes\""
+ },
+ "response": {
+  "status": 400,
+  "headers": {
+   "content-type": "application/json",
+   "x-ratelimit-current": "2",
+   "x-ratelimit-remaining": "18",
+   "x-ratelimit-reset": "1796573362"
+  },
+  "body": {
+   "requestId": "01a24c1d-d1f5-768d-ad7e-6424e8b1fd2e",
+   "error": "Failed to get quotes"
+  }
+ }
+}

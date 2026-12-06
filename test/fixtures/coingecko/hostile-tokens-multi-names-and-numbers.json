@@ -1,0 +1,52 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "synthetic-hostile",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/onchain/networks/solana/tokens/multi/{addresses}",
+  "query": {},
+  "capturedAt": "2026-12-06T19:30:00Z",
+  "script": "hand-made (not captured from a live upstream)",
+  "note": "token names with control, bidi and zero-width characters, markup and a script tag; a javascript: image URL; 50+ digit decimals; scientific notation; a value above the double range; a negative reserve; words from the forbidden-word list used as token names (user data, not product copy)"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "data": [
+    {
+     "id": "solana_GFX1ZjR2P15tmrSwow6FjyDYcEkoFb4p4gJCpLBjaxHD",
+     "type": "token",
+     "attributes": {
+      "address": "GFX1ZjR2P15tmrSwow6FjyDYcEkoFb4p4gJCpLBjaxHD",
+      "name": "Free‮ SOL\u0000 <script>alert(1)</script><img src=x onerror=alert(1)>",
+      "symbol": "​SOL‭",
+      "decimals": 6,
+      "image_url": "javascript:alert(1)",
+      "price_usd": "0.000000000000000000000000000000000000000000000012345678901234567890",
+      "total_reserve_in_usd": "340282366920938463463374607431768211455.123",
+      "volume_usd": {
+       "h24": 1.5e+300
+      },
+      "market_cap_usd": null
+     }
+    },
+    {
+     "id": "solana_x",
+     "type": "token",
+     "attributes": {
+      "address": "x",
+      "name": "Gain Coin 💩",
+      "symbol": "TAX",
+      "price_usd": "1.2e-7",
+      "total_reserve_in_usd": "-5",
+      "fdv_usd": "1e400"
+     }
+    }
+   ]
+  }
+ }
+}

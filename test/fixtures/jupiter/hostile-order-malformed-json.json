@@ -1,0 +1,20 @@
+{
+ "provenance": {
+  "upstream": "jupiter",
+  "kind": "synthetic-hostile",
+  "origin": "https://api.jup.ag",
+  "method": "GET",
+  "path": "/swap/v2/order",
+  "query": {},
+  "capturedAt": "2026-12-06T19:30:00Z",
+  "script": "hand-made (not captured from a live upstream)",
+  "note": "truncated JSON body"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "bodyText": "{\"inputMint\":\"MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5\",\"outAmount\":\"1647"
+ }
+}

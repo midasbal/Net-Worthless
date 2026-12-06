@@ -1,0 +1,30 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/onchain/wallets/3yZVBT1EJdoFJUShFmb1B6cJS1K7x5NpZjjEKGwa6NjL/pnl",
+  "query": {
+   "networks": "solana",
+   "per_page": "500"
+  },
+  "capturedAt": "2026-12-06T11:37:52.367Z",
+  "script": "research survey: recon/samples/wallet_pnl_per_page500.json (reused, raw)",
+  "note": "a validation error returned as HTTP 400 with error_code 400 (documented code is 10014)"
+ },
+ "response": {
+  "status": 400,
+  "headers": {
+   "cache-control": "max-age=30, public, must-revalidate, s-maxage=60",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "status": {
+    "timestamp": "2026-12-06T11:37:52.476+00:00",
+    "error_code": 400,
+    "error_message": "Invalid per_page. must be an integer between 1 and 300 (inclusive)"
+   }
+  }
+ }
+}

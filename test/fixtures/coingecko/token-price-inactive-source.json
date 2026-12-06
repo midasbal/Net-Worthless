@@ -1,0 +1,49 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/onchain/simple/networks/solana/token_price/GFX1ZjR2P15tmrSwow6FjyDYcEkoFb4p4gJCpLBjaxHD,9vMJfxuKxXBoEa7rM12mYLMwTacLMLDJqHozw96WQL8i,J1wnHdKvP34fg7TtYdX63UPJMTdXNzJGEqfNJB22vKjU,BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x",
+  "query": {
+   "include_inactive_source": "true",
+   "include_total_reserve_in_usd": "true"
+  },
+  "capturedAt": "2026-12-06T16:09:32.142Z",
+  "script": "scripts/capture/coingecko.mjs",
+  "note": "onchain token_price with include_inactive_source: carries last_trade_timestamp of the price-source pool"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "cache-control": "max-age=0, private, must-revalidate",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "data": {
+    "id": "8c07e197-1251-47dd-83c6-e11dbb57e093",
+    "type": "simple_token_price",
+    "attributes": {
+     "token_prices": {
+      "9vMJfxuKxXBoEa7rM12mYLMwTacLMLDJqHozw96WQL8i": "0.0033748175871644473320501879643805157662807239775896438712790504",
+      "BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x": "1.2083003179",
+      "GFX1ZjR2P15tmrSwow6FjyDYcEkoFb4p4gJCpLBjaxHD": "0.0000354650338440066067194326430724",
+      "J1wnHdKvP34fg7TtYdX63UPJMTdXNzJGEqfNJB22vKjU": "0.213380391327639"
+     },
+     "total_reserve_in_usd": {
+      "9vMJfxuKxXBoEa7rM12mYLMwTacLMLDJqHozw96WQL8i": "1812.454886543491532026269506727931487703107696437327316814302487906578159342404626",
+      "BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x": "2.0012084554690217704",
+      "GFX1ZjR2P15tmrSwow6FjyDYcEkoFb4p4gJCpLBjaxHD": "1344.94659382987263387342814248909188061582468907626698577886152009878543602595813945136670691776",
+      "J1wnHdKvP34fg7TtYdX63UPJMTdXNzJGEqfNJB22vKjU": "442.130663175899707151668734"
+     },
+     "last_trade_timestamp": {
+      "9vMJfxuKxXBoEa7rM12mYLMwTacLMLDJqHozw96WQL8i": "1796570815",
+      "BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x": "1792387003",
+      "GFX1ZjR2P15tmrSwow6FjyDYcEkoFb4p4gJCpLBjaxHD": "1796571833",
+      "J1wnHdKvP34fg7TtYdX63UPJMTdXNzJGEqfNJB22vKjU": "1796537759"
+     }
+    }
+   }
+  }
+ }
+}

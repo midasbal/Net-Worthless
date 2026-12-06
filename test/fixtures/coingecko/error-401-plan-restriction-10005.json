@@ -1,0 +1,31 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/coins/solana/market_chart",
+  "query": {
+   "vs_currency": "usd",
+   "days": "5",
+   "interval": "5m"
+  },
+  "capturedAt": "2026-12-06T11:32:09.249Z",
+  "script": "research survey: recon/samples/mc_sol_5m.json (reused, raw)",
+  "note": "plan restriction returned as HTTP 401 with error_code 10005 (interval=5m is Enterprise-only)"
+ },
+ "response": {
+  "status": 401,
+  "headers": {
+   "cache-control": "no-cache",
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "status": {
+    "timestamp": "2026-12-06T11:32:09.334+00:00",
+    "error_code": 10005,
+    "error_message": "interval=5m is exclusive to Enterprise plan customers only. Contact for Enterprise plan enquiry: https://www.coingecko.com/en/api/pricing."
+   }
+  }
+ }
+}

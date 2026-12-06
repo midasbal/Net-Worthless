@@ -1,0 +1,38 @@
+{
+ "provenance": {
+  "upstream": "jupiter",
+  "kind": "synthetic-hostile",
+  "origin": "https://api.jup.ag",
+  "method": "GET",
+  "path": "/swap/v2/build",
+  "query": {},
+  "capturedAt": "2026-12-06T19:30:00Z",
+  "script": "hand-made (not captured from a live upstream)",
+  "note": "no swapInstruction, null lookup tables, a blockhash of the wrong length, instructions with a missing program id"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "inputMint": "x",
+   "outputMint": "y",
+   "inAmount": "1",
+   "outAmount": "1",
+   "computeBudgetInstructions": [
+    {
+     "accounts": [],
+     "data": "AA=="
+    }
+   ],
+   "setupInstructions": [],
+   "swapInstruction": null,
+   "addressesByLookupTableAddress": null,
+   "blockhashWithMetadata": {
+    "blockhash": [1, 2, 3],
+    "lastValidBlockHeight": "abc"
+   }
+  }
+ }
+}

@@ -1,0 +1,82 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T16:08:55.912Z",
+  "script": "ideation/scripts/r02_helius_sim.mjs",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "simulateTransaction",
+   "params": [
+    "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAEDN+OEjUIJJEN2PekkPtBwfSvXKteq2ihWQFd1OYrgC3EBHLIN8nezzn1SYpBbBJ9kxRVBAF7IJk9LFdWIRrdDGwbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCpAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAgMBAAABCQ==",
+    {
+     "encoding": "base64",
+     "sigVerify": false,
+     "replaceRecentBlockhash": true,
+     "commitment": "confirmed"
+    }
+   ]
+  },
+  "note": "a close of one empty SPL account (expected: success)"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "result": {
+    "context": {
+     "apiVersion": "4.5.0-rc.1",
+     "slot": 478243577
+    },
+    "value": {
+     "accounts": null,
+     "err": null,
+     "fee": 5000,
+     "innerInstructions": null,
+     "loadedAccountsDataSize": 109102,
+     "loadedAddresses": {
+      "readonly": [],
+      "writable": []
+     },
+     "logs": [
+      "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]",
+      "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 120 of 200000 compute units",
+      "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success"
+     ],
+     "postBalances": [131491055, 0, 241230698],
+     "postTokenBalances": [],
+     "preBalances": [129456775, 2039280, 241230698],
+     "preTokenBalances": [
+      {
+       "accountIndex": 1,
+       "mint": "27G8MtK7VtTcCHkpASjSDdkWWYfoqT6ggEuKidVJidD4",
+       "owner": "4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW",
+       "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+       "uiTokenAmount": {
+        "amount": "0",
+        "decimals": 6,
+        "uiAmount": 0,
+        "uiAmountString": "0"
+       }
+      }
+     ],
+     "replacementBlockhash": {
+      "blockhash": "22mfERhMrjXqRE7JjCKBcDgHuYv99Syv9ehA9A1tCyPH",
+      "lastValidBlockHeight": 456252876
+     },
+     "returnData": null,
+     "unitsConsumed": 120
+    }
+   },
+   "id": 1
+  }
+ }
+}

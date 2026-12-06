@@ -1,0 +1,69 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "synthetic-hostile",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T19:30:00Z",
+  "script": "hand-made (not captured from a live upstream)",
+  "note": "an extension name this app does not know, extra top-level and account fields, a close authority different from the owner"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "context": {
+     "slot": 1,
+     "apiVersion": "9.9.9"
+    },
+    "value": [
+     {
+      "pubkey": "55555555555555555555555555555555",
+      "account": {
+       "data": {
+        "parsed": {
+         "info": {
+          "mint": "So11111111111111111111111111111111111111112",
+          "owner": "4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW",
+          "state": "initialized",
+          "closeAuthority": "66666666666666666666666666666666",
+          "tokenAmount": {
+           "amount": "0",
+           "decimals": 6,
+           "uiAmount": 0,
+           "uiAmountString": "0"
+          },
+          "extensions": [
+           {
+            "extension": "someFutureExtension",
+            "state": {
+             "x": 1
+            }
+           }
+          ]
+         },
+         "type": "account"
+        },
+        "program": "spl-token",
+        "space": 165
+       },
+       "executable": false,
+       "lamports": 2039280,
+       "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+       "space": 165,
+       "futureField": [1, 2, 3]
+      }
+     }
+    ],
+    "unexpected": true
+   }
+  }
+ }
+}
