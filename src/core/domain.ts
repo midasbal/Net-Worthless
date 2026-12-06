@@ -62,6 +62,13 @@ export interface HoldingFlags {
   readonly approximate: boolean;
 }
 
+/**
+ * What CoinGecko's answer says about a token (R0.7 follow-up): `read` (a row was read), `unlisted` (the answer has no row for
+ * it) or `unreadable` (its row was malformed). An unreadable token is never priced, never "unlisted" and never "no market",
+ * so it cannot pass the burn gate, and it is left out of both header totals.
+ */
+export type MarketDataState = 'read' | 'unlisted' | 'unreadable';
+
 export interface Holding {
   readonly mint: Mint;
   readonly accounts: readonly [TokenAccount, ...TokenAccount[]];
@@ -74,6 +81,7 @@ export interface Holding {
   readonly blockedReasons: readonly BlockedReason[];
   /** What CoinGecko lists for the whole balance; null when unlisted or priced at nothing. */
   readonly listedValueUsd: Decimal | null;
+  readonly marketData: MarketDataState;
   readonly quote: QuoteResult;
 }
 

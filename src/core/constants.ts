@@ -102,7 +102,17 @@ export const UPSTREAM = {
   jitter: 0.25,
   coingecko: { origin: 'https://pro-api.coingecko.com', basePath: '/api/v3', timeoutMs: 10_000, perMinute: 450, burst: 30 },
   helius: { origin: 'https://mainnet.helius-rpc.com', timeoutMs: 15_000, perSecond: 10, sendPerSecond: 1, maxAttempts: 5, baseMs: 1_000, capMs: 30_000 },
-  jupiter: { origin: 'https://api.jup.ag', timeoutMs: 10_000, perSecond: 1 },
+  jupiter: {
+    origin: 'https://api.jup.ag',
+    timeoutMs: 10_000,
+    perSecond: 1,
+    // Keyless `/swap/v2/order` pacing (R0.7 follow-up), from measurement, not from a document: the answers carry a window of
+    // 20 requests that frees up 10 s after the first (x-ratelimit-current + remaining = 20 on 12 requests in 0.7 s), i.e. about
+    // 2 per second. The documented keyless limit is lower (0.5 per second, 30 per minute, https://dev.jup.ag/docs/api-rate-limit),
+    // and was not reached. We take half the observed window at once and half the observed rate after it; the headers and a
+    // 429 then govern (a 429 costs nothing: the limiter is a pure sliding window).
+    orderPacing: { perSecond: 1, burst: 10 },
+  },
   publicnode: { timeoutMs: 15_000, maxAccountsPerRead: 10 },
 } as const;
 

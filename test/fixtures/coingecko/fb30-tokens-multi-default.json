@@ -1,0 +1,58 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/onchain/networks/solana/tokens/multi/BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x",
+  "query": {
+   "include": "top_pools"
+  },
+  "capturedAt": "2026-12-06T18:53:03.888Z",
+  "script": "test/live/fb30.tmp.live.test.ts",
+  "note": "FB-30 re-check: the same token, the same second"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "access-control-allow-headers": "Origin, X-Requested-With, Content-Type, Accept, Authorization",
+   "access-control-allow-methods": "POST, PUT, DELETE, GET, OPTIONS",
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "link, per-page, total",
+   "cache-control": "max-age=30, public, must-revalidate, s-maxage=10",
+   "content-type": "application/json; charset=utf-8",
+   "vary": "Accept-Encoding, Origin"
+  },
+  "body": {
+   "data": [
+    {
+     "id": "solana_BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x",
+     "type": "token",
+     "attributes": {
+      "address": "BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x",
+      "name": "Orca",
+      "symbol": "ORCA",
+      "decimals": 6,
+      "image_url": "https://assets.geckoterminal.com/hxdp8vmr3glwgpo93uqvt43poaqs",
+      "coingecko_coin_id": null,
+      "total_supply": "9999999993959010000.0",
+      "normalized_total_supply": "9999999993959.01",
+      "price_usd": null,
+      "fdv_usd": null,
+      "total_reserve_in_usd": "2.0012084554690217704",
+      "volume_usd": {
+       "h24": "0.0"
+      },
+      "market_cap_usd": null
+     },
+     "relationships": {
+      "top_pools": {
+       "data": []
+      }
+     }
+    }
+   ],
+   "included": []
+  }
+ }
+}

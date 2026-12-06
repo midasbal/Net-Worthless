@@ -22,8 +22,9 @@ describe('CoinGecko client: the recorded answers', () => {
   it('tokens/multi: names, logos, exact prices, reserves and top pools; an unpriced token has null; the request is the Pro URL with the key header only', async () => {
     const mints = mintsOf('tokens-multi-top-pools');
     const { t, cg } = make([fx('tokens-multi-top-pools')]);
-    const tokens = await cg.tokensMulti(mints);
+    const { read: tokens, unreadable, unlisted } = await cg.tokensMulti(mints);
     expect(tokens).toHaveLength(4);
+    expect([unreadable, unlisted]).toEqual([[], []]);
     const gofx = tokens.find((x) => x.symbol === 'GOFX');
     expect(gofx).toMatchObject({ mint: GOFX, name: 'GooseFX', decimals: 9 });
     expect(gofx?.priceUsd?.toFixed()).toBe('0.00003546503384');
@@ -39,7 +40,7 @@ describe('CoinGecko client: the recorded answers', () => {
   it('token_price: exact decimal strings and the last-trade stamp', async () => {
     const mints = (loadFixture('coingecko', 'token-price-inactive-source').provenance.path.match(/token_price\/(.+)$/) ?? [])[1]?.split(',') ?? [];
     const { t, cg } = make([fx('token-price-inactive-source')]);
-    const prices = await cg.tokenPrices(mints);
+    const { read: prices } = await cg.tokenPrices(mints);
     const bbh = prices.find((p) => p.mint.startsWith('BBHxdV'));
     expect(bbh?.priceUsd?.toFixed()).toBe('1.2083003179');
     expect(bbh?.lastTradeAt).toBe(1792387003);
@@ -52,7 +53,8 @@ describe('CoinGecko client: the recorded answers', () => {
     const ust = (loadFixture('coingecko', 'token-pools-ust-page1').provenance.path.match(/tokens\/([^/]+)\/pools/) ?? [])[1] ?? '';
     const pools = make([fx('token-pools-ust-page1')]);
     const list = await pools.cg.tokenPools(ust);
-    expect(list).toHaveLength(20);
+    expect(list).toMatchObject({ state: 'ok' });
+    expect(list.pools).toHaveLength(20);
     expect(pools.t.calls[0]?.url).toContain('page=1&sort=h24_volume_usd_liquidity_desc');
     const sol = await make([fx('simple-price-sol')]).cg.solPrice();
     expect(sol.doubleSourced).toBe(true);
@@ -97,7 +99,7 @@ describe('CoinGecko client: hostile bodies are rejected whole', () => {
     if (!attributes) throw new Error('fixture shape');
     attributes['name'] = 'Free‮ SOL\u0000 <img src=x onerror=alert(1)>';
     attributes['image_url'] = 'https://evil.example/logo.png';
-    const [token] = await make([{ status: 200, body }]).cg.tokensMulti(mintsOf('tokens-multi-top-pools'));
+    const [token] = (await make([{ status: 200, body }]).cg.tokensMulti(mintsOf('tokens-multi-top-pools'))).read;
     expect(token?.name).toBe('Free SOL <img src=x onerror=alert(1)>');
     expect(token?.imageUrl).toBeNull();
   });
@@ -270,5 +272,91 @@ describe('CoinGecko client: the circuit breaker (SPEC 11)', () => {
     expect(text).not.toContain(KEY);
     expect(text).not.toContain(GOFX);
     expect(text).not.toContain('http');
+  });
+});
+
+describe('CoinGecko client: a malformed row is "data unreadable", never "unlisted" and never "no market"', () => {
+  type Body = { data: { id: string; attributes: Record<string, unknown>; relationships?: { top_pools?: { data: { id: string }[] } } }[]; included?: { id: string; type: string; attributes: Record<string, unknown> }[] };
+  const recordedMulti = (): Body => structuredClone(loadFixture<Body>('coingecko', 'tokens-multi-top-pools').response.body) as Body;
+  const mints = mintsOf('tokens-multi-top-pools');
+  const ORCA = mints.find((m) => m.startsWith('BBHxdV')) ?? '';
+
+  it('a batch with one malformed token row keeps the other rows and marks that one unreadable (not unlisted, not priced)', async () => {
+    const body = recordedMulti();
+    const gofx = body.data.find((r) => r.attributes['address'] === GOFX);
+    if (!gofx) throw new Error('fixture shape');
+    gofx.attributes['decimals'] = 'nine';
+    const { cg } = make([{ status: 200, body }]);
+    const { read, unreadable, unlisted } = await cg.tokensMulti(mints);
+    expect(unreadable).toEqual([GOFX]);
+    expect(unlisted).toEqual([]);
+    expect(read.map((t) => t.mint)).not.toContain(GOFX);
+    expect(read).toHaveLength(3);
+    expect(read.find((t) => t.mint === ORCA)?.priceUsd).toBeNull(); // a genuinely unpriced token is still "read", with no price
+  });
+
+  it('a requested mint that has no row is unlisted; a row for a mint nobody asked for is ignored even if malformed', async () => {
+    const body = recordedMulti();
+    body.data = body.data.filter((r) => r.attributes['address'] !== ORCA);
+    const stranger = structuredClone(body.data[0] ?? ({} as Body['data'][number]));
+    stranger.id = 'solana_So11111111111111111111111111111111111111112';
+    stranger.attributes = { address: 'So11111111111111111111111111111111111111112', name: 5 };
+    body.data.push(stranger);
+    const { read, unreadable, unlisted } = await make([{ status: 200, body }]).cg.tokensMulti(mints);
+    expect(unlisted).toEqual([ORCA]);
+    expect(unreadable).toEqual([]);
+    expect(read).toHaveLength(3);
+  });
+
+  it('a top pool that is malformed or missing makes its token unreadable, because its pool list cannot be trusted', async () => {
+    const malformedPool = recordedMulti();
+    const pool = malformedPool.included?.[0];
+    if (!pool) throw new Error('fixture shape');
+    pool.attributes['reserve_in_usd'] = { not: 'a decimal' };
+    const first = await make([{ status: 200, body: malformedPool }]).cg.tokensMulti(mints);
+    expect(first.unreadable).toHaveLength(1);
+    expect(first.read).toHaveLength(3);
+    const missingPool = recordedMulti();
+    missingPool.included = [];
+    const second = await make([{ status: 200, body: missingPool }]).cg.tokensMulti(mints);
+    expect(second.unreadable).toHaveLength(3); // every token that names a top pool
+    expect(second.read.map((t) => t.mint)).toEqual([ORCA]); // the one with no pool at all is unaffected
+  });
+
+  it('a row that cannot be attributed to any mint rejects the whole body (it could hide a requested mint)', async () => {
+    const body = recordedMulti();
+    body.data.push({ id: 'garbage', attributes: {} });
+    await expect(make([{ status: 200, body }]).cg.tokensMulti(mints)).rejects.toMatchObject({ code: 'malformed_response' });
+  });
+
+  it('a structurally broken body is still rejected whole', async () => {
+    for (const body of [{ data: { id: 'x' } }, { data: 'nope' }, { nothing: true }, null]) await expect(make([{ status: 200, body }]).cg.tokensMulti(mints), JSON.stringify(body)).rejects.toMatchObject({ code: 'malformed_response' });
+  });
+
+  it('token_price: one malformed price makes only that mint unreadable; an absent mint is unlisted', async () => {
+    const body = structuredClone(loadFixture<{ data: { attributes: { token_prices: Record<string, unknown> } } }>('coingecko', 'token-price-inactive-source').response.body);
+    if (!body) throw new Error('fixture');
+    const requested = Object.keys(body.data.attributes.token_prices);
+    body.data.attributes.token_prices[GOFX] = { not: 'a price' };
+    const stranger = 'So11111111111111111111111111111111111111112';
+    const { cg } = make([{ status: 200, body }]);
+    const result = await cg.tokenPrices([...requested, stranger]);
+    expect(result.unreadable).toEqual([GOFX]);
+    expect(result.unlisted).toEqual([stranger]);
+    expect(result.read).toHaveLength(requested.length - 1);
+    await expect(make([{ status: 200, body: { data: { attributes: { token_prices: [] } } } }]).cg.tokenPrices(requested)).rejects.toMatchObject({ code: 'malformed_response' });
+  });
+
+  it('a pool list with one malformed row keeps the others and says it is unreadable (so it can never mean "no market")', async () => {
+    const body = structuredClone(loadFixture<{ data: { attributes: Record<string, unknown> }[] }>('coingecko', 'token-pools-ust-page1').response.body);
+    if (!body) throw new Error('fixture');
+    const row = body.data[3];
+    if (!row) throw new Error('fixture shape');
+    row.attributes['address'] = 42;
+    const ust = (loadFixture('coingecko', 'token-pools-ust-page1').provenance.path.match(/tokens\/([^/]+)\/pools/) ?? [])[1] ?? '';
+    const list = await make([{ status: 200, body }]).cg.tokenPools(ust);
+    expect(list).toMatchObject({ state: 'unreadable', unreadableRows: 1 });
+    expect(list.pools).toHaveLength(19);
+    await expect(make([{ status: 200, body: { data: 'nope' } }]).cg.tokenPools(ust)).rejects.toMatchObject({ code: 'malformed_response' });
   });
 });

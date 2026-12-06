@@ -6,6 +6,7 @@ import 'server-only';
 import { z } from 'zod';
 
 import { isAddress } from '@core/address';
+import { tryParseU64 } from '@core/money';
 import { UPSTREAM } from '@core/constants';
 import { backoffMs, withRetry } from '@core/flow';
 import type { UpstreamIo } from '@core/io';
@@ -36,10 +37,11 @@ export type BuildOutcome =
     }
   | { readonly kind: 'no_quote' };
 
+const u64String = z.string().refine((s) => tryParseU64(s) !== undefined, { error: 'not a u64' });
 const reportedSchema = z.object({
-  inAmount: z.string().regex(/^\d{1,20}$/),
-  outAmount: z.string().regex(/^\d{1,20}$/),
-  otherAmountThreshold: z.string().regex(/^\d{1,20}$/),
+  inAmount: u64String,
+  outAmount: u64String,
+  otherAmountThreshold: u64String,
   priceImpactPct: z.union([z.string(), z.number()]).transform(String),
   addressesByLookupTableAddress: z.record(z.string(), z.array(z.string())).refine((r) => Object.keys(r).every((k) => isAddress(k)), { error: 'a table address is not an address' }),
 });

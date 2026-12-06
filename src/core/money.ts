@@ -95,6 +95,15 @@ export function parseU64(text: string): bigint {
   return value;
 }
 
+export function tryParseU64(text: string): bigint | undefined {
+  try {
+    return parseU64(text);
+  } catch (error) {
+    if (error instanceof MoneyError) return undefined;
+    throw error;
+  }
+}
+
 function checkU64(value: bigint): bigint {
   if (typeof value !== 'bigint' || value < 0n || value > U64_MAX) throw new MoneyError('out_of_range', 'outside the unsigned 64-bit range');
   return value;

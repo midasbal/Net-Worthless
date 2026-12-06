@@ -8,6 +8,7 @@ import { z } from 'zod';
 
 import { isAddress, isSignature } from '@core/address';
 import { RPC_METHOD_ALLOWLIST, UPSTREAM } from '@core/constants';
+import { tryParseU64 } from '@core/money';
 import { backoffMs, createTokenBucket, withRetry } from '@core/flow';
 import type { UpstreamIo } from '@core/io';
 import { UpstreamError } from '@core/upstream-error';
@@ -38,7 +39,8 @@ const parsedTokenAccount = z.object({
           mint: address,
           owner: address,
           state: z.string(),
-          tokenAmount: z.looseObject({ amount: z.string().regex(/^\d{1,20}$/), decimals: z.number().int().min(0).max(255) }),
+          // u64-checked at the boundary: no digit string above 2^64 - 1, no leading zeros, ever leaves this client.
+          tokenAmount: z.looseObject({ amount: z.string().refine((s) => tryParseU64(s) !== undefined, { error: 'not a u64' }), decimals: z.number().int().min(0).max(255) }),
         }),
       }),
     }),
@@ -49,7 +51,6 @@ const transactionError = z.unknown();
 /** The result schema of each allowlisted method, written from the recorded answers (test/fixtures/helius, solana-rpc). */
 const RESULTS = {
   getTokenAccountsByOwner: z.object({ context, value: z.array(parsedTokenAccount) }),
-  getTokenAccountsByOwnerV2: z.looseObject({}),
   getBalance: z.object({ context, value: lamports }),
   simulateTransaction: z.object({
     context,
@@ -77,9 +78,11 @@ const RESULTS = {
     .nullable(),
   getMultipleAccounts: z.object({ context, value: z.array(rpcAccount.nullable()) }),
   getPriorityFeeEstimate: z.looseObject({ priorityFeeEstimate: z.number().nonnegative().optional() }),
-} as const satisfies Record<HeliusMethod, z.ZodType>;
+} as const satisfies Partial<Record<HeliusMethod, z.ZodType>>;
 
-export type HeliusResult<M extends HeliusMethod> = z.output<(typeof RESULTS)[M]>;
+/** Methods that have a schema. `getTokenAccountsByOwnerV2` is on the allowlist but refused until R1.1 defines its schema. */
+export type HeliusReadMethod = keyof typeof RESULTS;
+export type HeliusResult<M extends HeliusReadMethod> = z.output<(typeof RESULTS)[M]>;
 
 const envelope = z.object({ result: z.unknown().optional(), error: z.object({ code: z.number().int() }).loose().optional() }).loose();
 
@@ -95,8 +98,9 @@ export function createHeliusClient(options: HeliusOptions) {
   const sends = createTokenBucket(io, { perSecond: UPSTREAM.helius.sendPerSecond, burst: 1 });
   const state = { attempts: 0 };
 
-  async function call<M extends HeliusMethod>(method: M, params: readonly unknown[]): Promise<HeliusResult<M>> {
-    const schema = RESULTS[method] as z.ZodType | undefined;
+  async function call<M extends HeliusReadMethod>(method: M, params: readonly unknown[]): Promise<HeliusResult<M>> {
+    // Not on the allowlist, or on it without a schema (getTokenAccountsByOwnerV2, until R1.1): refused before anything is sent.
+    const schema = (RESULTS as Partial<Record<string, z.ZodType>>)[method];
     if (!(RPC_METHOD_ALLOWLIST as readonly string[]).includes(method) || schema === undefined) throw new UpstreamError(NAME, 'method_not_allowed');
     const isSend = method === 'sendTransaction';
     const bucket = isSend ? sends : reads;

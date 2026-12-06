@@ -9,7 +9,7 @@ export const RAW_DIR = join(ROOT, '.raw-capture');
 export const FIXTURE_DIR = join(ROOT, 'test', 'fixtures');
 
 // The `:r06` entries are the separate budgets of the R0.6 live run (Helius 30, public RPC 15, Jupiter 6).
-const CALL_CAPS = { coingecko: 40, helius: 20, jupiter: 12, 'helius:r06': 30, 'solana-rpc:r06': 15, 'jupiter:r06': 6, 'probe:publicnode': 10, 'probe:solana': 10, 'probe:onfinality': 10, 'jupiter:r06b': 4, 'helius:r06b': 10, 'provider:r06b': 12, 'provider:r06c': 6, 'coingecko:r07': 12, 'helius:r07': 10, 'jupiter:r07': 4, 'publicnode:r07': 8 };
+const CALL_CAPS = { coingecko: 40, helius: 20, jupiter: 12, 'helius:r06': 30, 'solana-rpc:r06': 15, 'jupiter:r06': 6, 'probe:publicnode': 10, 'probe:solana': 10, 'probe:onfinality': 10, 'jupiter:r06b': 4, 'helius:r06b': 10, 'provider:r06b': 12, 'provider:r06c': 6, 'coingecko:r07': 12, 'helius:r07': 10, 'jupiter:r07': 4, 'publicnode:r07': 8, 'coingecko:r07b': 4, 'jupiter:r07b': 12, 'helius:r07b': 2 };
 const COUNTS_FILE = join(RAW_DIR, 'calls.json');
 
 function writeText(path, text) {

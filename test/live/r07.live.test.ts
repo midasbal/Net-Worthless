@@ -96,19 +96,19 @@ describe('CoinGecko client, live (server only)', () => {
   it('answers every endpoint of SPEC 5, pages OHLCV across a boundary, and maps an unknown token to not_found', async () => {
     const cg = client();
     const mints = [GOFX, UST_MINT];
-    const tokens = await cg.tokensMulti(mints);
-    note(`tokensMulti: ${tokens.length} rows, priced ${tokens.filter((t) => t.priceUsd !== null).length}`);
+    const { read: tokens, unreadable, unlisted } = await cg.tokensMulti(mints);
+    note(`tokensMulti: ${tokens.length} rows, priced ${tokens.filter((t) => t.priceUsd !== null).length}, unreadable ${unreadable.length}, unlisted ${unlisted.length}`);
     expect(tokens.map((t) => t.mint).sort()).toEqual([...mints].sort());
     const pool = tokens.find((t) => t.mint === GOFX)?.topPools[0];
     expect(pool?.address).toBeDefined();
 
     const prices = await cg.tokenPrices(mints);
-    expect(prices.length).toBeGreaterThan(0);
+    expect(prices.read.length).toBeGreaterThan(0);
     const info = await cg.tokenInfo(GOFX);
     expect(info.mint).toBe(GOFX);
     const pools = await cg.tokenPools(UST_MINT);
-    note(`tokenPools(UST) page 1: ${pools.length} pools`);
-    expect(pools.length).toBeGreaterThan(6);
+    note(`tokenPools(UST) page 1: ${pools.pools.length} pools, ${pools.state}`);
+    expect(pools.pools.length).toBeGreaterThan(6);
     await expect(cg.tokenPools(UNKNOWN_MINT)).rejects.toMatchObject({ code: 'not_found' });
 
     pending = { upstream: 'coingecko', name: 'simple-price-sol', note: 'SOL price in USD (JSON number) from the Pro host with the key; also the circuit breaker\'s fixed probe' };

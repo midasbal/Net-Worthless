@@ -99,14 +99,23 @@ describe('Jupiter order client (browser, keyless)', () => {
     for (const name of ['hostile-order-extra-and-huge', 'hostile-order-malformed-json']) await expect(make([fx(name)]).order.order(request), name).rejects.toMatchObject({ code: 'malformed_response' });
   });
 
-  it('paces itself: eight at once, then one every two seconds, and it stops when the window says it is used up', async () => {
-    const { t, order } = make([fx('order-quote-only-xorca')]);
-    for (let i = 0; i < 10; i += 1) await order.order(request);
-    expect(t.sleeps).toEqual([2_000, 2_000]);
-    const limited = make([{ status: 200, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.floor(START / 1000) + 5) }, body: fx('order-quote-only-xorca').response.body }]);
+  it('paces itself: ten at once, then one a second, and it stops when the window says it is nearly used up', async () => {
+    const { t, order } = make([{ status: 200, headers: { 'x-ratelimit-remaining': '19' }, body: fx('order-quote-only-xorca').response.body }]);
+    for (let i = 0; i < 12; i += 1) await order.order(request);
+    expect(t.sleeps).toEqual([1_000, 1_000]);
+    const limited = make([{ status: 200, headers: { 'x-ratelimit-remaining': '2', 'x-ratelimit-reset': String(Math.floor(START / 1000) + 5) }, body: fx('order-quote-only-xorca').response.body }]);
     await limited.order.order(request);
     await expect(limited.order.order(request)).rejects.toMatchObject({ code: 'rate_limited', retryAfterMs: expect.any(Number) as number });
     expect(limited.t.calls).toHaveLength(1); // the second request was not sent
+  });
+
+  it('reads amounts as u64 or refuses the answer: 20 digits above 2^64 - 1 and leading zeros are not amounts', async () => {
+    const body = fx('order-quote-only-xorca').response.body as Record<string, unknown>;
+    for (const outAmount of ['18446744073709551616', '99999999999999999999', '007']) {
+      await expect(make([{ status: 200, body: { ...body, outAmount } }]).order.order(request), outAmount).rejects.toMatchObject({ code: 'malformed_response' });
+    }
+    const build = createJupiterBuildClient({ apiKey: KEY, io: testIo([{ status: 200, body: { ...(fx('build-xorca-sale-fresh').response.body as object), outAmount: '18446744073709551616' } }]).io });
+    await expect(build.build({ ...request, taker: USER, slippageBps: 100 })).rejects.toMatchObject({ code: 'malformed_response' });
   });
 
   it('refuses invalid inputs before sending', async () => {

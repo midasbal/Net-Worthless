@@ -1,6 +1,7 @@
 // The Jupiter order client (roadmap R0.7), browser, keyless: `GET /swap/v2/order` WITHOUT a taker, so it is a quote only
-// and carries no wallet address. The browser's own IP is what Jupiter limits, so the client paces itself (first 8 at once,
-// then one every 2 s, and it stops when the response headers say the window is used up). Only the exact answer HTTP 400
+// and carries no wallet address. The browser's own IP is what Jupiter limits, so the client paces itself (10 at once, then one
+// a second: see UPSTREAM.jupiter.orderPacing for where the numbers come from) and it stops when the response headers say the
+// window is used up. Only the exact answer HTTP 400
 // "Failed to get quotes" is a verdict ("no quote"); every other failure is a typed transient or input error (X6).
 import * as z from 'zod/mini';
 
@@ -9,16 +10,16 @@ import { UPSTREAM } from '@core/constants';
 import { backoffMs, createTokenBucket, withRetry } from '@core/flow';
 import { parseJson, retryAfterMs, sendOnce } from '@core/http';
 import type { UpstreamIo } from '@core/io';
-import { fromJsonDouble, tryParseDecimal, type Decimal } from '@core/money';
+import { fromJsonDouble, parseU64, tryParseDecimal, tryParseU64, type Decimal } from '@core/money';
 import { UpstreamError } from '@core/upstream-error';
 
 const NAME = 'jupiter-order';
 const NO_QUOTE_MESSAGE = 'Failed to get quotes';
-const digits = z.string().check(z.regex(/^\d{1,20}$/));
+const u64String = z.string().check(z.refine((s) => tryParseU64(s) !== undefined, { error: 'not a u64' }));
 
 const orderSchema = z.object({
-  inAmount: digits,
-  outAmount: digits,
+  inAmount: u64String,
+  outAmount: u64String,
   priceImpactPct: z.union([z.string(), z.number()]),
   router: z.string(),
 });
@@ -45,7 +46,7 @@ export interface OrderRequest {
 export function createJupiterOrderClient(options: { readonly io: UpstreamIo; readonly origin?: string; readonly pacing?: { perSecond: number; burst: number } }) {
   const { io } = options;
   const origin = options.origin ?? UPSTREAM.jupiter.origin;
-  const pacing = createTokenBucket(io, options.pacing ?? { perSecond: 0.5, burst: 8 });
+  const pacing = createTokenBucket(io, options.pacing ?? UPSTREAM.jupiter.orderPacing);
   let blockedUntil = 0;
 
   async function order(request: OrderRequest): Promise<OrderOutcome> {
@@ -65,7 +66,10 @@ export function createJupiterOrderClient(options: { readonly io: UpstreamIo; rea
         io.log({ upstream: NAME, event: 'attempt', status: raw.status, attempt });
         // The window is used up (or we were told to stop): wait for the reset before the next request.
         const wait = retryAfterMs(raw.headers, io.clock.now());
-        if (raw.status === 429 || (raw.headers.get('x-ratelimit-remaining') === '0' && wait !== undefined)) blockedUntil = io.clock.now() + (wait ?? 2_000);
+        // `x-ratelimit-remaining` is signed: 0 or negative means the window is used up. Two left is close enough to stop.
+        const remaining = raw.headers.get('x-ratelimit-remaining');
+        const nearlyUsedUp = remaining !== null && /^-?\d{1,6}$/.test(remaining) && parseInt(remaining, 10) <= 2;
+        if (raw.status === 429 || (nearlyUsedUp && wait !== undefined)) blockedUntil = io.clock.now() + (wait ?? 2_000);
         if (raw.status === 429) throw new UpstreamError(NAME, 'rate_limited', { status: 429, ...(wait === undefined ? {} : { retryAfterMs: wait }) });
         if (raw.status >= 500) throw new UpstreamError(NAME, 'unavailable', { status: raw.status });
         if (raw.status === 400) {
@@ -78,7 +82,7 @@ export function createJupiterOrderClient(options: { readonly io: UpstreamIo; rea
         if (!parsed.success) throw new UpstreamError(NAME, 'malformed_response', { status: 200 });
         const impact = typeof parsed.data.priceImpactPct === 'number' ? safeDouble(parsed.data.priceImpactPct) : tryParseDecimal(parsed.data.priceImpactPct);
         if (impact === undefined) throw new UpstreamError(NAME, 'malformed_response', { status: 200 });
-        return { kind: 'ok', inAmount: BigInt(parsed.data.inAmount), outAmount: BigInt(parsed.data.outAmount), priceImpactPct: impact, router: parsed.data.router, quotedAt: io.clock.now() };
+        return { kind: 'ok', inAmount: parseU64(parsed.data.inAmount), outAmount: parseU64(parsed.data.outAmount), priceImpactPct: impact, router: parsed.data.router, quotedAt: io.clock.now() };
       },
     });
   }

@@ -1,0 +1,45 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/onchain/simple/networks/solana/token_price/BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x",
+  "query": {
+   "include_total_reserve_in_usd": "true",
+   "include_inactive_source": "true"
+  },
+  "capturedAt": "2026-12-06T18:53:03.975Z",
+  "script": "test/live/fb30.tmp.live.test.ts",
+  "note": "FB-30 re-check: the same token, the same second"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "access-control-allow-headers": "Origin, X-Requested-With, Content-Type, Accept, Authorization",
+   "access-control-allow-methods": "POST, PUT, DELETE, GET, OPTIONS",
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "link, per-page, total",
+   "cache-control": "max-age=0, private, must-revalidate",
+   "content-type": "application/json; charset=utf-8",
+   "vary": "Accept-Encoding, Origin"
+  },
+  "body": {
+   "data": {
+    "id": "42ffa134-1c7b-455d-b497-8d0de0aa4944",
+    "type": "simple_token_price",
+    "attributes": {
+     "token_prices": {
+      "BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x": "1.2083003179"
+     },
+     "total_reserve_in_usd": {
+      "BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x": "2.0012084554690217704"
+     },
+     "last_trade_timestamp": {
+      "BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x": "1792387003"
+     }
+    }
+   }
+  }
+ }
+}

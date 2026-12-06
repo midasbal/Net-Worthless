@@ -1,0 +1,165 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/onchain/networks/solana/tokens/multi/BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x",
+  "query": {
+   "include": "top_pools",
+   "include_inactive_source": "true"
+  },
+  "capturedAt": "2026-12-06T18:53:03.978Z",
+  "script": "test/live/fb30.tmp.live.test.ts",
+  "note": "FB-30 re-check: the same token, the same second"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "access-control-allow-headers": "Origin, X-Requested-With, Content-Type, Accept, Authorization",
+   "access-control-allow-methods": "POST, PUT, DELETE, GET, OPTIONS",
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "link, per-page, total",
+   "cache-control": "max-age=30, public, must-revalidate, s-maxage=10",
+   "content-type": "application/json; charset=utf-8",
+   "vary": "Accept-Encoding, Origin"
+  },
+  "body": {
+   "data": [
+    {
+     "id": "solana_BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x",
+     "type": "token",
+     "attributes": {
+      "address": "BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x",
+      "name": "Orca",
+      "symbol": "ORCA",
+      "decimals": 6,
+      "image_url": "https://assets.geckoterminal.com/hxdp8vmr3glwgpo93uqvt43poaqs",
+      "coingecko_coin_id": null,
+      "total_supply": "9999999993959010000.0",
+      "normalized_total_supply": "9999999993959.01",
+      "price_usd": "1.2083003179",
+      "fdv_usd": "12083003171700.7",
+      "total_reserve_in_usd": "2.0012084554690217704",
+      "volume_usd": {
+       "h24": "0.0"
+      },
+      "market_cap_usd": null,
+      "last_trade_timestamp": "1792387003"
+     },
+     "relationships": {
+      "top_pools": {
+       "data": [
+        {
+         "id": "solana_D1w2XuG1hSFTAAgkBmph7GyQzxan7ygURP5PuASbg1DG",
+         "type": "pool"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "included": [
+    {
+     "id": "solana_D1w2XuG1hSFTAAgkBmph7GyQzxan7ygURP5PuASbg1DG",
+     "type": "pool",
+     "attributes": {
+      "base_token_price_usd": "1.2083003179",
+      "base_token_price_native_currency": "0.0114951881253807",
+      "quote_token_price_usd": "0.9985236748",
+      "quote_token_price_native_currency": "0.00950139111341809",
+      "base_token_price_quote_token": "1.2098426418",
+      "quote_token_price_base_token": "0.8265537727",
+      "address": "D1w2XuG1hSFTAAgkBmph7GyQzxan7ygURP5PuASbg1DG",
+      "name": "ORCA / USDC",
+      "pool_created_at": "2026-08-28T11:40:00Z",
+      "fdv_usd": "12083003171700.7",
+      "market_cap_usd": null,
+      "price_change_percentage": {
+       "m5": "0",
+       "m15": "0",
+       "m30": "0",
+       "h1": "0",
+       "h6": "0",
+       "h24": "0"
+      },
+      "transactions": {
+       "m5": {
+        "buys": 0,
+        "sells": 0,
+        "buyers": 0,
+        "sellers": 0,
+        "unique_traders": null
+       },
+       "m15": {
+        "buys": 0,
+        "sells": 0,
+        "buyers": 0,
+        "sellers": 0,
+        "unique_traders": null
+       },
+       "m30": {
+        "buys": 0,
+        "sells": 0,
+        "buyers": 0,
+        "sellers": 0,
+        "unique_traders": null
+       },
+       "h1": {
+        "buys": 0,
+        "sells": 0,
+        "buyers": 0,
+        "sellers": 0,
+        "unique_traders": null
+       },
+       "h6": {
+        "buys": 0,
+        "sells": 0,
+        "buyers": 0,
+        "sellers": 0,
+        "unique_traders": null
+       },
+       "h24": {
+        "buys": 0,
+        "sells": 0,
+        "buyers": 0,
+        "sellers": 0,
+        "unique_traders": null
+       }
+      },
+      "volume_usd": {
+       "m5": "0.0",
+       "m15": "0.0",
+       "m30": "0.0",
+       "h1": "0.0",
+       "h6": "0.0",
+       "h24": "0.0"
+      },
+      "reserve_in_usd": "4866717783.3752",
+      "last_trade_timestamp": "1792387003"
+     },
+     "relationships": {
+      "base_token": {
+       "data": {
+        "id": "solana_BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x",
+        "type": "token"
+       }
+      },
+      "quote_token": {
+       "data": {
+        "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "type": "token"
+       }
+      },
+      "dex": {
+       "data": {
+        "id": "orca",
+        "type": "dex"
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

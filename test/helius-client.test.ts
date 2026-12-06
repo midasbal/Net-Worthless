@@ -75,6 +75,27 @@ describe('Helius client: hostile and refused', () => {
     expect(t.calls).toHaveLength(0);
   });
 
+  it('getTokenAccountsByOwnerV2 is refused with a typed error until R1.1 defines its schema, and nothing is sent', async () => {
+    const { t, helius } = make([fx('accounts-tidy-spl')]);
+    await expect(helius.call('getTokenAccountsByOwnerV2' as never, [TIDY])).rejects.toMatchObject({ code: 'method_not_allowed' });
+    expect(t.calls).toHaveLength(0);
+  });
+
+  it('a token amount is a u64 or the whole answer is refused: above 2^64 - 1 (still 20 digits) or with a leading zero', async () => {
+    for (const bad of ['18446744073709551616', '99999999999999999999', '0005', '']) {
+      const body = structuredClone(fx('accounts-tidy-spl').response.body) as { result: { value: { account: { data: { parsed: { info: { tokenAmount: { amount: string } } } } } }[] } };
+      const first = body.result.value[0];
+      if (!first) throw new Error('fixture shape');
+      first.account.data.parsed.info.tokenAmount.amount = bad;
+      await expect(make([{ status: 200, body }]).helius.tokenAccountsByOwner(TIDY, TOKEN), JSON.stringify(bad)).rejects.toMatchObject({ code: 'malformed_response' });
+    }
+    const max = structuredClone(fx('accounts-tidy-spl').response.body) as { result: { value: { account: { data: { parsed: { info: { tokenAmount: { amount: string } } } } } }[] } };
+    const first = max.result.value[0];
+    if (!first) throw new Error('fixture shape');
+    first.account.data.parsed.info.tokenAmount.amount = '18446744073709551615';
+    expect((await make([{ status: 200, body: max }]).helius.tokenAccountsByOwner(TIDY, TOKEN)).value[0]?.account.data.parsed.info.tokenAmount.amount).toBe('18446744073709551615');
+  });
+
   it('a JSON-RPC error object becomes rpc_error with its code, and HTTP 401 and 403 are typed', async () => {
     await expect(make([{ status: 200, body: { jsonrpc: '2.0', id: 1, error: { code: -32602, message: 'Invalid params: contains api-key' } } }]).helius.call('getBlockHeight', [])).rejects.toMatchObject({ code: 'rpc_error', rpcCode: -32602 });
     await expect(make([{ status: 401, body: {} }]).helius.call('getBlockHeight', [])).rejects.toMatchObject({ code: 'unauthorized' });

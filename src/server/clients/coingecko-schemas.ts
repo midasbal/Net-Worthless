@@ -18,8 +18,6 @@ const decimalString = z
   .transform((s) => parseDecimal(s));
 const optionalDecimal = z.union([decimalString, z.null()]).optional().transform((v): Decimal | null => v ?? null);
 const mintString = z.string().refine((s) => isMint(s), { error: 'not an address' });
-/** A record whose keys are all addresses. */
-const mintRecord = <T extends z.ZodType>(value: T) => z.record(z.string(), value).refine((r) => Object.keys(r).every((k) => isMint(k)), { error: 'a key is not an address' });
 const timestampSeconds = z.string().regex(/^\d{1,12}$/).transform((s) => parseInt(s, 10));
 
 const poolAttributes = z.object({
@@ -47,75 +45,150 @@ const toPool = (a: z.output<typeof poolAttributes>): CgPool => ({
   volume24hUsd: a.volume_usd?.h24 ?? null,
 });
 
+// ---- row-level readings ---------------------------------------------------------------------------------------------
+// A response whose STRUCTURE is wrong is rejected whole. A single malformed row is different: its token (or pool list) gets
+// the explicit state "data unreadable" and the other rows are kept. An unreadable token is NEVER the same as an unlisted one:
+// "unlisted" is only what the answer does not contain, and an unreadable token is never priced or treated as "no market".
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** What a request for a list of mints came back with: every requested mint is in exactly one of the three. */
+export interface MintReadings<T> {
+  readonly read: readonly T[];
+  /** The answer had a row for it that could not be read. */
+  readonly unreadable: readonly Mint[];
+  /** The answer has no row for it: CoinGecko does not know it. */
+  readonly unlisted: readonly Mint[];
+}
+
+const partition = <T extends { mint: Mint }>(requested: readonly string[], read: readonly T[], unreadable: ReadonlySet<string>): MintReadings<T> => ({
+  read: requested.flatMap((m) => read.filter((t) => t.mint === m)),
+  unreadable: requested.filter((m) => unreadable.has(m)) as Mint[],
+  unlisted: requested.filter((m) => !unreadable.has(m) && !read.some((t) => t.mint === m)) as Mint[],
+});
+
 // ---- tokens/multi ----------------------------------------------------------------------------------------------
-export const tokensMultiSchema = z
-  .object({
-    data: z.array(
-      z.object({
-        attributes: z.object({
-          address: mintString,
-          name: z.string(),
-          symbol: z.string(),
-          decimals: z.number().int().min(0).max(255),
-          image_url: z.string().nullable().optional(),
-          price_usd: optionalDecimal,
-          total_reserve_in_usd: optionalDecimal,
-          volume_usd: z.object({ h24: optionalDecimal }).optional(),
-        }),
-        relationships: z.object({ top_pools: z.object({ data: z.array(z.object({ id: z.string() })) }).optional() }).optional(),
-      }),
-    ),
-    included: z.array(z.object({ id: z.string(), type: z.string(), attributes: z.unknown() })).optional(),
-  })
-  .transform((body, ctx) => {
-    const pools = new Map<string, CgPool>();
-    for (const item of body.included ?? []) {
-      if (item.type !== 'pool') continue;
-      const parsed = poolAttributes.safeParse(item.attributes);
-      if (!parsed.success) {
-        ctx.addIssue({ code: 'custom', message: 'an included pool is malformed' });
-        return z.NEVER;
+const tokenRow = z.object({
+  attributes: z.object({
+    address: mintString,
+    name: z.string(),
+    symbol: z.string(),
+    decimals: z.number().int().min(0).max(255),
+    image_url: z.string().nullable().optional(),
+    price_usd: optionalDecimal,
+    total_reserve_in_usd: optionalDecimal,
+    volume_usd: z.object({ h24: optionalDecimal }).optional(),
+  }),
+  relationships: z.object({ top_pools: z.object({ data: z.array(z.object({ id: z.string() })) }).optional() }).optional(),
+});
+
+export interface CgToken {
+  readonly mint: Mint;
+  readonly name: UntrustedText;
+  readonly symbol: UntrustedText;
+  readonly decimals: number;
+  readonly imageUrl: string | null;
+  readonly priceUsd: Decimal | null;
+  readonly totalReserveUsd: Decimal | null;
+  readonly volume24hUsd: Decimal | null;
+  readonly topPools: readonly CgPool[];
+}
+
+/** The mint a row is about, from its address attribute and its id; undefined when it cannot be told (then the body is rejected). */
+function rowMint(row: unknown): string | undefined {
+  if (!isRecord(row)) return undefined;
+  const attributes = row['attributes'];
+  const fromAddress = isRecord(attributes) && typeof attributes['address'] === 'string' && isMint(attributes['address']) ? attributes['address'] : undefined;
+  const id = row['id'];
+  const match = typeof id === 'string' ? /^solana_(.+)$/.exec(id) : null;
+  const fromId = match?.[1] !== undefined && isMint(match[1]) ? match[1] : undefined;
+  if (fromAddress !== undefined && fromId !== undefined && fromAddress !== fromId) return undefined;
+  return fromAddress ?? fromId;
+}
+
+export function tokensMultiSchemaFor(requested: readonly string[]) {
+  const wanted = new Set(requested);
+  return {
+    safeParse(body: unknown): { success: true; data: MintReadings<CgToken> } | { success: false } {
+      if (!isRecord(body) || !Array.isArray(body['data']) || (body['included'] !== undefined && !Array.isArray(body['included']))) return { success: false };
+      const included = new Map<string, CgPool | 'unreadable'>();
+      for (const item of (body['included'] ?? []) as unknown[]) {
+        if (!isRecord(item) || typeof item['id'] !== 'string' || item['type'] !== 'pool') continue;
+        const parsed = poolAttributes.safeParse(item['attributes']);
+        included.set(item['id'], parsed.success ? toPool(parsed.data) : 'unreadable');
       }
-      pools.set(item.id, toPool(parsed.data));
-    }
-    return body.data.map((row) => ({
-      mint: row.attributes.address as Mint,
-      name: sanitizeTokenName(row.attributes.name),
-      symbol: sanitizeTokenSymbol(row.attributes.symbol),
-      decimals: row.attributes.decimals,
-      imageUrl: safeImageUrl(row.attributes.image_url),
-      priceUsd: row.attributes.price_usd,
-      totalReserveUsd: row.attributes.total_reserve_in_usd,
-      volume24hUsd: row.attributes.volume_usd?.h24 ?? null,
-      topPools: (row.relationships?.top_pools?.data ?? []).flatMap((ref) => {
-        const pool = pools.get(ref.id);
-        return pool ? [pool] : [];
-      }),
-    }));
-  });
-export type CgToken = z.output<typeof tokensMultiSchema>[number];
+      const tokens = new Map<string, CgToken>();
+      const unreadable = new Set<string>();
+      const seen = new Set<string>();
+      for (const row of body['data'] as unknown[]) {
+        const mint = rowMint(row);
+        if (mint === undefined) return { success: false }; // a row that cannot be attributed could hide a requested mint
+        if (!wanted.has(mint)) continue;
+        if (seen.has(mint)) {
+          unreadable.add(mint); // two rows for one mint: neither can be trusted
+          continue;
+        }
+        seen.add(mint);
+        const parsed = tokenRow.safeParse(row);
+        const refs = parsed.success ? (parsed.data.relationships?.top_pools?.data ?? []) : [];
+        const pools = refs.map((ref) => included.get(ref.id));
+        if (!parsed.success || pools.some((p) => p === undefined || p === 'unreadable')) {
+          unreadable.add(mint);
+          continue;
+        }
+        const a = parsed.data.attributes;
+        tokens.set(mint, {
+          mint: a.address as Mint,
+          name: sanitizeTokenName(a.name),
+          symbol: sanitizeTokenSymbol(a.symbol),
+          decimals: a.decimals,
+          imageUrl: safeImageUrl(a.image_url),
+          priceUsd: a.price_usd,
+          totalReserveUsd: a.total_reserve_in_usd,
+          volume24hUsd: a.volume_usd?.h24 ?? null,
+          topPools: pools as CgPool[],
+        });
+      }
+      for (const mint of unreadable) tokens.delete(mint);
+      return { success: true, data: partition(requested, [...tokens.values()], unreadable) };
+    },
+  };
+}
 
 // ---- token_price (with include_inactive_source) ------------------------------------------------------------------
-export const tokenPriceSchema = z
-  .object({
-    data: z.object({
-      attributes: z.object({
-        token_prices: mintRecord(z.union([decimalString, z.null()])),
-        total_reserve_in_usd: mintRecord(z.union([decimalString, z.null()])).optional(),
-        last_trade_timestamp: mintRecord(z.union([timestampSeconds, z.null()])).optional(),
-      }),
-    }),
-  })
-  .transform(({ data: { attributes } }) =>
-    Object.entries(attributes.token_prices).map(([mint, priceUsd]) => ({
-      mint: mint as Mint,
-      priceUsd,
-      totalReserveUsd: attributes.total_reserve_in_usd?.[mint] ?? null,
-      /** Epoch seconds of the last trade of the price-source pool, or null. */
-      lastTradeAt: attributes.last_trade_timestamp?.[mint] ?? null,
-    })),
-  );
-export type CgPrice = z.output<typeof tokenPriceSchema>[number];
+export interface CgPrice {
+  readonly mint: Mint;
+  readonly priceUsd: Decimal | null;
+  readonly totalReserveUsd: Decimal | null;
+  /** Epoch seconds of the last trade of the price-source pool, or null. */
+  readonly lastTradeAt: number | null;
+}
+
+const priceValue = z.union([decimalString, z.null()]);
+const stampValue = z.union([timestampSeconds, z.null()]);
+
+export function tokenPriceSchemaFor(requested: readonly string[]) {
+  return {
+    safeParse(body: unknown): { success: true; data: MintReadings<CgPrice> } | { success: false } {
+      const attributes = isRecord(body) && isRecord(body['data']) ? body['data']['attributes'] : undefined;
+      if (!isRecord(attributes) || !isRecord(attributes['token_prices'])) return { success: false };
+      const reserves = attributes['total_reserve_in_usd'];
+      const stamps = attributes['last_trade_timestamp'];
+      if ((reserves !== undefined && !isRecord(reserves)) || (stamps !== undefined && !isRecord(stamps))) return { success: false };
+      const prices = attributes['token_prices'];
+      const read: CgPrice[] = [];
+      const unreadable = new Set<string>();
+      for (const mint of requested) {
+        if (!(mint in prices)) continue;
+        const price = priceValue.safeParse(prices[mint]);
+        const reserve = reserves === undefined || !(mint in reserves) ? { success: true as const, data: null } : priceValue.safeParse(reserves[mint]);
+        const stamp = stamps === undefined || !(mint in stamps) ? { success: true as const, data: null } : stampValue.safeParse(stamps[mint]);
+        if (!price.success || !reserve.success || !stamp.success) unreadable.add(mint);
+        else read.push({ mint: mint as Mint, priceUsd: price.data, totalReserveUsd: reserve.data, lastTradeAt: stamp.data });
+      }
+      return { success: true, data: partition(requested, read, unreadable) };
+    },
+  };
+}
 
 // ---- token info ---------------------------------------------------------------------------------------------------
 const authority = z.string().nullable().optional().transform((v): 'yes' | 'no' | 'unknown' => (v === 'yes' || v === 'no' ? v : 'unknown'));
@@ -143,7 +216,24 @@ export const tokenInfoSchema = z
 export type CgTokenInfo = z.output<typeof tokenInfoSchema>;
 
 // ---- pools of a token -----------------------------------------------------------------------------------------------
-export const tokenPoolsSchema = z.object({ data: z.array(z.object({ attributes: poolAttributes })) }).transform(({ data }) => data.map((row) => toPool(row.attributes)));
+export type PoolList =
+  | { readonly state: 'ok'; readonly pools: readonly CgPool[] }
+  /** At least one pool row could not be read: the list is incomplete, so nothing may be concluded from it (never "no market"). */
+  | { readonly state: 'unreadable'; readonly pools: readonly CgPool[]; readonly unreadableRows: number };
+
+export const tokenPoolsSchema = {
+  safeParse(body: unknown): { success: true; data: PoolList } | { success: false } {
+    if (!isRecord(body) || !Array.isArray(body['data'])) return { success: false };
+    const pools: CgPool[] = [];
+    let unreadableRows = 0;
+    for (const row of body['data'] as unknown[]) {
+      const parsed = z.object({ attributes: poolAttributes }).safeParse(row);
+      if (parsed.success) pools.push(toPool(parsed.data.attributes));
+      else unreadableRows += 1;
+    }
+    return { success: true, data: unreadableRows === 0 ? { state: 'ok', pools } : { state: 'unreadable', pools, unreadableRows } };
+  },
+};
 
 // ---- OHLCV day candles ----------------------------------------------------------------------------------------------
 const candleRow = z.tuple([z.number().int().nonnegative(), z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative()]);

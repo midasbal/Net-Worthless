@@ -24,7 +24,9 @@ export async function sendOnce(io: UpstreamIo, upstream: string, url: string, in
   try {
     response = await io.fetch(url, { ...init, signal: AbortSignal.timeout(limits.timeoutMs) });
   } catch (error) {
+    // Only the error's name is read; its message, cause and stack (which can hold the URL, and so a key) are dropped here.
     const name = error instanceof Error ? error.name : '';
+    if (name === 'ResponseTooLargeError') throw new UpstreamError(upstream, 'malformed_response');
     throw new UpstreamError(upstream, name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'network', { counted: true });
   }
   let text: string;

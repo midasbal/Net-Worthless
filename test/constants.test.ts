@@ -62,7 +62,7 @@ describe('constants', () => {
       jitter: 0.25,
       coingecko: { origin: 'https://pro-api.coingecko.com', basePath: '/api/v3', timeoutMs: 10_000, perMinute: 450, burst: 30 },
       helius: { origin: 'https://mainnet.helius-rpc.com', timeoutMs: 15_000, perSecond: 10, sendPerSecond: 1, maxAttempts: 5, baseMs: 1_000, capMs: 30_000 },
-      jupiter: { origin: 'https://api.jup.ag', timeoutMs: 10_000, perSecond: 1 },
+      jupiter: { origin: 'https://api.jup.ag', timeoutMs: 10_000, perSecond: 1, orderPacing: { perSecond: 1, burst: 10 } },
       publicnode: { timeoutMs: 15_000, maxAccountsPerRead: 10 },
     });
     expect(BREAKER.probeIntervalMs).toBe(30_000);
