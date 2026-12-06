@@ -8,7 +8,8 @@ export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const RAW_DIR = join(ROOT, '.raw-capture');
 export const FIXTURE_DIR = join(ROOT, 'test', 'fixtures');
 
-const CALL_CAPS = { coingecko: 40, helius: 20, jupiter: 12 };
+// The `:r06` entries are the separate budgets of the R0.6 live run (Helius 30, public RPC 15, Jupiter 6).
+const CALL_CAPS = { coingecko: 40, helius: 20, jupiter: 12, 'helius:r06': 30, 'solana-rpc:r06': 15, 'jupiter:r06': 6, 'probe:publicnode': 10, 'probe:solana': 10, 'probe:onfinality': 10, 'jupiter:r06b': 4, 'helius:r06b': 10, 'provider:r06b': 12 };
 const COUNTS_FILE = join(RAW_DIR, 'calls.json');
 
 function writeText(path, text) {
@@ -30,7 +31,7 @@ export function callCounts() {
   return existsSync(COUNTS_FILE) ? JSON.parse(readFileSync(COUNTS_FILE, 'utf8')) : {};
 }
 
-const HEADER_ALLOWLIST = new Set(['content-type', 'cache-control', 'x-ratelimit-current', 'x-ratelimit-remaining', 'x-ratelimit-reset']);
+const HEADER_ALLOWLIST = new Set(['content-type', 'cache-control', 'x-ratelimit-current', 'x-ratelimit-remaining', 'x-ratelimit-reset', 'retry-after', 'access-control-allow-origin', 'access-control-allow-methods', 'access-control-allow-headers', 'access-control-max-age', 'access-control-expose-headers', 'vary']);
 
 export function pickHeaders(headers) {
   const out = {};

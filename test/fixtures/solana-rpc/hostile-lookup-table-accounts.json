@@ -1,0 +1,92 @@
+{
+ "provenance": {
+  "upstream": "solana-rpc",
+  "kind": "synthetic-hostile",
+  "origin": "https://api.mainnet-beta.solana.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T20:30:00Z",
+  "script": "hand-made (not captured from a live upstream)",
+  "note": "getMultipleAccounts answers for lookup tables that are not valid tables: one owned by the System program, one truncated, one never initialised (state 0), one with data not a multiple of 32 bytes, and one that does not exist",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "t1",
+     "t2",
+     "t3",
+     "t4",
+     "t5"
+    ],
+    {
+     "encoding": "base64"
+    }
+   ]
+  }
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "context": {
+     "slot": 1
+    },
+    "value": [
+     {
+      "lamports": 1,
+      "owner": "11111111111111111111111111111111",
+      "data": [
+       "AQAAAP//////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+       "base64"
+      ],
+      "executable": false,
+      "rentEpoch": 0,
+      "space": 88
+     },
+     {
+      "lamports": 1,
+      "owner": "AddressLookupTab1e1111111111111111111111111",
+      "data": [
+       "AQAAAP//////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+       "base64"
+      ],
+      "executable": false,
+      "rentEpoch": 0,
+      "space": 40
+     },
+     {
+      "lamports": 1,
+      "owner": "AddressLookupTab1e1111111111111111111111111",
+      "data": [
+       "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+       "base64"
+      ],
+      "executable": false,
+      "rentEpoch": 0,
+      "space": 88
+     },
+     {
+      "lamports": 1,
+      "owner": "AddressLookupTab1e1111111111111111111111111",
+      "data": [
+       "AQAAAP//////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+       "base64"
+      ],
+      "executable": false,
+      "rentEpoch": 0,
+      "space": 89
+     },
+     null
+    ]
+   }
+  }
+ }
+}

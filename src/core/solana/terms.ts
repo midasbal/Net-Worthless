@@ -1,0 +1,54 @@
+// What the client has agreed to, as opposed to what a server says (roadmap R0.6, threat model GAP-10).
+//
+// Every input of a policy or a delta check that states what SHOULD happen (the accounts to close, the burns, the amount to
+// sell, the minimum to receive, the accounts expected to close, the temporary rent, the fee) comes from the client's own
+// data: the consented plan, the user's typed amount, the client's own quote and slippage setting, the client's own
+// chain reads. It never comes from a server response, including the Jupiter build response. The `ClientTerms` brand
+// makes that visible in the types: the parsed build response (`JupiterBuildParts`) carries no such fields, and a value
+// can only be given to a check by calling `clientTerms` on purpose.
+import type { GateApproved } from '../gate';
+import type { Brand } from '../brand';
+import type { TokenProgramName } from './types';
+
+export type ClientTerms<T> = Brand<Readonly<T>, 'ClientTerms'>;
+
+/** Marks data as the client's own. Call it only with values the client produced or read from the chain itself. */
+export function clientTerms<T>(value: T): ClientTerms<T> {
+  return value as ClientTerms<T>;
+}
+
+export interface ClosePlan {
+  /** Every account to close, including the accounts of the burns. */
+  readonly closes: readonly { readonly account: string; readonly program: TokenProgramName }[];
+  /** Burns, each one approved by the burn gate. A close-only plan has none. */
+  readonly burns: readonly GateApproved[];
+  /** Harvests of withheld fees (amendment A1), when adopted. */
+  readonly harvests?: readonly { readonly mint: string; readonly sources: readonly string[] }[];
+}
+
+export interface InputMintInfo {
+  readonly address: string;
+  /** The input token's mint is a Token-2022 mint. */
+  readonly token2022: boolean;
+  /** The program id of its transfer hook, or null when it has none. */
+  readonly transferHookProgram: string | null;
+  /** It carries an extension this app does not know. */
+  readonly unknownExtension: boolean;
+}
+
+export interface SaleTerms {
+  /** The user's token account the sale takes from, read from the chain by the client. */
+  readonly inputAccount: string;
+  /** Required: a sale without a known input mint is rejected. */
+  readonly inputMint: InputMintInfo;
+  /** Raw units the user asked to sell. */
+  readonly requestedAmount: bigint;
+  /** The client's agreed minimum, in lamports: its own quote less its own slippage setting (`minimumReceivedFor`). */
+  readonly minimumReceived: bigint;
+}
+
+/** The minimum a quote and a slippage setting imply, with integer basis-point arithmetic: quote less its floored share. */
+export function minimumReceivedFor(quotedOutAmount: bigint, slippageBps: bigint): bigint {
+  if (quotedOutAmount < 0n || slippageBps < 0n || slippageBps > 10_000n) throw new RangeError('slippage must be between 0 and 10,000 basis points');
+  return quotedOutAmount - (quotedOutAmount * slippageBps) / 10_000n;
+}

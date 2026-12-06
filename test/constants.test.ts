@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
-import { ATTRIBUTION, BATCH, BREAKER, EXAMPLE_WALLETS, MARKET_RECORD, PRODUCT_NAME, SLIPPAGE_BPS, TAGLINE, THRESHOLDS } from '@core/constants';
+import {
+  ATTRIBUTION,
+  BATCH,
+  BREAKER,
+  EXAMPLE_WALLETS,
+  IMAGE_HOSTS,
+  INDEPENDENT_RPC_ORIGIN,
+  MARKET_RECORD,
+  PRICE_IMPACT_CONFIRM_BPS,
+  PRIORITY_FEE_CAP_LAMPORTS,
+  PRODUCT_NAME,
+  SLIPPAGE_BPS,
+  TAGLINE,
+  THRESHOLDS,
+  VERIFIED_TRANSFER_HOOK_PROGRAMS,
+} from '@core/constants';
 
 import { loadFixture } from './support/fixtures';
 
@@ -30,9 +45,16 @@ describe('constants', () => {
       PRODUCT_NAME: 'Net Worthless',
       TAGLINE: 'Net worth, less the worthless.',
       THRESHOLDS: { dustUsd: '0.05', typedConsentUsd: '1', meaningfulDayUsd: '10', windowDays: 30, evidenceGapBps: 300, priceMovedBps: 100, sizeLadderBps: [1000, 100], mintTailChars: 4 },
-      BATCH: { maxClosesPerTransaction: 24, maxBurnClosePairsPerTransaction: 10, maxTransactionBytes: 1232, maxReplansPerRun: 2, computeLimitRatio: { numerator: 6, denominator: 5 }, maxSwapComputeUnits: 1_400_000 },
+      BATCH: { maxClosesPerTransaction: 24, maxBurnClosePairsPerTransaction: 10, maxTransactionBytes: 1232, planningLimitBytes: 1200, maxReplansPerRun: 2, computeLimitRatio: { numerator: 6, denominator: 5 }, maxSwapComputeUnits: 1_400_000 },
       MARKET_RECORD: { maxPoolsForGate: 6, maxPagesPerPool: 8, maxPagingCallsPerToken: 12, maxGateCallsPerToken: 7, maxGateEvaluationsPerRun: 12, maxDisplayCallsPerSession: 40, gateEvidenceCacheMs: 600_000, quoteCacheMs: 60_000, ohlcvLimit: 1000, displayModePools: 2 },
       SLIPPAGE_BPS: { options: [50, 100, 300], default: 100 },
+    });
+    expect({ PRIORITY_FEE_CAP_LAMPORTS, PRICE_IMPACT_CONFIRM_BPS, INDEPENDENT_RPC_ORIGIN, IMAGE_HOSTS, VERIFIED_TRANSFER_HOOK_PROGRAMS }).toEqual({
+      PRIORITY_FEE_CAP_LAMPORTS: { closeOrBurn: 50_000, swap: 500_000 },
+      PRICE_IMPACT_CONFIRM_BPS: 500,
+      INDEPENDENT_RPC_ORIGIN: 'https://api.mainnet-beta.solana.com',
+      IMAGE_HOSTS: ['coin-images.coingecko.com', 'assets.geckoterminal.com'],
+      VERIFIED_TRANSFER_HOOK_PROGRAMS: [],
     });
     expect(BREAKER.consecutiveFailures).toBe(3);
     expect(BREAKER.windowMs).toBe(60_000);

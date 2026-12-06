@@ -13,6 +13,7 @@ const layers = {
 };
 
 const bigJs = { name: 'big.js', message: 'big.js is imported only by src/core/money.ts; use its functions (R0.4).' };
+const solanaLibraries = { group: ['@solana/*', '@solana-program/*'], message: 'Solana libraries are imported only inside src/core/solana; use its functions (R0.6).' };
 const fullZod = ['zod', 'zod/v3', 'zod/v4'].map((name) => ({ name, message: 'Code that can reach the browser imports zod/mini; the full build is for src/server only (R0.3).' }));
 
 export default defineConfig([
@@ -67,11 +68,16 @@ export default defineConfig([
   {
     files: ['**/*.{ts,tsx,mts,mjs}'],
     ignores: ['src/core/money.ts'],
-    rules: { 'no-restricted-imports': ['error', { paths: [bigJs] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: [bigJs], patterns: [solanaLibraries] }] },
   },
   {
     files: ['src/core/**/*.ts', 'src/client/**/*.ts', 'src/ui/**/*.{ts,tsx}', 'src/app/**/*.{ts,tsx}'],
-    ignores: ['src/core/money.ts'],
+    ignores: ['src/core/money.ts', 'src/core/solana/**'],
+    rules: { 'no-restricted-imports': ['error', { paths: [bigJs, ...fullZod], patterns: [solanaLibraries] }] },
+  },
+  // The one place that imports Solana libraries (R0.6). Everything else, tests included, goes through `@core/solana`.
+  {
+    files: ['src/core/solana/**/*.ts'],
     rules: { 'no-restricted-imports': ['error', { paths: [bigJs, ...fullZod] }] },
   },
 ]);

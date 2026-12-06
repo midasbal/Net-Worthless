@@ -1,0 +1,68 @@
+{
+ "provenance": {
+  "upstream": "solana-rpc",
+  "kind": "recorded",
+  "origin": "https://solana-rpc.publicnode.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T17:29:28.031Z",
+  "script": "test/live/r06.live.test.ts",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW",
+     "2uSm5SkDQnk2288JMeacc5TNSNfGUCzF6Nc5ij1Rcomx",
+     "HjKkwwPvuVSR64grunHuipmH5UTSkke2nwapKCUGUqhX",
+     "BBTb2c81uCFs9h9Bc1nN5rbVFjTybhyLmzXZ7j14chA9",
+     "A8kEy5wWgdW4FG593fQJ5QPVbqx1wkfXw9c4L9bPo2CN",
+     "Ema46A5kTJCd9DYP68CpBgCTfjaA1WoKxXTtx9uHtJLu",
+     "4HinEzyPYkNEwmGebNexB6CSD6kAwf5TVLHtcWpXV1G2",
+     "ECa3wjcfS7B6NhAuSUTbuE6e29Yszt5vUp9vXmPxswuG",
+     "DGHWEqRzVMyc17rmQVpWMAwJDuLhDG1Jc4y3RACEhrak",
+     "8hnowE9sQD5dX3bwPcPCrDqyweS4U4xyeKURg1KZJS1E",
+     "3FU6bSVUMA153HAVX8RMRxUUG34wXrA8b81qY5QWrgR1",
+     "8VffkPycTiqsJ9wzWe9rx89qBsktKMhUqJ6rf6wct4cL",
+     "26LHUwDFJCMRu4QeXZFvts9xEbf6h5kcMiTZgnKVShDi",
+     "3KzeAMn3S3RNgdLpr1nwVMdZ1E1Cq4QAv2UadQuKKZiP",
+     "2WWmTPGStNg1x2kNSMPo7SQCWjTwjohPDGLuKo66yS7y",
+     "sZNEJVnSFCfENm54mWeUU4X5To7uARWdLkqp4RWc7DJ",
+     "76vpDULq6J7snbskPmej3gNvgyhGrjxZn3BLxPK6WMFv",
+     "F9vVYh3XT1Qy3yVzEwGA9zL7gQzXJgAWDLjE4zQtQPBh",
+     "EPMRjjb8L79G7Fh8EdU7s8f8YrZcWfBwPiDQijqRkbZa",
+     "3gZJBTPNADjQxpXVqS8PNTRJwnYB5gK2ze1V68FVxCge",
+     "Fz8zrf7bP3Qs6ABtoqHwfjxutR8aUUK4bg2Vd5VvhyJf",
+     "AioST8HKQJRqjE1mknk4Rydc8wVADhdQwRJmAAYX1T6Z",
+     "73zdy95DynZP4exdpuXTDsexcrWbDJX9TFi2E6CDzXh4",
+     "2uVjAuRXavpM6h1scGQaxqb6HVaNRn6T2X7HHXTabz25",
+     "4Zc4kQZhRQeGztihvcGSWezJE1k44kKEgPCAkdeBfras"
+    ],
+    {
+     "encoding": "base64",
+     "commitment": "confirmed"
+    }
+   ]
+  },
+  "note": "getMultipleAccounts for the 25 writable accounts of the fresh sale, through PublicNode with a browser Origin: refused with JSON-RPC error -32602 (\"A maximum of 10 accounts is allowed\"), answered with HTTP 403"
+ },
+ "response": {
+  "status": 403,
+  "headers": {
+   "access-control-allow-origin": "*",
+   "access-control-max-age": "1728000",
+   "content-type": "application/json",
+   "vary": "Origin, accept-encoding"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "error": {
+    "code": -32602,
+    "message": "A maximum of 10 accounts is allowed. No limit on a dedicated node: https://www.allnodes.com/sol/host/full-node"
+   },
+   "id": 1
+  }
+ }
+}

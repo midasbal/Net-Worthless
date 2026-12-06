@@ -1,0 +1,103 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T17:06:52.149Z",
+  "script": "test/live/r06.live.test.ts",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "simulateTransaction",
+   "params": [
+    "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAQABBDfjhI1CCSRDdj3pJD7QcH0r1yrXqtooVkBXdTmK4AtxE7PCNvE7W9+scOkPJTN3atnYSbEObu3+F7OFe6rJJpaDdfSwLOsLB32ys/ElwdcKT8kD3sih9vbm1zrSYfOX5Qbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCpAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAwMBAgAKDwoAAAAAAAAAAQMDAQAAAQkA",
+    {
+     "encoding": "base64",
+     "sigVerify": false,
+     "replaceRecentBlockhash": true,
+     "commitment": "confirmed"
+    }
+   ]
+  },
+  "note": "parity gate: burn+close of a frozen account with a balance (expected custom error 17)"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "result": {
+    "context": {
+     "apiVersion": "4.5.0-rc.1",
+     "slot": 478259865
+    },
+    "value": {
+     "accounts": null,
+     "err": {
+      "InstructionError": [
+       0,
+       {
+        "Custom": 17
+       }
+      ]
+     },
+     "fee": 5000,
+     "innerInstructions": null,
+     "loadedAccountsDataSize": 109248,
+     "loadedAddresses": {
+      "readonly": [],
+      "writable": []
+     },
+     "logs": [
+      "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]",
+      "Program log: Error: Account is frozen",
+      "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 221 of 400000 compute units",
+      "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA failed: custom program error: 0x11"
+     ],
+     "postBalances": [129451775, 2039280, 1461600, 241230698],
+     "postTokenBalances": [
+      {
+       "accountIndex": 1,
+       "mint": "9rAjHnDMPfpj2qRvHXaWUsg8Mvb9KYvRLaaZekfbCqde",
+       "owner": "4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW",
+       "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+       "uiTokenAmount": {
+        "amount": "10",
+        "decimals": 1,
+        "uiAmount": 1,
+        "uiAmountString": "1"
+       }
+      }
+     ],
+     "preBalances": [129456775, 2039280, 1461600, 241230698],
+     "preTokenBalances": [
+      {
+       "accountIndex": 1,
+       "mint": "9rAjHnDMPfpj2qRvHXaWUsg8Mvb9KYvRLaaZekfbCqde",
+       "owner": "4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW",
+       "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+       "uiTokenAmount": {
+        "amount": "10",
+        "decimals": 1,
+        "uiAmount": 1,
+        "uiAmountString": "1"
+       }
+      }
+     ],
+     "replacementBlockhash": {
+      "blockhash": "5QH7JgNdoWBr12NNfX6U9VjbLkK25b6CD9e9Qm3PjUCs",
+      "lastValidBlockHeight": 456269160
+     },
+     "returnData": null,
+     "unitsConsumed": 221
+    }
+   },
+   "id": 1
+  }
+ }
+}

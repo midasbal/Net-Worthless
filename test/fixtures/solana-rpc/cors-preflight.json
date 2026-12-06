@@ -1,0 +1,24 @@
+{
+ "provenance": {
+  "upstream": "solana-rpc",
+  "kind": "recorded",
+  "origin": "https://api.mainnet-beta.solana.com",
+  "method": "OPTIONS",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T17:06:52.181Z",
+  "script": "test/live/r06.live.test.ts",
+  "note": "browser preflight sent with Origin https://app.example, Access-Control-Request-Method POST, Access-Control-Request-Headers content-type"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "access-control-allow-headers": "authorization, content-type",
+   "access-control-allow-methods": "OPTIONS, POST, GET",
+   "access-control-allow-origin": "https://app.example",
+   "access-control-max-age": "86400",
+   "content-type": "application/json"
+  },
+  "body": {}
+ }
+}

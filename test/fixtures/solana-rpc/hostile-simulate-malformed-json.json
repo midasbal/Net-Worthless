@@ -1,0 +1,20 @@
+{
+ "provenance": {
+  "upstream": "solana-rpc",
+  "kind": "synthetic-hostile",
+  "origin": "https://api.mainnet-beta.solana.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T20:30:00Z",
+  "script": "hand-made (not captured from a live upstream)",
+  "note": "truncated JSON body of a simulateTransaction answer (connection cut mid-response)"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "bodyText": "{\"jsonrpc\":\"2.0\",\"result\":{\"context\":{\"slot\":1},\"value\":{\"err\":null,\"unitsConsumed\":2121"
+ }
+}

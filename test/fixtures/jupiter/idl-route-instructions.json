@@ -1,0 +1,824 @@
+{
+ "provenance": {
+  "upstream": "jupiter",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T17:31:30Z",
+  "script": "ideation/scripts/r06b_idl.mjs",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getAccountInfo",
+   "params": [
+    "C88XWfp26heEmDkmfSzeXP7Fd7GQJ2j9dDTUsyiZbUTa",
+    {
+     "encoding": "base64",
+     "commitment": "confirmed"
+    }
+   ]
+  },
+  "note": "the Anchor IDL account of the Jupiter v6 program, read from chain through Helius and decompressed (zlib); TRIMMED to the eight exact-in route instructions and RoutePlanStepV2 (the full IDL has 21 instructions). The raw account is 6,314 bytes."
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "idlAccount": "C88XWfp26heEmDkmfSzeXP7Fd7GQJ2j9dDTUsyiZbUTa",
+   "idlAccountOwner": "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+   "programAddress": "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+   "instructions": [
+    {
+     "name": "route",
+     "accounts": [
+      {
+       "name": "token_program",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "user_transfer_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "user_source_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "user_destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_mint",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "platform_fee_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "event_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program",
+       "isMut": null,
+       "isSigner": null
+      }
+     ],
+     "args": [
+      {
+       "name": "route_plan",
+       "type": {
+        "vec": {
+         "defined": {
+          "name": "RoutePlanStep"
+         }
+        }
+       }
+      },
+      {
+       "name": "in_amount",
+       "type": "u64"
+      },
+      {
+       "name": "quoted_out_amount",
+       "type": "u64"
+      },
+      {
+       "name": "slippage_bps",
+       "type": "u16"
+      },
+      {
+       "name": "platform_fee_bps",
+       "type": "u8"
+      }
+     ]
+    },
+    {
+     "name": "route_with_token_ledger",
+     "accounts": [
+      {
+       "name": "token_program",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "user_transfer_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "user_source_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "user_destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_mint",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "platform_fee_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "token_ledger",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "event_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program",
+       "isMut": null,
+       "isSigner": null
+      }
+     ],
+     "args": [
+      {
+       "name": "route_plan",
+       "type": {
+        "vec": {
+         "defined": {
+          "name": "RoutePlanStep"
+         }
+        }
+       }
+      },
+      {
+       "name": "quoted_out_amount",
+       "type": "u64"
+      },
+      {
+       "name": "slippage_bps",
+       "type": "u16"
+      },
+      {
+       "name": "platform_fee_bps",
+       "type": "u8"
+      }
+     ]
+    },
+    {
+     "name": "shared_accounts_route",
+     "accounts": [
+      {
+       "name": "token_program",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "user_transfer_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "source_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program_source_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program_destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "source_mint",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_mint",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "platform_fee_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "token_2022_program",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "event_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program",
+       "isMut": null,
+       "isSigner": null
+      }
+     ],
+     "args": [
+      {
+       "name": "id",
+       "type": "u8"
+      },
+      {
+       "name": "route_plan",
+       "type": {
+        "vec": {
+         "defined": {
+          "name": "RoutePlanStep"
+         }
+        }
+       }
+      },
+      {
+       "name": "in_amount",
+       "type": "u64"
+      },
+      {
+       "name": "quoted_out_amount",
+       "type": "u64"
+      },
+      {
+       "name": "slippage_bps",
+       "type": "u16"
+      },
+      {
+       "name": "platform_fee_bps",
+       "type": "u8"
+      }
+     ]
+    },
+    {
+     "name": "shared_accounts_route_with_token_ledger",
+     "accounts": [
+      {
+       "name": "token_program",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "user_transfer_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "source_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program_source_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program_destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "source_mint",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_mint",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "platform_fee_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "token_2022_program",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "token_ledger",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "event_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program",
+       "isMut": null,
+       "isSigner": null
+      }
+     ],
+     "args": [
+      {
+       "name": "id",
+       "type": "u8"
+      },
+      {
+       "name": "route_plan",
+       "type": {
+        "vec": {
+         "defined": {
+          "name": "RoutePlanStep"
+         }
+        }
+       }
+      },
+      {
+       "name": "quoted_out_amount",
+       "type": "u64"
+      },
+      {
+       "name": "slippage_bps",
+       "type": "u16"
+      },
+      {
+       "name": "platform_fee_bps",
+       "type": "u8"
+      }
+     ]
+    },
+    {
+     "name": "route_v2",
+     "accounts": [
+      {
+       "name": "user_transfer_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "user_source_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "user_destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "source_mint",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_mint",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "source_token_program",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_token_program",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "event_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program",
+       "isMut": null,
+       "isSigner": null
+      }
+     ],
+     "args": [
+      {
+       "name": "in_amount",
+       "type": "u64"
+      },
+      {
+       "name": "quoted_out_amount",
+       "type": "u64"
+      },
+      {
+       "name": "slippage_bps",
+       "type": "u16"
+      },
+      {
+       "name": "platform_fee_bps",
+       "type": "u16"
+      },
+      {
+       "name": "positive_slippage_bps",
+       "type": "u16"
+      },
+      {
+       "name": "route_plan",
+       "type": {
+        "vec": {
+         "defined": {
+          "name": "RoutePlanStepV2"
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "shared_accounts_route_v2",
+     "accounts": [
+      {
+       "name": "program_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "user_transfer_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "source_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program_source_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program_destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "source_mint",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_mint",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "source_token_program",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_token_program",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "event_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program",
+       "isMut": null,
+       "isSigner": null
+      }
+     ],
+     "args": [
+      {
+       "name": "id",
+       "type": "u8"
+      },
+      {
+       "name": "in_amount",
+       "type": "u64"
+      },
+      {
+       "name": "quoted_out_amount",
+       "type": "u64"
+      },
+      {
+       "name": "slippage_bps",
+       "type": "u16"
+      },
+      {
+       "name": "platform_fee_bps",
+       "type": "u16"
+      },
+      {
+       "name": "positive_slippage_bps",
+       "type": "u16"
+      },
+      {
+       "name": "route_plan",
+       "type": {
+        "vec": {
+         "defined": {
+          "name": "RoutePlanStepV2"
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "route_with_attestation",
+     "accounts": [
+      {
+       "name": "user_transfer_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "user_source_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "user_destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "source_mint",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_mint",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "source_token_program",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_token_program",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "event_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program",
+       "isMut": null,
+       "isSigner": null
+      }
+     ],
+     "args": [
+      {
+       "name": "in_amount",
+       "type": "u64"
+      },
+      {
+       "name": "quoted_out_amount",
+       "type": "u64"
+      },
+      {
+       "name": "slippage_bps",
+       "type": "u16"
+      },
+      {
+       "name": "platform_fee_bps",
+       "type": "u16"
+      },
+      {
+       "name": "positive_slippage_bps",
+       "type": "u16"
+      },
+      {
+       "name": "route_plan",
+       "type": {
+        "vec": {
+         "defined": {
+          "name": "RoutePlanStepV2"
+         }
+        }
+       }
+      },
+      {
+       "name": "attestation",
+       "type": {
+        "array": [
+         "u8",
+         74
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "shared_accounts_route_with_attestation",
+     "accounts": [
+      {
+       "name": "program_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "user_transfer_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "source_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program_source_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program_destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_token_account",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "source_mint",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_mint",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "source_token_program",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "destination_token_program",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "event_authority",
+       "isMut": null,
+       "isSigner": null
+      },
+      {
+       "name": "program",
+       "isMut": null,
+       "isSigner": null
+      }
+     ],
+     "args": [
+      {
+       "name": "id",
+       "type": "u8"
+      },
+      {
+       "name": "in_amount",
+       "type": "u64"
+      },
+      {
+       "name": "quoted_out_amount",
+       "type": "u64"
+      },
+      {
+       "name": "slippage_bps",
+       "type": "u16"
+      },
+      {
+       "name": "platform_fee_bps",
+       "type": "u16"
+      },
+      {
+       "name": "positive_slippage_bps",
+       "type": "u16"
+      },
+      {
+       "name": "route_plan",
+       "type": {
+        "vec": {
+         "defined": {
+          "name": "RoutePlanStepV2"
+         }
+        }
+       }
+      },
+      {
+       "name": "attestation",
+       "type": {
+        "array": [
+         "u8",
+         74
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "types": [
+    {
+     "name": "RoutePlanStepV2",
+     "type": {
+      "kind": "struct",
+      "fields": [
+       {
+        "name": "swap",
+        "type": {
+         "defined": {
+          "name": "Swap"
+         }
+        }
+       },
+       {
+        "name": "bps",
+        "type": "u16"
+       },
+       {
+        "name": "input_index",
+        "type": "u8"
+       },
+       {
+        "name": "output_index",
+        "type": "u8"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

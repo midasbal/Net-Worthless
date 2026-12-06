@@ -26,6 +26,14 @@ describe('money and import lint rules', () => {
     expect(await messages('src/ui/seeded.ts', 'export const a = (x: string) => Number(x);')).toEqual([]);
   });
 
+  it('keeps Solana libraries inside src/core/solana', async () => {
+    expect(await messages('src/core/seeded.ts', "import { address } from '@solana/kit'; export const a = address;")).not.toEqual([]);
+    expect(await messages('src/server/seeded.ts', "import { getCloseAccountInstruction } from '@solana-program/token'; export const a = getCloseAccountInstruction;")).not.toEqual([]);
+    expect(await messages('src/client/seeded.ts', "import { address } from '@solana/addresses'; export const a = address;")).not.toEqual([]);
+    expect(await messages('src/core/solana/seeded.ts', "import { address } from '@solana/kit'; export const a = address;")).toEqual([]);
+    expect(await messages('src/core/solana/seeded.ts', "import Big from 'big.js'; export const a = Big;")).not.toEqual([]);
+  });
+
   it('keeps big.js behind core/money and the full zod build out of client-reachable code', async () => {
     expect(await messages('src/server/seeded.ts', "import Big from 'big.js'; export const a = Big;")).not.toEqual([]);
     expect(await messages('src/core/seeded.ts', "import Big from 'big.js'; export const a = Big;")).not.toEqual([]);

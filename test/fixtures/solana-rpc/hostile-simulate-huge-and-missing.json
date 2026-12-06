@@ -1,0 +1,47 @@
+{
+ "provenance": {
+  "upstream": "solana-rpc",
+  "kind": "synthetic-hostile",
+  "origin": "https://api.mainnet-beta.solana.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T20:30:00Z",
+  "script": "hand-made (not captured from a live upstream)",
+  "note": "simulateTransaction answers with numbers above 2^53 as lamports, an account list shorter than requested, and an unexpected extra field"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "context": {
+     "slot": 1,
+     "apiVersion": "9.9.9"
+    },
+    "value": {
+     "err": null,
+     "unitsConsumed": 1e+30,
+     "accounts": [
+      {
+       "lamports": 9007199254740993000,
+       "owner": "11111111111111111111111111111111",
+       "data": [
+        "",
+        "base64"
+       ],
+       "executable": false,
+       "rentEpoch": 0,
+       "space": 0
+      }
+     ],
+     "futureField": [1, 2, 3]
+    }
+   }
+  }
+ }
+}

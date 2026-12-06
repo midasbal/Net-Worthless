@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const UPSTREAMS = ['helius', 'jupiter', 'coingecko'] as const;
+export const UPSTREAMS = ['helius', 'jupiter', 'coingecko', 'solana-rpc'] as const;
 export const KINDS = ['recorded', 'synthetic-hostile', 'test-input'] as const;
 
 export type Upstream = (typeof UPSTREAMS)[number];

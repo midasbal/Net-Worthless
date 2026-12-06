@@ -1,0 +1,104 @@
+{
+ "provenance": {
+  "upstream": "jupiter",
+  "kind": "recorded",
+  "origin": "https://api.jup.ag",
+  "method": "GET",
+  "path": "/swap/v2/order",
+  "query": {
+   "inputMint": "xorcaYqbXUNz3474ubUMJAdu2xgPsew3rUCe5ughT3N",
+   "outputMint": "So11111111111111111111111111111111111111112",
+   "amount": "528906"
+  },
+  "capturedAt": "2026-12-06T17:29:24.810Z",
+  "script": "test/live/r06.live.test.ts",
+  "note": "the client's own keyless quote (no taker) for the sale that is built next; fixes the minimum received the client agrees to"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json",
+   "vary": "Origin, Accept-Encoding",
+   "x-ratelimit-current": "1",
+   "x-ratelimit-remaining": "19",
+   "x-ratelimit-reset": "1796578174"
+  },
+  "body": {
+   "swapType": "aggregator",
+   "inAmount": "528906",
+   "outAmount": "16204631",
+   "otherAmountThreshold": "16204631",
+   "swapMode": "ExactIn",
+   "slippageBps": 0,
+   "priceImpactPct": "-0.007836775227096552",
+   "routePlan": [
+    {
+     "percent": 100,
+     "bps": 10000,
+     "usdValue": 1.006536844585592,
+     "swapInfo": {
+      "ammKey": "Ema46A5kTJCd9DYP68CpBgCTfjaA1WoKxXTtx9uHtJLu",
+      "label": "Whirlpool",
+      "inputMint": "xorcaYqbXUNz3474ubUMJAdu2xgPsew3rUCe5ughT3N",
+      "outputMint": "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE",
+      "inAmount": "528906",
+      "outAmount": "907264"
+     }
+    },
+    {
+     "percent": 26.38,
+     "bps": 2638,
+     "usdValue": 0.26552441960167916,
+     "swapInfo": {
+      "ammKey": "3KzeAMn3S3RNgdLpr1nwVMdZ1E1Cq4QAv2UadQuKKZiP",
+      "label": "Raydium CLMM",
+      "inputMint": "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE",
+      "outputMint": "So11111111111111111111111111111111111111112",
+      "inAmount": "239299",
+      "outAmount": "4278448"
+     }
+    },
+    {
+     "percent": 73.62,
+     "bps": 7362,
+     "usdValue": 0.7410124249839128,
+     "swapInfo": {
+      "ammKey": "2ZnVuidTHpi5WWKUwFXauYGhvdT9jRKYv5MDahtbwtYr",
+      "label": "Orca V2",
+      "inputMint": "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE",
+      "outputMint": "So11111111111111111111111111111111111111112",
+      "inAmount": "667965",
+      "outAmount": "11942403"
+     }
+    }
+   ],
+   "feeMint": "So11111111111111111111111111111111111111112",
+   "feeBps": 10,
+   "platformFee": {
+    "feeBps": 10,
+    "feeMint": "So11111111111111111111111111111111111111112"
+   },
+   "signatureFeeLamports": 0,
+   "signatureFeePayer": null,
+   "prioritizationFeeLamports": 0,
+   "prioritizationFeePayer": null,
+   "rentFeeLamports": 0,
+   "rentFeePayer": null,
+   "transaction": null,
+   "gasless": false,
+   "jitOptimized": false,
+   "taker": null,
+   "inputMint": "xorcaYqbXUNz3474ubUMJAdu2xgPsew3rUCe5ughT3N",
+   "outputMint": "So11111111111111111111111111111111111111112",
+   "router": "metis",
+   "guaranteedPrice": false,
+   "requestId": "01a24c67-402a-73dc-ae99-d53d696adf50",
+   "inUsdValue": 1.014487152369489,
+   "outUsdValue": 1.006536844585592,
+   "swapUsdValue": 1.006536844585592,
+   "priceImpact": -0.7836775227096552,
+   "mode": "ultra",
+   "totalTime": 12
+  }
+ }
+}

@@ -40,8 +40,10 @@ export const THRESHOLDS = {
 export const BATCH = {
   maxClosesPerTransaction: 24,
   maxBurnClosePairsPerTransaction: 10,
-  /** Hard ceiling for a serialised transaction. */
+  /** Hard ceiling for a serialised transaction: the network maximum, also the relay guard's ceiling. */
   maxTransactionBytes: 1232,
+  /** Size limit our own builds plan to (SPEC 9). Initial value; R1.4 may adjust it with measured evidence. */
+  planningLimitBytes: 1200,
   maxReplansPerRun: 2,
   /** Compute-unit limit is this ratio of the simulated units (6/5 = 1.2), capped for swaps. */
   computeLimitRatio: { numerator: 6, denominator: 5 },
@@ -91,8 +93,25 @@ export const BREAKER = {
   unrecognised401CountsOnHealthProbeOnly: true,
 } as const;
 
-// SPEC 4.6 and 9. Compute-unit price cap and the size margin have no number in the spec: they are set with the
-// transaction pipeline (R1.2 and R1.4), measured, not guessed here.
+// SPEC 9 (A13, GAP-11): the priority fee (compute-unit price x limit / 1,000,000, rounded up) a transaction may carry.
+// Initial values; R1.4 may adjust them with measured evidence recorded in BUILD_NOTES.md.
+export const PRIORITY_FEE_CAP_LAMPORTS = { closeOrBurn: 50_000, swap: 500_000 } as const;
+
+// SPEC 4.6 (GAP-16): a price impact above this needs a second explicit confirmation.
+export const PRICE_IMPACT_CONFIRM_BPS = 500;
+
+// SPEC 10 (GAP-10): the origin of the independent RPC the browser uses to check a sale (also in CSP connect-src).
+export const INDEPENDENT_RPC_ORIGIN = 'https://api.mainnet-beta.solana.com';
+
+// SPEC 10 (GAP-4): the only hosts a token logo may load from, https only.
+export const IMAGE_HOSTS = ['coin-images.coingecko.com', 'assets.geckoterminal.com'] as const;
+
+// SPEC 4.6 (GAP-5): Token-2022 transfer-hook programs verified for Sell (R4.3). Empty until one is verified.
+export const VERIFIED_TRANSFER_HOOK_PROGRAMS: readonly string[] = [];
+
+// SPEC 10 (GAP-8): usage alerts at these shares of a monthly quota, where the provider offers them.
+export const USAGE_ALERT_PERCENTS = [50, 80] as const;
+
 export const SLIPPAGE_BPS = { options: [50, 100, 300], default: 100 } as const;
 
 // SPEC 10 (A2): the only RPC methods the proxy forwards.

@@ -1,0 +1,157 @@
+{
+ "provenance": {
+  "upstream": "solana-rpc",
+  "kind": "recorded",
+  "origin": "https://solana-rpc.publicnode.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T17:30:32.769Z",
+  "script": "test/live/r06.live.test.ts",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW",
+     "2uSm5SkDQnk2288JMeacc5TNSNfGUCzF6Nc5ij1Rcomx",
+     "HjKkwwPvuVSR64grunHuipmH5UTSkke2nwapKCUGUqhX",
+     "BBTb2c81uCFs9h9Bc1nN5rbVFjTybhyLmzXZ7j14chA9",
+     "A8kEy5wWgdW4FG593fQJ5QPVbqx1wkfXw9c4L9bPo2CN",
+     "Ema46A5kTJCd9DYP68CpBgCTfjaA1WoKxXTtx9uHtJLu",
+     "4HinEzyPYkNEwmGebNexB6CSD6kAwf5TVLHtcWpXV1G2",
+     "ECa3wjcfS7B6NhAuSUTbuE6e29Yszt5vUp9vXmPxswuG",
+     "DGHWEqRzVMyc17rmQVpWMAwJDuLhDG1Jc4y3RACEhrak",
+     "8hnowE9sQD5dX3bwPcPCrDqyweS4U4xyeKURg1KZJS1E"
+    ],
+    {
+     "encoding": "base64",
+     "commitment": "confirmed"
+    }
+   ]
+  },
+  "note": "the pre-state of writable accounts 1 to 10 of the fresh sale, read through PublicNode (10 accounts at most per call)"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "access-control-allow-origin": "*",
+   "access-control-max-age": "1728000",
+   "content-type": "application/json",
+   "vary": "Origin, accept-encoding"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "result": {
+    "context": {
+     "apiVersion": "4.5.0-rc.1",
+     "slot": 478266494
+    },
+    "value": [
+     {
+      "data": [
+       "",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 129456775,
+      "owner": "11111111111111111111111111111111",
+      "rentEpoch": 18446744073709552000,
+      "space": 0
+     },
+     null,
+     {
+      "data": [
+       "DkvskA5aw04ZKnGBo5GOh2Xa2X/2pkIPg0JkxBoLaOE344SNQgkkQ3Y96SQ+0HB9K9cq16raKFZAV3U5iuALcRMLRAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 2039280,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "rentEpoch": 18446744073709552000,
+      "space": 165
+     },
+     {
+      "data": [
+       "DkvskA5aw04ZKnGBo5GOh2Xa2X/2pkIPg0JkxBoLaOGCl+VE/0RAahO3+mTCz/o+xuFd+JNeAMdBcN6u8BPzfQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 2039280,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "rentEpoch": 18446744073709552000,
+      "space": 165
+     },
+     {
+      "data": [
+       "BpuIV/6rgYT7aH9jRhjANdrEOdwa6ztVmKDwAAAAAAGCl+VE/0RAahO3+mTCz/o+xuFd+JNeAMdBcN6u8BPzffwDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEAAAA4thYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 1489460,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "rentEpoch": 18446744073709552000,
+      "space": 165
+     },
+     {
+      "data": [
+       "P5XRDOGAYwkT5EH4ORPKaLBjT7Al/eqohzfoQRDRJV41ezN33e4czf8CAAIAyAAUBUWeF7GGAAAAAAAAAAAAAAAfKc/orTFxwwAAAAAAAAAA6er//8JQJAAAAAAAnxoSAAAAAAAMANCv64YU2n8Zq6AtQPGMaSWF9lAg387T1eX5qcDE4cQesIZAZ4AH4mt6Z+foZAMvR2+jDtTy7r3ksvked45v6osDmr06hgAAAAAAAAAAAA5L7JAOWsNOGSpxgaORjodl2tl/9qZCD4NCZMQaC2jhtjad07utXIoWJuTFVwMLQTdCqPsBqBS7T1ps5jlUM7np6HnM3R9qAAAAAAAAAAAAlZsVawAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAui6/LwKaI7GKR1R798LZ7CubYjLuw+NoR9dh+omDPGYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 5436042,
+      "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+      "rentEpoch": 18446744073709552000,
+      "space": 653
+     },
+     {
+      "data": [
+       "DADQr+uGFNp/GaugLUDxjGklhfZQIN/O09Xl+anAxOGCl+VE/0RAahO3+mTCz/o+xuFd+JNeAMdBcN6u8BPzfQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 2039282,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "rentEpoch": 18446744073709552000,
+      "space": 165
+     },
+     {
+      "data": [
+       "DADQr+uGFNp/GaugLUDxjGklhfZQIN/O09Xl+anAxOHMktvslXfcwIkUmjP2XEPxW0Fgl/yaYLF4dqvwUPep3nXHM4wjAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 2039280,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "rentEpoch": 18446744073709552000,
+      "space": 165
+     },
+     {
+      "data": [
+       "DkvskA5aw04ZKnGBo5GOh2Xa2X/2pkIPg0JkxBoLaOHMktvslXfcwIkUmjP2XEPxW0Fgl/yaYLF4dqvwUPep3gof7PsSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 2039280,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "rentEpoch": 18446744073709552000,
+      "space": 165
+     },
+     {
+      "data": [
+       "Edj2juHH2jiw6v//zJLb7JV33MCJFJoz9lxD8VtBYJf8mmCxeHar8FD3qd4AAAAYAAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAb4+PAOhAAAAAAAAAAAAAAC+PjwDoQAAAAAAAAAAAAAAH4fALI46hgAAAAAAAAAAACB0xILHH2oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQsHD/F7//////////////74+PAOhAAAAAAAAAAAAAAAfh8AsjjqGAAAAAAAAAAAAIHTEgscfagAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABUPfUtk8BAAAAAAAAAAAAAFD31LZPAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGwCCtJsP7/////////////UPfUtk8BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 5039040,
+      "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+      "rentEpoch": 18446744073709552000,
+      "space": 596
+     }
+    ]
+   },
+   "id": 1
+  }
+ }
+}

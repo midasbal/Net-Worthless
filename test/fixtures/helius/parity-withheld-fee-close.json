@@ -1,0 +1,104 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T17:06:52.119Z",
+  "script": "test/live/r06.live.test.ts",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "simulateTransaction",
+   "params": [
+    "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAQABAzfjhI1CCSRDdj3pJD7QcH0r1yrXqtooVkBXdTmK4AtxxNUU75rIAE1TUs0yWMa/HXXLV1wDExHzjZ4tRg8T+U0G3fbh7nWP3hhCXbzkbM3athr8TYO5DSf+vfko2KGL/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQIDAQAAAQkA",
+    {
+     "encoding": "base64",
+     "sigVerify": false,
+     "replaceRecentBlockhash": true,
+     "commitment": "confirmed"
+    }
+   ]
+  },
+  "note": "parity gate: close of a Token-2022 account with a withheld transfer fee (expected custom error 35)"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "result": {
+    "context": {
+     "apiVersion": "4.5.0-rc.1",
+     "slot": 478259865
+    },
+    "value": {
+     "accounts": null,
+     "err": {
+      "InstructionError": [
+       0,
+       {
+        "Custom": 35
+       }
+      ]
+     },
+     "fee": 5000,
+     "innerInstructions": null,
+     "loadedAccountsDataSize": 1382535,
+     "loadedAddresses": {
+      "readonly": [],
+      "writable": []
+     },
+     "logs": [
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb invoke [1]",
+      "Program log: Instruction: CloseAccount",
+      "Program log: Error: An account can only be closed if its withheld fee balance is zero, harvest fees to the mint and try again",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb consumed 1743 of 200000 compute units",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb failed: custom program error: 0x23"
+     ],
+     "postBalances": [129451775, 2157600, 75027702],
+     "postTokenBalances": [
+      {
+       "accountIndex": 1,
+       "mint": "7atgF8KQo4wJrD5ATGX7t1V2zVvykPJbFfNeVf1icFv1",
+       "owner": "4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW",
+       "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+       "uiTokenAmount": {
+        "amount": "0",
+        "decimals": 2,
+        "uiAmount": 0,
+        "uiAmountString": "0"
+       }
+      }
+     ],
+     "preBalances": [129456775, 2157600, 75027702],
+     "preTokenBalances": [
+      {
+       "accountIndex": 1,
+       "mint": "7atgF8KQo4wJrD5ATGX7t1V2zVvykPJbFfNeVf1icFv1",
+       "owner": "4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW",
+       "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+       "uiTokenAmount": {
+        "amount": "0",
+        "decimals": 2,
+        "uiAmount": 0,
+        "uiAmountString": "0"
+       }
+      }
+     ],
+     "replacementBlockhash": {
+      "blockhash": "5QH7JgNdoWBr12NNfX6U9VjbLkK25b6CD9e9Qm3PjUCs",
+      "lastValidBlockHeight": 456269160
+     },
+     "returnData": null,
+     "unitsConsumed": 1743
+    }
+   },
+   "id": 1
+  }
+ }
+}

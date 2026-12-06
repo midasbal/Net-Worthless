@@ -1,0 +1,46 @@
+{
+ "provenance": {
+  "upstream": "solana-rpc",
+  "kind": "recorded",
+  "origin": "https://api.mainnet-beta.solana.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T17:06:52.366Z",
+  "script": "test/live/r06.live.test.ts (first run)",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "5vWkwfDezgMMQhbbDqynewHxVVnULLPrSVtFneKBw1yq",
+     "AApxdSCbk4cmhhHjc1AsrzkNtoobc8uqB7w67Pt6g1Z7"
+    ],
+    {
+     "encoding": "base64",
+     "commitment": "confirmed"
+    }
+   ]
+  },
+  "note": "getMultipleAccounts for four address lookup tables, sent with the browser Origin https://app.example: the public RPC answered HTTP 403 \"Access forbidden\" although the preflight for the same origin was allowed"
+ },
+ "response": {
+  "status": 403,
+  "headers": {
+   "access-control-allow-methods": "POST, GET, OPTIONS",
+   "access-control-allow-origin": "*",
+   "access-control-max-age": "86400",
+   "cache-control": "no-cache",
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "error": {
+    "code": 403,
+    "message": "Access forbidden"
+   },
+   "id": 1
+  }
+ }
+}
