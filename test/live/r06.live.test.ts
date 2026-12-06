@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 import { INDEPENDENT_RPC_ORIGIN } from '@core/constants';
 import {
   assembleV0,
-  checkSwapDelta,
   clientTerms,
   closedAccountsOf,
   feeLamportsOf,
@@ -23,14 +22,13 @@ import {
   setComputeUnitLimit,
   type ChainLookupTables,
   type InstructionSpec,
-  verifyTransaction,
+  verifySale,
 } from '@core/solana';
 
-import { capture, helius, jupiterBuild, jupiterQuote, providerRpc, publicRpc, publicRpcPreflight, responseBlock, type HttpResult } from './support';
+import { capture, helius, jupiterBuild, jupiterQuote, providerRpc, responseBlock, type HttpResult } from './support';
 import { loadFixture } from '../support/fixtures';
 import { BLOCKHASH, paritySelection, recordedAccounts, rpcStates, type RpcAccount, USER } from '../support/solana';
 
-const BROWSER_ORIGIN = 'https://app.example';
 const SCRIPT = 'test/live/r06.live.test.ts';
 const XORCA = 'xorcaYqbXUNz3474ubUMJAdu2xgPsew3rUCe5ughT3N';
 const WSOL = 'So11111111111111111111111111111111111111112';
@@ -43,8 +41,8 @@ function recorded(upstream: 'jupiter', name: string): HttpResult {
 
 const NOTES_FILE = new URL('../../.raw-capture/r06-notes.txt', import.meta.url);
 const note = (line: string) => appendFileSync(NOTES_FILE, `${line}\n`);
-// R06_PARTS (comma list of parity, cors, burst, origin, sale) limits a re-run so that no request budget is spent twice.
-const PARTS = (process.env['R06_PARTS'] ?? 'parity,cors,burst,origin,sale').split(',');
+// R06_PARTS (comma list of parity, sale) limits a re-run so that no request budget is spent twice.
+const PARTS = (process.env['R06_PARTS'] ?? 'parity,sale').split(',');
 const part = (name: string) => PARTS.includes(name);
 
 interface SimValue {
@@ -101,35 +99,8 @@ describe.skipIf(!part('parity'))('R0.6 parity gate (Helius simulation of transac
   });
 });
 
-describe('R0.6 independent RPC (Solana public mainnet)', () => {
-  it.skipIf(!part('cors'))('answers a browser preflight with CORS headers', async () => {
-    const preflight = await publicRpcPreflight(INDEPENDENT_RPC_ORIGIN, BROWSER_ORIGIN);
-    capture('solana-rpc', 'cors-preflight', {
-      origin: INDEPENDENT_RPC_ORIGIN, method: 'OPTIONS', path: '/', script: SCRIPT, note: `browser preflight sent with Origin ${BROWSER_ORIGIN}, Access-Control-Request-Method POST, Access-Control-Request-Headers content-type`,
-      response: responseBlock(preflight.status, preflight.headers, preflight.text),
-    });
-    note(`preflight: HTTP ${preflight.status}, allow-origin=${preflight.headers['access-control-allow-origin']}, allow-headers=${preflight.headers['access-control-allow-headers']}, allow-methods=${preflight.headers['access-control-allow-methods']}`);
-    expect(preflight.status).toBeLessThan(300);
-    expect(['*', BROWSER_ORIGIN]).toContain(preflight.headers['access-control-allow-origin']);
-  });
-
-  it.skipIf(!part('burst'))('shows its rate-limit behaviour on a short burst', async () => {
-    const calls = await Promise.all(Array.from({ length: 6 }, (_, i) => publicRpc(INDEPENDENT_RPC_ORIGIN, { jsonrpc: '2.0', id: i, method: 'getVersion' }, BROWSER_ORIGIN)));
-    const statuses = calls.map((c) => c.status);
-    const limitHeaders = Object.keys(calls[0]?.headers ?? {}).filter((h) => /ratelimit|retry/.test(h));
-    note(`burst of 6 parallel getVersion: statuses=${statuses.join(',')}; rate-limit headers=${limitHeaders.join(',') || 'none'}; allow-origin=${calls[0]?.headers['access-control-allow-origin']}`);
-    expect(statuses.every((s) => s === 200 || s === 429)).toBe(true);
-  });
-
-  it.skipIf(!part('origin'))('answers a POST that carries a browser Origin', async () => {
-    const result = await publicRpc(INDEPENDENT_RPC_ORIGIN, { jsonrpc: '2.0', id: 1, method: 'getVersion' }, 'http://localhost:3000');
-    note(`POST getVersion with Origin http://localhost:3000: HTTP ${result.status}, allow-origin=${result.headers['access-control-allow-origin']}, body=${result.text.slice(0, 120)}`);
-    expect(result.status).toBe(200);
-  });
-});
-
 describe.skipIf(!part('sale'))('R0.6 a fresh Jupiter sale, verified through the independent provider (PublicNode, sent with a browser Origin)', () => {
-  const PROVIDER = 'https://solana-rpc.publicnode.com';
+  const PROVIDER = INDEPENDENT_RPC_ORIGIN;
   const BROWSER = 'https://networthless.example';
   const rpc = (id: number, method: string, params: unknown[]) => ({ jsonrpc: '2.0', id, method, params });
 
@@ -223,17 +194,11 @@ describe.skipIf(!part('sale'))('R0.6 a fresh Jupiter sale, verified through the 
 
     // 6. Policy and delta check, with terms from the client's own data.
     const decoded = decodeTransaction(finalTx.bytes, tables);
-    const sale = clientTerms<SaleTerms>({ inputAccount, inputMint: { address: XORCA, token2022: false, transferHookProgram: null, unknownExtension: false }, requestedAmount: 528_906n, minimumReceived });
-    const policy = verifyTransaction(decoded, { user: USER, purpose: 'swap', sale });
-    note(`policy: ${JSON.stringify(policy)}`);
-    expect(policy).toEqual({ ok: true });
+    const sale = clientTerms<SaleTerms>({ user: USER, inputAccount, inputMint: { address: XORCA, token2022: false, transferHookProgram: null, unknownExtension: false }, requestedAmount: 528_906n, minimumReceived });
     const postStates = rpcStates(watched, v2.accounts ?? []);
-    const delta = checkSwapDelta({
-      user: USER, tx: decoded, sale, pre: preStates, post: postStates,
-      settlement: clientTerms({ feeLamports: feeLamportsOf(decoded), temporaryRentLamports: 0n, expectedClosed: new Set(closedAccountsOf(decoded)) }),
-    });
+    const verdict = verifySale(decoded, sale, preStates, postStates);
     const increase = (postStates.get(USER)?.lamports ?? 0n) - (preStates.get(USER)?.lamports ?? 0n);
-    note(`delta: user SOL increase ${increase} lamports; client minimum ${minimumReceived}; fee ${feeLamportsOf(decoded)}; result ${JSON.stringify(delta)}`);
-    expect(delta).toEqual({ ok: true });
+    note(`verifySale: user SOL increase ${increase} lamports; client minimum ${minimumReceived}; fee ${feeLamportsOf(decoded)}; result ${JSON.stringify(verdict)}`);
+    expect(verdict).toEqual({ ok: true });
   });
 });

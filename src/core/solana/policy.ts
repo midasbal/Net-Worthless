@@ -286,8 +286,9 @@ function checkRoute(run: Run, instruction: DecodedInstruction, index: number): v
   const platformFeeBps = u16(data, 27);
   const positiveSlippageBps = u16(data, 29);
   if (inAmount !== sale.requestedAmount) add('route_amount_mismatch', 'the route sells a different amount than requested', index);
-  // The on-chain minimum is the quote less its slippage share, with the share rounded down (matches both recorded builds).
-  const impliedMinimum = slippageBps > 10_000n ? 0n : quotedOut - (quotedOut * slippageBps) / 10_000n;
+  // The minimum the route implies: floor(quoted x (10,000 - slippage) / 10,000). Jupiter's reported threshold is at most
+  // 1 lamport higher, so this reading never overstates the guarantee.
+  const impliedMinimum = slippageBps > 10_000n ? 0n : (quotedOut * (10_000n - slippageBps)) / 10_000n;
   if (impliedMinimum < sale.minimumReceived) add('route_minimum_below_agreed', 'the minimum the route enforces is below the minimum the client agreed', index);
   if (platformFeeBps !== 0 || positiveSlippageBps !== 0) add('route_fee_not_neutral', 'the route takes a platform fee or a share of positive slippage', index);
 }

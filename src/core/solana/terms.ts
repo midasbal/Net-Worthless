@@ -5,7 +5,14 @@
 // data: the consented plan, the user's typed amount, the client's own quote and slippage setting, the client's own
 // chain reads. It never comes from a server response, including the Jupiter build response. The `ClientTerms` brand
 // makes that visible in the types: the parsed build response (`JupiterBuildParts`) carries no such fields, and a value
-// can only be given to a check by calling `clientTerms` on purpose.
+// can only be given to a check by calling `clientTerms` on purpose. Lint allows the call only from named files
+// (see eslint.config.mjs: the list is empty now and test/ is exempt; the relay guard at R0.8 and the close and sale flows at
+// R4 are added when they exist).
+//
+// ORDER OF CHECKS. Callers use `verifySale` and `verifyClosePlan` (verify.ts) and nothing else: each runs the policy
+// first and stops on any policy violation; only a transaction that passed the policy goes on to the balance-delta check,
+// and the settlement (fee, expected closures, temporary rent, closed accounts) is derived from the verified transaction
+// and the plan, never supplied separately.
 import type { GateApproved } from '../gate';
 import type { Brand } from '../brand';
 import type { TokenProgramName } from './types';
@@ -18,6 +25,8 @@ export function clientTerms<T>(value: T): ClientTerms<T> {
 }
 
 export interface ClosePlan {
+  /** The connected wallet: fee payer, close destination and authority of every instruction. */
+  readonly user: string;
   /** Every account to close, including the accounts of the burns. */
   readonly closes: readonly { readonly account: string; readonly program: TokenProgramName }[];
   /** Burns, each one approved by the burn gate. A close-only plan has none. */
@@ -37,6 +46,8 @@ export interface InputMintInfo {
 }
 
 export interface SaleTerms {
+  /** The connected wallet. */
+  readonly user: string;
   /** The user's token account the sale takes from, read from the chain by the client. */
   readonly inputAccount: string;
   /** Required: a sale without a known input mint is rejected. */
@@ -47,8 +58,12 @@ export interface SaleTerms {
   readonly minimumReceived: bigint;
 }
 
-/** The minimum a quote and a slippage setting imply, with integer basis-point arithmetic: quote less its floored share. */
+/**
+ * The minimum a quote and a slippage setting imply, with integer basis-point arithmetic:
+ * floor(quoted x (10,000 - slippage_bps) / 10,000). Jupiter's own threshold is 1 lamport higher when the product is not
+ * a whole number (both recordings), so this guarantee is at most 1 lamport more cautious than the program's.
+ */
 export function minimumReceivedFor(quotedOutAmount: bigint, slippageBps: bigint): bigint {
   if (quotedOutAmount < 0n || slippageBps < 0n || slippageBps > 10_000n) throw new RangeError('slippage must be between 0 and 10,000 basis points');
-  return quotedOutAmount - (quotedOutAmount * slippageBps) / 10_000n;
+  return (quotedOutAmount * (10_000n - slippageBps)) / 10_000n;
 }

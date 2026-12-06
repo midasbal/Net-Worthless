@@ -1,5 +1,5 @@
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 // Seeded violations: each lint rule that protects money or the client bundle must fail on a bad line and pass on a good one.
 const eslint = new ESLint();
@@ -9,7 +9,13 @@ async function messages(filePath: string, code: string): Promise<string[]> {
   return (result?.messages ?? []).filter((m) => m.ruleId === 'no-restricted-syntax' || m.ruleId === 'no-restricted-imports').map((m) => m.message);
 }
 
-describe('money and import lint rules', () => {
+// The first lint run loads the whole configuration (parser, Next and boundaries plugins): give it room, so a loaded machine
+// cannot turn it into a flaky timeout.
+describe('money and import lint rules', { timeout: 60_000 }, () => {
+  beforeAll(async () => {
+    await messages('src/core/warmup.ts', 'export {};');
+  }, 60_000);
+
   it.each([
     ['Number()', 'export const a = (x: string) => Number(x);'],
     ['parseFloat', 'export const a = (x: string) => parseFloat(x);'],
@@ -32,6 +38,45 @@ describe('money and import lint rules', () => {
     expect(await messages('src/client/seeded.ts', "import { address } from '@solana/addresses'; export const a = address;")).not.toEqual([]);
     expect(await messages('src/core/solana/seeded.ts', "import { address } from '@solana/kit'; export const a = address;")).toEqual([]);
     expect(await messages('src/core/solana/seeded.ts', "import Big from 'big.js'; export const a = Big;")).not.toEqual([]);
+  });
+
+  it('forbids type assertions into the GateApproved and ClientTerms brands outside their defining files', async () => {
+    const gate = "import type { GateApproved } from '@core/gate'; export const a = (x: unknown) => x as GateApproved;";
+    const terms = "import type { ClientTerms } from '@core/solana'; export const a = (x: { n: number }) => x as ClientTerms<{ n: number }>;";
+    const angle = "import type { GateApproved } from '@core/gate'; export const a = (x: unknown) => <GateApproved>x;";
+    for (const path of ['src/core/seeded.ts', 'src/server/seeded.ts', 'src/client/seeded.ts', 'src/ui/seeded.ts', 'test/seeded.ts']) {
+      expect(await messages(path, gate), `${path} gate`).not.toEqual([]);
+      expect(await messages(path, terms), `${path} terms`).not.toEqual([]);
+    }
+    expect(await messages('src/core/seeded.ts', angle)).not.toEqual([]);
+    expect(await messages('src/core/gate-factory.ts', gate)).toEqual([]);
+    expect(await messages('src/core/solana/terms.ts', terms)).toEqual([]);
+  });
+
+  it('allows clientTerms( only from tests and named files (none yet)', async () => {
+    const call = "import { clientTerms } from '@core/solana'; export const a = clientTerms({ n: 1 });";
+    for (const path of ['src/server/seeded.ts', 'src/client/seeded.ts', 'src/core/seeded.ts', 'src/ui/seeded.ts', 'src/app/seeded.tsx']) expect(await messages(path, call), path).not.toEqual([]);
+    expect(await messages('test/seeded.ts', call)).toEqual([]);
+  });
+
+  it('keeps the internal toolkit module and the GateApproved factory to their named users', async () => {
+    const internal = "import { verifyTransaction } from '@core/solana/internal'; export const a = verifyTransaction;";
+    const relative = "import { verifyTransaction } from '../solana/internal'; export const a = verifyTransaction;";
+    for (const path of ['src/server/seeded.ts', 'src/client/seeded.ts', 'src/core/seeded.ts', 'src/ui/seeded.ts']) {
+      expect(await messages(path, internal), path).not.toEqual([]);
+      expect(await messages(path, relative), path).not.toEqual([]);
+    }
+    expect(await messages('test/seeded.ts', internal)).toEqual([]);
+    expect(await messages('src/core/solana/seeded.ts', "import { verifyTransaction } from './internal'; export const a = verifyTransaction;")).toEqual([]);
+
+    const factory = "import { createGateApproved } from '@core/gate-factory'; export const a = createGateApproved;";
+    const factoryRelative = "import { createGateApproved } from './gate-factory'; export const a = createGateApproved;";
+    for (const path of ['src/server/seeded.ts', 'src/client/seeded.ts', 'src/core/seeded.ts', 'src/core/gate/other.ts', 'src/core/solana/seeded.ts']) {
+      expect(await messages(path, factory), path).not.toEqual([]);
+    }
+    expect(await messages('src/core/seeded.ts', factoryRelative)).not.toEqual([]);
+    expect(await messages('src/core/gate/evaluator.ts', factory)).toEqual([]);
+    expect(await messages('test/seeded.ts', factory)).toEqual([]);
   });
 
   it('keeps big.js behind core/money and the full zod build out of client-reachable code', async () => {

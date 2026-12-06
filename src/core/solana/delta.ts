@@ -3,7 +3,9 @@
 // of the transaction (`writableAccountsOf`), asks the simulation to return the post-state of the same accounts, and the
 // functions below decide which of them matter: the user's wallet, the accounts being closed, and every token account the
 // user owns. A missing pre-state for a writable account is itself a violation (the check cannot see what it did not read).
-// All terms (amounts, expected closures, rent, fee) come from the client's own data: see terms.ts.
+// All terms (amounts, plan) come from the client's own data (terms.ts). These functions are INTERNAL: callers use
+// `verifySale` and `verifyClosePlan` (verify.ts), which run the policy first and derive the settlement (fee, expected
+// closures, closed accounts) from the verified transaction and the plan. Tests reach these through ./internal.
 import { PROGRAM_IDS } from '../constants';
 import type { ClientTerms, SaleTerms } from './terms';
 import type { DecodedTransaction, Verdict, Violation, ViolationCode } from './types';
@@ -116,7 +118,7 @@ function otherTokenAccountsUnchanged(user: string, pre: StateMap, post: StateMap
 }
 
 export interface SwapSettlement {
-  /** The fee as reflected in the post-state: `feeLamportsOf(tx)`, or 0 when the simulation does not deduct it. */
+  /** The fee as reflected in the post-state: `feeLamportsOf(tx)` (the simulation deducts it). */
   readonly feeLamports: bigint;
   /** Rent the transaction leaves locked in a new account (0 when the temporary account is closed again). */
   readonly temporaryRentLamports: bigint;
@@ -128,7 +130,7 @@ export interface SwapDeltaInput {
   readonly user: string;
   readonly tx: DecodedTransaction;
   readonly sale: ClientTerms<SaleTerms>;
-  readonly settlement: ClientTerms<SwapSettlement>;
+  readonly settlement: SwapSettlement;
   readonly pre: StateMap;
   readonly post: StateMap;
 }
@@ -156,7 +158,11 @@ export function checkSwapDelta(input: SwapDeltaInput): Verdict {
 
   if (w) {
     const increase = w.after.lamports - w.before.lamports;
-    const required = sale.minimumReceived - settlement.feeLamports - settlement.temporaryRentLamports;
+    // A temporary account that already existed (an existing wrapped-SOL account the route pays into) is closed with
+    // everything it held, so the wallet gains those lamports too: they must not count toward the minimum.
+    let alreadyHeld = 0n;
+    for (const address of settlement.expectedClosed) alreadyHeld += pre.get(address)?.lamports ?? 0n;
+    const required = sale.minimumReceived - settlement.feeLamports - settlement.temporaryRentLamports + alreadyHeld;
     if (increase < required) out.add('sol_increase_below_minimum', 'the user receives less SOL than the minimum received');
   }
 
@@ -176,7 +182,7 @@ export interface CloseSettlement {
 export interface CloseDeltaInput {
   readonly user: string;
   readonly tx: DecodedTransaction;
-  readonly settlement: ClientTerms<CloseSettlement>;
+  readonly settlement: CloseSettlement;
   readonly pre: StateMap;
   readonly post: StateMap;
 }

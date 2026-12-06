@@ -100,8 +100,9 @@ export const PRIORITY_FEE_CAP_LAMPORTS = { closeOrBurn: 50_000, swap: 500_000 } 
 // SPEC 4.6 (GAP-16): a price impact above this needs a second explicit confirmation.
 export const PRICE_IMPACT_CONFIRM_BPS = 500;
 
-// SPEC 10 (GAP-10): the origin of the independent RPC the browser uses to check a sale (also in CSP connect-src).
-export const INDEPENDENT_RPC_ORIGIN = 'https://api.mainnet-beta.solana.com';
+// SPEC 10 (GAP-10, decided): PublicNode, the independent RPC the browser uses, keyless and browser-direct, to check a sale
+// (lookup tables, pre-state reads, simulation). It must be in CSP connect-src (R0.8). Its terms allow production use.
+export const INDEPENDENT_RPC_ORIGIN = 'https://solana-rpc.publicnode.com';
 
 // SPEC 10 (GAP-4): the only hosts a token logo may load from, https only.
 export const IMAGE_HOSTS = ['coin-images.coingecko.com', 'assets.geckoterminal.com'] as const;

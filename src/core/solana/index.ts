@@ -3,16 +3,16 @@
 export { assembleV0, base58Of32Bytes, burnChecked, bytesOfAddress, closeAccount, fromBase64, harvestWithheldTokensToMint, isSerializedSizeWithin, setComputeUnitLimit, setComputeUnitPrice, toBase64 } from './builders';
 export type { AssembleInput } from './builders';
 export { ADDRESS_LOOKUP_TABLE_PROGRAM, DecodeError, decodeTransaction, LookupTableError, lookupTablesFromAccounts } from './decode';
-export { accountStateFromRaw, checkCloseDelta, checkSwapDelta } from './delta';
-export type { AccountState, CloseDeltaInput, CloseSettlement, StateMap, SwapDeltaInput, SwapSettlement, TokenState } from './delta';
+export { accountStateFromRaw } from './delta';
+export type { AccountState, StateMap, TokenState } from './delta';
 export { closedAccountsOf, computeBudgetOf, effectiveComputeUnits, feeLamportsOf, writableAccountsOf } from './introspect';
 export type { ComputeBudget } from './introspect';
 export { clientTerms, minimumReceivedFor } from './terms';
 export type { ClientTerms, ClosePlan, InputMintInfo, SaleTerms } from './terms';
 export { JupiterBuildError, jupiterBuildQuery, partsFromJupiterBuild } from './jupiter-build';
 export type { JupiterBuildParts } from './jupiter-build';
-export { priorityFeeLamports, verifyTransaction } from './policy';
-export type { ClosePolicyOptions, PolicyOptions, SwapPolicyOptions } from './policy';
+export { priorityFeeLamports } from './introspect';
+export { verifyClosePlan, verifySale } from './verify';
 export type {
   AccountRoleName,
   AccountSpec,

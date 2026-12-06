@@ -44,21 +44,6 @@ export function helius(body: unknown): Promise<HttpResult> {
   });
 }
 
-export function publicRpc(origin: string, body: unknown, browserOrigin?: string): Promise<HttpResult> {
-  return request('solana-rpc:r06', origin, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...(browserOrigin ? { origin: browserOrigin } : {}) },
-    body: JSON.stringify(body),
-  });
-}
-
-export function publicRpcPreflight(origin: string, browserOrigin: string): Promise<HttpResult> {
-  return request('solana-rpc:r06', origin, {
-    method: 'OPTIONS',
-    headers: { origin: browserOrigin, 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' },
-  });
-}
-
 export function jupiterBuild(query: Record<string, string>): Promise<HttpResult> {
   return request('jupiter:r06b', `https://api.jup.ag/swap/v2/build?${new URLSearchParams(query)}`, { headers: { 'x-api-key': requireKey('JUPITER_API_KEY') } });
 }

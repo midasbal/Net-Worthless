@@ -52,7 +52,7 @@ describe('constants', () => {
     expect({ PRIORITY_FEE_CAP_LAMPORTS, PRICE_IMPACT_CONFIRM_BPS, INDEPENDENT_RPC_ORIGIN, IMAGE_HOSTS, VERIFIED_TRANSFER_HOOK_PROGRAMS }).toEqual({
       PRIORITY_FEE_CAP_LAMPORTS: { closeOrBurn: 50_000, swap: 500_000 },
       PRICE_IMPACT_CONFIRM_BPS: 500,
-      INDEPENDENT_RPC_ORIGIN: 'https://api.mainnet-beta.solana.com',
+      INDEPENDENT_RPC_ORIGIN: 'https://solana-rpc.publicnode.com',
       IMAGE_HOSTS: ['coin-images.coingecko.com', 'assets.geckoterminal.com'],
       VERIFIED_TRANSFER_HOOK_PROGRAMS: [],
     });

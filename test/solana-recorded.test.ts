@@ -14,11 +14,9 @@ import {
   ADDRESS_LOOKUP_TABLE_PROGRAM,
   assembleV0,
   base58Of32Bytes,
-  checkSwapDelta,
   clientTerms,
   closedAccountsOf,
   decodeTransaction,
-  feeLamportsOf,
   fromBase64,
   LookupTableError,
   lookupTablesFromAccounts,
@@ -26,9 +24,11 @@ import {
   partsFromJupiterBuild,
   type SaleTerms,
   setComputeUnitLimit,
-  verifyTransaction,
+  verifySale,
   writableAccountsOf,
 } from '@core/solana';
+
+import { verifyTransaction } from '@core/solana/internal';
 
 import { loadFixture } from './support/fixtures';
 import { BLOCKHASH, encodeLookupTableAccount, paritySelection, recordedAccounts, rpcStates, type RpcAccount, USER } from './support/solana';
@@ -85,9 +85,8 @@ describe('a fresh sale verified through chain data (recorded)', () => {
   const pre = rpcStates(writable, preChunks.flatMap((c) => c.response.body?.result.value ?? []));
   const post = rpcStates(watched, simFixture.response.body?.result.value.accounts ?? []);
   const inputAccount = recordedAccounts('accounts-spam-heavy-spl').find((a) => a.mint === build.inputMint)?.pubkey ?? '';
-  const sale = clientTerms<SaleTerms>({ inputAccount, inputMint: { address: build.inputMint, token2022: false, transferHookProgram: null, unknownExtension: false }, requestedAmount: BigInt(build.inAmount), minimumReceived });
-  const settlement = clientTerms({ feeLamports: feeLamportsOf(decoded), temporaryRentLamports: 0n, expectedClosed: new Set(closedAccountsOf(decoded)) });
-  const delta = (overrides: Partial<Parameters<typeof checkSwapDelta>[0]> = {}) => checkSwapDelta({ user: USER, tx: decoded, sale, settlement, pre, post, ...overrides });
+  const sale = clientTerms<SaleTerms>({ user: USER, inputAccount, inputMint: { address: build.inputMint, token2022: false, transferHookProgram: null, unknownExtension: false }, requestedAmount: BigInt(build.inAmount), minimumReceived });
+  const verify = (overrides: { pre?: typeof pre; post?: typeof post } = {}) => verifySale(decoded, sale, overrides.pre ?? pre, overrides.post ?? post);
 
   it('the lookup tables read from the chain are the ones Jupiter listed, and the transaction rebuilds byte for byte from them', () => {
     for (const address of tableAddresses) expect(tables[address]).toEqual(build.addressesByLookupTableAddress[address]);
@@ -105,7 +104,7 @@ describe('a fresh sale verified through chain data (recorded)', () => {
   it('every one of the 25 writable accounts was read, and the delta check passes on the recorded simulation', () => {
     expect(writable).toHaveLength(25);
     expect([...pre.keys()]).toEqual(writable);
-    expect(delta()).toEqual({ ok: true });
+    expect(verify()).toEqual({ ok: true });
     expect(post.get(closedAccountsOf(decoded)[0] ?? '')?.lamports).toBe(0n);
     expect(simFixture.response.body?.result.value.err).toBeNull();
   });
@@ -115,23 +114,23 @@ describe('a fresh sale verified through chain data (recorded)', () => {
     const input = post.get(inputAccount);
     if (!user || !input?.token) throw new Error('recorded post-state is incomplete');
     const short = new Map(post).set(USER, { ...user, lamports: (pre.get(USER)?.lamports ?? 0n) + 1_000n });
-    expect(JSON.stringify(delta({ post: short }))).toContain('sol_increase_below_minimum');
+    expect(JSON.stringify(verify({ post: short }))).toContain('sol_increase_below_minimum');
     const greedy = new Map(post).set(inputAccount, { ...input, token: { ...input.token, amount: 0n } });
-    expect(JSON.stringify(delta({ post: greedy }))).toContain('input_decrease_exceeds_requested');
+    expect(JSON.stringify(verify({ post: greedy }))).toContain('input_decrease_exceeds_requested');
     const delegated = new Map(post).set(inputAccount, { ...input, token: { ...input.token, delegate: inputAccount } });
-    expect(JSON.stringify(delta({ post: delegated }))).toContain('token_account_changed');
+    expect(JSON.stringify(verify({ post: delegated }))).toContain('token_account_changed');
     const unread = new Map(pre);
     unread.delete(writable[5] ?? '');
-    expect(JSON.stringify(delta({ pre: unread }))).toContain('state_not_covered');
+    expect(JSON.stringify(verify({ pre: unread }))).toContain('state_not_covered');
   });
 
   it('both recorded builds are accepted by the policy', () => {
     for (const name of ['build-xorca-sale', 'build-xorca-sale-fresh']) {
-      const body = loadFixture<BuildBody & { otherAmountThreshold: string }>('jupiter', name).response.body as BuildBody & { otherAmountThreshold: string };
+      const body = loadFixture<BuildBody & { outAmount: string; slippageBps: number }>('jupiter', name).response.body as BuildBody & { outAmount: string; slippageBps: number };
       const p = partsFromJupiterBuild(body);
       const t = lookupTablesFromAccounts(Object.entries(body.addressesByLookupTableAddress).map(([address, list]) => ({ address, owner: ADDRESS_LOOKUP_TABLE_PROGRAM, data: encodeLookupTableAccount(list) })));
       const tx = decodeTransaction(assembleV0({ feePayer: USER, blockhash: p.blockhash, lastValidBlockHeight: p.lastValidBlockHeight, instructions: [setComputeUnitLimit(190_000), ...p.instructions], lookupTables: t }).bytes, t);
-      const own = clientTerms<SaleTerms>({ ...sale, requestedAmount: BigInt(body.inAmount), minimumReceived: BigInt(body.otherAmountThreshold) });
+      const own = clientTerms<SaleTerms>({ ...sale, requestedAmount: BigInt(body.inAmount), minimumReceived: minimumReceivedFor(BigInt(body.outAmount), BigInt(body.slippageBps)) });
       expect(verifyTransaction(tx, { user: USER, purpose: 'swap', sale: own }), name).toEqual({ ok: true });
     }
   });
@@ -157,7 +156,8 @@ describe('the Jupiter route layout the policy relies on (read from the program\'
       const data = fromBase64(body?.swapInstruction.data ?? '');
       const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
       expect([view.getBigUint64(9, true).toString(), view.getBigUint64(17, true).toString(), view.getUint16(25, true), view.getUint16(27, true), view.getUint16(29, true)], name).toEqual([body?.inAmount, body?.outAmount, body?.slippageBps, 0, 0]);
-      expect(minimumReceivedFor(view.getBigUint64(17, true), BigInt(view.getUint16(25, true))).toString(), name).toBe(body?.otherAmountThreshold);
+      // Jupiter's reported threshold is 1 lamport above floor(quoted x (10,000 - slippage) / 10,000): our guarantee is at most 1 lamport more cautious.
+      expect(BigInt(body?.otherAmountThreshold ?? '0') - minimumReceivedFor(view.getBigUint64(17, true), BigInt(view.getUint16(25, true))), name).toBe(1n);
       expect(body?.swapInstruction.accounts[6]?.pubkey).toBe(body?.inputMint);
       expect(body?.swapInstruction.accounts[7]?.pubkey).toBe('So11111111111111111111111111111111111111112');
     }
@@ -206,7 +206,7 @@ describe('Kit details retired in R0.6', () => {
       const closes = spl.filter((a) => a.state === 'initialized' && a.amount === 0n && !a.delegate).slice(0, 3);
       const instructions = closes.map((a) => ({ programId: PROGRAM_IDS.token, accounts: [{ address: a.pubkey, role: 'writable' as const }, { address: USER, role: 'writable' as const }, { address: USER, role: 'readonly' as const }], data: Uint8Array.of(9) }));
       const assembled = assembleV0({ feePayer: USER, blockhash: BLOCKHASH, lastValidBlockHeight: 1n, instructions });
-      expect(verifyTransaction(decodeTransaction(assembled.bytes), { user: USER, purpose: 'close', plan: clientTerms({ closes: closes.map((a) => ({ account: a.pubkey, program: 'token' as const })), burns: [] }) })).toEqual({ ok: true });
+      expect(verifyTransaction(decodeTransaction(assembled.bytes), { user: USER, purpose: 'close', plan: clientTerms({ user: USER, closes: closes.map((a) => ({ account: a.pubkey, program: 'token' as const })), burns: [] }) })).toEqual({ ok: true });
       expect(isAddress(USER)).toBe(true);
     } finally {
       vi.unstubAllGlobals();

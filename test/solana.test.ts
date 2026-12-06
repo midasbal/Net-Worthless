@@ -7,8 +7,6 @@ import {
   assembleV0,
   base58Of32Bytes,
   burnChecked,
-  checkCloseDelta,
-  checkSwapDelta,
   clientTerms,
   closeAccount,
   closedAccountsOf,
@@ -25,18 +23,20 @@ import {
   lookupTablesFromAccounts,
   minimumReceivedFor,
   partsFromJupiterBuild,
-  type PolicyOptions,
   priorityFeeLamports,
   type SaleTerms,
   setComputeUnitLimit,
   setComputeUnitPrice,
   type ChainLookupTables,
   type DecodedTransaction,
-  verifyTransaction,
+  verifyClosePlan,
+  verifySale,
   type Verdict,
   writableAccountsOf,
   type AccountState,
 } from '@core/solana';
+
+import { checkCloseDelta, checkSwapDelta, type PolicyOptions, verifyTransaction } from '@core/solana/internal';
 
 import { loadFixture } from './support/fixtures';
 import { addressFrom, approved, ATTACKER, BLOCKHASH, encodeLookupTableAccount, recordedAccounts, stateMap, tokenAccount, USER, wallet } from './support/solana';
@@ -51,6 +51,7 @@ const ix = (programId: string, data: number[], accounts: InstructionSpec['accoun
 /** The consented plan for `closes` (account number and program) and `burns` (account number, raw balance, decimals). */
 const plan = (closes: readonly (number | [number, Program])[], burns: readonly [number, bigint, number][] = [], harvests: ClosePlan['harvests'] = []): ClientTerms<ClosePlan> =>
   clientTerms({
+    user: USER,
     closes: closes.map((c) => (typeof c === 'number' ? { account: addressFrom(c), program: 'token' as const } : { account: addressFrom(c[0]), program: c[1] })),
     burns: burns.map(([n, rawAmount, decimals]) => approved({ account: addressFrom(n), mint: addressFrom(1000 + n), rawAmount, decimals })),
     harvests: harvests ?? [],
@@ -97,8 +98,10 @@ describe('builders and decoder', () => {
   });
 
   it('computes the minimum a quote implies with integer basis points', () => {
-    expect(minimumReceivedFor(16_198_642n, 100n)).toBe(16_036_656n);
-    expect(minimumReceivedFor(16_255_063n, 50n)).toBe(16_173_788n);
+    // floor(quoted x (10,000 - slippage) / 10,000): 1 lamport below Jupiter's reported threshold when the product is fractional.
+    expect(minimumReceivedFor(16_198_642n, 100n)).toBe(16_036_655n);
+    expect(minimumReceivedFor(16_255_063n, 50n)).toBe(16_173_787n);
+    expect(minimumReceivedFor(1000n, 100n)).toBe(990n);
     expect(() => minimumReceivedFor(1n, 10_001n)).toThrow(RangeError);
   });
 });
@@ -207,11 +210,12 @@ describe('policy: swap', () => {
   const tables = chain(body.addressesByLookupTableAddress);
   const saleTerms = (over: Partial<SaleTerms> = {}): ClientTerms<SaleTerms> =>
     clientTerms({
+      user: USER,
       inputAccount: sourceAccount,
       inputMint: { address: body.inputMint, token2022: false, transferHookProgram: null, unknownExtension: false },
       requestedAmount: BigInt(body.inAmount),
-      // The client's own quote less its own slippage: the recorded build's threshold stands in for it in these tests.
-      minimumReceived: BigInt(body.otherAmountThreshold),
+      // The client's own quote less its own slippage (the recorded build's quote and slippage stand in for them here).
+      minimumReceived: minimumReceivedFor(BigInt(body.outAmount), BigInt(body.slippageBps)),
       ...over,
     });
   const swapOptions = (sale: ClientTerms<SaleTerms> = saleTerms()): PolicyOptions => ({ user: USER, purpose: 'swap', sale });
@@ -332,8 +336,8 @@ describe('simulation balance-delta checks', () => {
     const tx: DecodedTransaction = decodeTransaction(assembleV0({ feePayer: USER, blockhash: parts.blockhash, lastValidBlockHeight: 1n, instructions: [setComputeUnitLimit(190_000), ...parts.instructions], lookupTables: tables }).bytes, tables);
     const input = parts.instructions.find((i) => i.programId === PROGRAM_IDS.jupiterV6)?.accounts[2]?.address ?? '';
     const temp = closedAccountsOf(tx)[0] ?? '';
-    const sale = clientTerms<SaleTerms>({ inputAccount: input, inputMint: { address: body.inputMint, token2022: false, transferHookProgram: null, unknownExtension: false }, requestedAmount: 528_906n, minimumReceived: 16_036_656n });
-    const settlement = clientTerms({ feeLamports: feeLamportsOf(tx), temporaryRentLamports: 0n, expectedClosed: new Set([temp]) });
+    const sale = clientTerms<SaleTerms>({ user: USER, inputAccount: input, inputMint: { address: body.inputMint, token2022: false, transferHookProgram: null, unknownExtension: false }, requestedAmount: 528_906n, minimumReceived: 16_036_655n });
+    const settlement = { feeLamports: feeLamportsOf(tx), temporaryRentLamports: 0n, expectedClosed: new Set([temp]) };
     const poolState = (address: string): AccountState => ({ address, lamports: 1_000n, owner: addressFrom(800), dataLength: 300 });
     const others = writableAccountsOf(tx).filter((a) => a !== USER && a !== input && a !== temp);
     const preFor = (over: (AccountState | [string, null])[] = []) => stateMap(wallet(USER, 1_000_000_000n), tokenAccount(input, { mint: body.inputMint, amount: 21_236_499n }), [temp, null], ...others.map(poolState), ...over);
@@ -343,6 +347,27 @@ describe('simulation balance-delta checks', () => {
 
     it('accepts a sale that takes at most the request and pays at least the minimum', () => {
       expect(run()).toEqual({ ok: true });
+    });
+
+    it('verifySale runs the policy first: a policy violation is returned even though the delta check would pass', () => {
+      const hooked = clientTerms<SaleTerms>({ ...sale, inputMint: { ...sale.inputMint, unknownExtension: true } });
+      expect(run(preFor(), goodPost(), hooked)).toEqual({ ok: true }); // the delta check alone is satisfied
+      const verdict = verifySale(tx, hooked, preFor(), goodPost());
+      expectRejected(verdict, 'hook_token_not_verified');
+      expect(codes(verdict).every((c) => c === 'hook_token_not_verified')).toBe(true); // no delta violation was reported: it never ran
+    });
+
+    it('verifySale derives the settlement itself and accepts the good case, and still catches a delta failure after the policy passed', () => {
+      expect(verifySale(tx, sale, preFor(), goodPost())).toEqual({ ok: true });
+      expectRejected(verifySale(tx, sale, preFor(), goodPost([wallet(USER, 1_000_000_000n + 1_000n)])), 'sol_increase_below_minimum');
+    });
+
+    it('an existing wrapped-SOL account the route pays into cannot hide a shortfall: what it already held is not counted', () => {
+      const held = 1_002_039_280n; // 1 wrapped SOL and the rent, already in the account that the cleanup closes
+      const withHeld = preFor([tokenAccount(temp, { mint: WRAPPED_SOL_MINT, amount: 1_000_000_000n, lamports: held })]);
+      const shortfall = goodPost([wallet(USER, 1_000_000_000n + held + 1_000n)]);
+      expectRejected(run(withHeld, shortfall), 'sol_increase_below_minimum');
+      expect(run(withHeld, goodPost([wallet(USER, 1_000_000_000n + held + 16_200_000n)]))).toEqual({ ok: true });
     });
 
     it.each<[string, string, () => Verdict]>([
@@ -371,7 +396,7 @@ describe('simulation balance-delta checks', () => {
     const A = addressFrom(10);
     const B = addressFrom(12);
     const C = addressFrom(13);
-    const settlement = (closed = [A, B, C], feeLamports = 5_000n) => clientTerms({ closed, feeLamports });
+    const settlement = (closed = [A, B, C], feeLamports = 5_000n) => ({ closed, feeLamports });
     const readAll = (over: (AccountState | [string, null])[] = []) =>
       stateMap(wallet(USER, 1_000_000_000n), tokenAccount(A), tokenAccount(B), tokenAccount(C, { amount: 5n, mint: addressFrom(1013) }), { address: addressFrom(1013), lamports: 1_461_600n, owner: PROGRAM_IDS.token, dataLength: 82 }, ...over);
     const post = (over: (AccountState | [string, null])[] = [], gain = 3n * 2_039_280n) =>
@@ -380,6 +405,17 @@ describe('simulation balance-delta checks', () => {
 
     it('accepts closes that are gone and return exactly the lamports of the closed accounts read from the chain', () => {
       expect(run()).toEqual({ ok: true });
+    });
+
+    it('verifyClosePlan takes the closed list from the plan, runs the policy first, and judges the delta after', () => {
+      const consented = plan([10, 12, 13], [[13, 5n, 6]]);
+      expect(verifyClosePlan(tx, 'burn-close', consented, readAll(), post())).toEqual({ ok: true });
+      // A plan that does not match the transaction fails the policy; the delta check (which would pass) never runs.
+      const verdict = verifyClosePlan(tx, 'burn-close', plan([10, 13], [[13, 5n, 6]]), readAll(), post());
+      expectRejected(verdict, 'plan_close_not_planned');
+      expect(codes(verdict).every((c) => c.startsWith('plan_'))).toBe(true);
+      // A matching plan still fails when the simulation shows fewer lamports returned.
+      expectRejected(verifyClosePlan(tx, 'burn-close', consented, readAll(), post([], 2_039_280n)), 'returned_lamports_mismatch');
     });
 
     it.each<[string, string, () => Verdict]>([
@@ -419,6 +455,7 @@ describe('packed batches', () => {
             ...used.flatMap((i) => (withBurn ? [burnChecked({ account: i.account, mint: i.mint, authority: USER, amount: i.amount, decimals: i.decimals, program: i.program }), closeAccount({ account: i.account, destination: USER, owner: USER, program: i.program })] : [closeAccount({ account: i.account, destination: USER, owner: USER, program: i.program })])),
           ];
           const consented = clientTerms<ClosePlan>({
+            user: USER,
             closes: used.map((i) => ({ account: i.account, program: i.program })),
             burns: withBurn ? used.map((i) => approved({ account: i.account, mint: i.mint, rawAmount: i.amount, decimals: i.decimals, program: i.program })) : [],
           });
