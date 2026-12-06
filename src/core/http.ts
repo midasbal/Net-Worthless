@@ -46,3 +46,35 @@ export function parseJson(upstream: string, text: string, status: number): unkno
     throw new UpstreamError(upstream, 'malformed_response', { status });
   }
 }
+
+/** True when this runtime gives a JSON reviver the literal text of a value (`context.source`: Node 21 and later, current browsers). */
+export const JSON_SOURCE_ACCESS: boolean = (() => {
+  let seen = false;
+  try {
+    JSON.parse('1', (_key, value, context?: { source?: string }) => {
+      seen = context?.source === '1';
+      return value;
+    });
+  } catch {
+    seen = false;
+  }
+  return seen;
+})();
+
+/**
+ * JSON.parse that keeps integers above 2^53 exact (roadmap R1.1, THREAT_MODEL GAP-13): an integer literal the double cannot hold
+ * becomes a `bigint` from the literal text. Without source access (`sourceAccess: false`, or a runtime that lacks it) such a number
+ * stays an inexact double, and the u64 readers treat it as unknown.
+ */
+export function parseJsonExact(upstream: string, text: string, status: number, options: { readonly sourceAccess?: boolean } = {}): unknown {
+  const exact = options.sourceAccess ?? JSON_SOURCE_ACCESS;
+  try {
+    if (!exact) return JSON.parse(text) as unknown;
+    return JSON.parse(text, (_key, value: unknown, context?: { source?: string }) => {
+      if (typeof value === 'number' && !Number.isSafeInteger(value) && context?.source !== undefined && /^-?\d+$/.test(context.source)) return BigInt(context.source);
+      return value;
+    }) as unknown;
+  } catch {
+    throw new UpstreamError(upstream, 'malformed_response', { status });
+  }
+}

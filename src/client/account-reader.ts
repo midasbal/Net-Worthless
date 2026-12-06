@@ -1,0 +1,136 @@
+// The token account reader (roadmap R1.1), browser side: it reads a wallet through our own `/api/rpc` (typed POST bodies; the address
+// is never in a URL and never logged), decodes the bytes with the core codecs and returns a `WalletReading`. One page of V2 per
+// request, up to READER.maxPagesPerProgram pages per program; every distinct mint, and the wallet's own account, with
+// `getMultipleAccounts` in chunks of READER.addressesPerRead. Anything that fails fails the whole reading with a fixed code: there is
+// no partial reading except the documented page cap, which the reading itself reports (`pages[].truncated`).
+import * as z from 'zod/mini';
+
+import { isAddress } from '@core/address';
+import { READER } from '@core/constants';
+import type { TokenProgramKind } from '@core/domain';
+import type { Clock, Fetch } from '@core/io';
+import { tryParseU64 } from '@core/money';
+import { fromBase64 } from '@core/solana';
+import { buildWalletReading, mintsOf, type PageInfo, type RawChainAccount, type WalletReading } from '@core/wallet-reading';
+
+export type ReadErrorCode = 'invalid_address' | 'api_error' | 'network' | 'bad_answer';
+
+/** A failed read: a fixed code, and for `api_error` the typed code our API answered with. Never a message from the network. */
+export class ReadError extends Error {
+  readonly code: ReadErrorCode;
+  readonly apiCode: string | undefined;
+  constructor(code: ReadErrorCode, apiCode?: string) {
+    super(code);
+    this.name = 'ReadError';
+    this.code = code;
+    this.apiCode = apiCode;
+  }
+}
+
+export type RpcCall = (body: Readonly<Record<string, unknown>>) => Promise<unknown>;
+
+const errorEnvelope = z.object({ error: z.object({ code: z.string() }) });
+const resultEnvelope = z.object({ result: z.unknown() });
+
+/** A caller for `POST /api/rpc`: returns the `result`, or throws a ReadError. */
+export function createRpcCall(options: { readonly fetch: Fetch; readonly origin?: string }): RpcCall {
+  const url = `${options.origin ?? ''}/api/rpc`;
+  return async (body) => {
+    let response: Response;
+    let text: string;
+    try {
+      response = await options.fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
+      text = await response.text();
+    } catch {
+      throw new ReadError('network');
+    }
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new ReadError('bad_answer');
+    }
+    if (!response.ok) {
+      const failed = z.safeParse(errorEnvelope, json);
+      throw new ReadError('api_error', failed.success ? failed.data.error.code : undefined);
+    }
+    const ok = z.safeParse(resultEnvelope, json);
+    if (!ok.success) throw new ReadError('bad_answer');
+    return ok.data.result;
+  };
+}
+
+const wireAccount = z.object({ lamports: z.nullable(z.string()), owner: z.string(), data: z.tuple([z.string(), z.literal('base64')]) });
+const pageResult = z.object({
+  context: z.object({ slot: z.number() }),
+  value: z.object({ accounts: z.array(z.object({ pubkey: z.string(), account: wireAccount })), paginationKey: z.nullable(z.string()) }),
+});
+const accountsResult = z.object({ value: z.array(z.nullable(wireAccount)) });
+
+function toChain(account: z.infer<typeof wireAccount>, pubkey?: string): RawChainAccount {
+  const lamports = account.lamports === null ? null : tryParseU64(account.lamports);
+  if (lamports === undefined) throw new ReadError('bad_answer');
+  return { ...(pubkey === undefined ? {} : { pubkey }), owner: account.owner, lamports, data: fromBase64(account.data[0]) };
+}
+
+function parse<S extends z.ZodMiniType>(schema: S, value: unknown): z.infer<S> {
+  const result = z.safeParse(schema, value);
+  if (!result.success) throw new ReadError('bad_answer');
+  return result.data;
+}
+
+async function readPages(owner: string, program: TokenProgramKind, rpc: RpcCall): Promise<{ accounts: { program: TokenProgramKind; pubkey: string; chain: RawChainAccount }[]; page: PageInfo }> {
+  const accounts: { program: TokenProgramKind; pubkey: string; chain: RawChainAccount }[] = [];
+  const slots: number[] = [];
+  let key: string | null = null;
+  let pages = 0;
+  const used = new Set<string>();
+  do {
+    const answer: z.infer<typeof pageResult> = parse(pageResult, await rpc({ method: 'getTokenAccountsByOwnerV2', owner, program, ...(key === null ? {} : { paginationKey: key }) }));
+    pages += 1;
+    slots.push(answer.context.slot);
+    for (const entry of answer.value.accounts) accounts.push({ program, pubkey: entry.pubkey, chain: toChain(entry.account, entry.pubkey) });
+    key = answer.value.paginationKey;
+    if (key !== null && used.has(key)) throw new ReadError('bad_answer'); // a cursor that does not move would loop for ever
+    if (key !== null) used.add(key);
+  } while (key !== null && pages < READER.maxPagesPerProgram);
+  return { accounts, page: { program, pages, slots, truncated: key !== null } };
+}
+
+/** Runs the tasks `limit` at a time, in order of their index in the result. */
+async function pool<T>(tasks: readonly (() => Promise<T>)[], limit: number): Promise<T[]> {
+  const results: T[] = new Array<T>(tasks.length);
+  let next = 0;
+  const worker = async () => {
+    for (let i = next++; i < tasks.length; i = next++) results[i] = await (tasks[i] as () => Promise<T>)();
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+  return results;
+}
+
+/** Reads and classifies every token account of `owner`, and the wallet's own SOL balance. Throws ReadError. */
+export async function readWallet(owner: string, deps: { readonly rpc: RpcCall; readonly clock: Clock }): Promise<WalletReading> {
+  if (!isAddress(owner)) throw new ReadError('invalid_address');
+  const { rpc } = deps;
+  const sets = await Promise.all((['token', 'token-2022'] as const).map((program) => readPages(owner, program, rpc)));
+  const tokenAccounts = sets.flatMap((s) => s.accounts);
+
+  const wanted = [owner, ...mintsOf(tokenAccounts)];
+  const chunks: string[][] = [];
+  for (let i = 0; i < wanted.length; i += READER.addressesPerRead) chunks.push(wanted.slice(i, i + READER.addressesPerRead));
+  const answers = await pool(
+    chunks.map((addresses) => async () => parse(accountsResult, await rpc({ method: 'getMultipleAccounts', addresses }))),
+    READER.concurrency,
+  );
+  const rows = answers.flatMap((a, i) => {
+    if (a.value.length !== (chunks[i] ?? []).length) throw new ReadError('bad_answer');
+    return a.value;
+  });
+  const mints = new Map<string, RawChainAccount | null>();
+  rows.forEach((row, i) => {
+    if (i > 0) mints.set(wanted[i] as string, row === null ? null : toChain(row));
+  });
+  const first = rows[0] ?? null;
+  return buildWalletReading({ owner, ownerAccount: first === null ? null : toChain(first), tokenAccounts, mints, pages: sets.map((s) => s.page), nowMs: deps.clock.now() });
+}
+

@@ -1,0 +1,45 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T21:15:53.333Z",
+  "script": "test/live/r11.live.test.ts",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getTokenAccountsByOwner",
+   "params": [
+    "<wallet>",
+    {
+     "programId": "<program>"
+    },
+    {
+     "encoding": "jsonParsed"
+    }
+   ],
+   "note": "counts only"
+  },
+  "note": "R1.1: counts of the tidy wallet's accounts from the RPC's own jsonParsed answer (the independent oracle for the classifier), taken seconds after the base64 read"
+ },
+ "response": {
+  "status": 200,
+  "headers": {},
+  "body": {
+   "total": 19,
+   "spl": 14,
+   "token2022": 5,
+   "zeroBalance": 8,
+   "frozen": 0,
+   "withheldFees": 0,
+   "closeAuthorities": 0,
+   "nativeSol": 0,
+   "extensions": {
+    "immutableOwner": 5
+   }
+  }
+ }
+}

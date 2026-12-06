@@ -158,6 +158,27 @@ export function fromBaseUnits(raw: bigint, decimals: number): Decimal {
   return shift10(fromInteger(raw), -checkDecimals(decimals));
 }
 
+/**
+ * The exact decimal value of an IEEE 754 double that was stored as data (a Token-2022 scaled-UI multiplier is 8 bytes of f64): the
+ * bits are read, the value is mantissa x 2^exponent, written out in decimal with no rounding. No float arithmetic happens. NaN and
+ * the infinities are refused.
+ */
+export function fromDoubleExact(value: number): Decimal {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, value);
+  const bits = view.getBigUint64(0);
+  const exponentBits = (bits >> 52n) & 0x7ffn;
+  if (exponentBits === 0x7ffn) throw new MoneyError('out_of_range', 'not a finite number');
+  const fraction = bits & ((1n << 52n) - 1n);
+  if (exponentBits === 0n && fraction === 0n) return ZERO;
+  const mantissa = exponentBits === 0n ? fraction : fraction | (1n << 52n);
+  const exponent = (exponentBits === 0n ? 1n : exponentBits) - 1075n;
+  const sign = bits >> 63n === 1n ? -1n : 1n;
+  if (exponent >= 0n) return fromInteger(sign * (mantissa << exponent));
+  const places = parseInt((-exponent).toString(), 10); // mantissa / 2^k = mantissa x 5^k / 10^k
+  return shift10(fromInteger(sign * mantissa * 5n ** -exponent), -places);
+}
+
 // ---- rounding (X1) --------------------------------------------------------------------------------------------
 
 /** Rounds toward negative infinity at `places` decimals: the direction for what a user could get or reclaim. */

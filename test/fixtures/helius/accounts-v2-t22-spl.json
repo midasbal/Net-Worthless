@@ -1,0 +1,37 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T21:15:55.041Z",
+  "script": "test/live/r11.live.test.ts",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getTokenAccountsByOwnerV2",
+   "params": [
+    "358bvNCFoax3gMbtRT9R838VG3mKcBfrC98ZNrpZWpZJ",
+    {
+     "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+    },
+    {
+     "encoding": "base64",
+     "commitment": "confirmed",
+     "limit": 1000,
+     "withContext": true
+    }
+   ]
+  },
+  "note": "R1.1: one page of getTokenAccountsByOwnerV2 for the t22 wallet, read through the real route and client"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "bodyText": "{\"jsonrpc\":\"2.0\",\"result\":{\"context\":{\"slot\":478329872,\"apiVersion\":\"4.5.0-rc.1\"},\"value\":{\"accounts\":[{\"pubkey\":\"2FK2vgJietqzZo5UxJXaJGs9agwb8Rr2s6kRVxDotFp4\",\"account\":{\"lamports\":2039280,\"data\":[\"wTJWw/LdepKORSgsP8/iK+9Xt6G67c/wB2z/a0NrCCYexkrzeSotDwPHjLS2I8K2S2qjgNx3O1eXQY5JMhOulQCsI/wGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"base64\"],\"owner\":\"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\",\"executable\":false,\"rentEpoch\":18446744073709551615,\"space\":165}},{\"pubkey\":\"3xjr993j2Cte2s1uqSyMZuzXr66uErvb7dNFPgfuNDo4\",\"account\":{\"lamports\":2039280,\"data\":[\"5Syqj6pHKs4yOUrBeKAQtvrQZX995K1q89NOc92zIY8exkrzeSotDwPHjLS2I8K2S2qjgNx3O1eXQY5JMhOulUA6aQ0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"base64\"],\"owner\":\"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\",\"executable\":false,\"rentEpoch\":18446744073709551615,\"space\":165}},{\"pubkey\":\"8corqpzxfuyKXf5LnVz4gvvYRaSWZUJHpM3tpmapggCo\",\"account\":{\"lamports\":2039280,\"data\":[\"zgEOYK/tsicXvWMZL1QUWj+WWjO7gtLHAp6yzh4ggmQexkrzeSotDwPHjLS2I8K2S2qjgNx3O1eXQY5JMhOulQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"base64\"],\"owner\":\"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\",\"executable\":false,\"rentEpoch\":18446744073709551615,\"space\":165}},{\"pubkey\":\"AakyRdMUCosE4kzKnZZHSBF9v59hnNvfwU7Jq97xtojw\",\"account\":{\"lamports\":2039280,\"data\":[\"DCd2bSDcdSo6hgV+Lo6m92sBi1G8Kgczl2ph7uPBXOsexkrzeSotDwPHjLS2I8K2S2qjgNx3O1eXQY5JMhOulRKYZ/cfBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"base64\"],\"owner\":\"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\",\"executable\":false,\"rentEpoch\":18446744073709551615,\"space\":165}},{\"pubkey\":\"ApuV58aCwExj5UVVe1NK7Wefh4vLxuYMCQW2rRmG4r5y\",\"account\":{\"lamports\":2039280,\"data\":[\"Ibgkp4BrFeKhoMEcHNHgSxlBlR0CFCeWb8H4M8+HPO4exkrzeSotDwPHjLS2I8K2S2qjgNx3O1eXQY5JMhOulQDKmjsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"base64\"],\"owner\":\"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\",\"executable\":false,\"rentEpoch\":18446744073709551615,\"space\":165}},{\"pubkey\":\"DmkYqMqdtw3pvLiZdHbFnQ2nKKonQJLUXGjtbxLCZSWW\",\"account\":{\"lamports\":2039280,\"data\":[\"BJe3KIuGV9pKRpkxuz5wAFcxNDD8DyxGMkXzv3mPU1QexkrzeSotDwPHjLS2I8K2S2qjgNx3O1eXQY5JMhOulcU5a7u7CQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"base64\"],\"owner\":\"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\",\"executable\":false,\"rentEpoch\":18446744073709551615,\"space\":165}},{\"pubkey\":\"Gzb1mXbaRXcxCHRfZjcUvh6KscrdxRCmEehC6mxFSP93\",\"account\":{\"lamports\":2039280,\"data\":[\"Vlt4uuxb1v8GYzMY6iDn9jmNLzKA6Pf4w4BOKI54p40exkrzeSotDwPHjLS2I8K2S2qjgNx3O1eXQY5JMhOulTDmAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"base64\"],\"owner\":\"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\",\"executable\":false,\"rentEpoch\":18446744073709551615,\"space\":165}},{\"pubkey\":\"HnJRWEwgWjT76S586PzUEXDUK1SA2tr1H7pbZW9cgcz9\",\"account\":{\"lamports\":2039280,\"data\":[\"/NFB6YMsrxCtkXSVyg8nG1spPNRwJ+pzcAftQOs5oL0exkrzeSotDwPHjLS2I8K2S2qjgNx3O1eXQY5JMhOulcU5a7u7CQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"base64\"],\"owner\":\"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\",\"executable\":false,\"rentEpoch\":18446744073709551615,\"space\":165}}],\"paginationKey\":null,\"count\":8}},\"id\":1}"
+ }
+}

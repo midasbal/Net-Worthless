@@ -1,0 +1,37 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T21:15:55.040Z",
+  "script": "test/live/r11.live.test.ts",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getTokenAccountsByOwnerV2",
+   "params": [
+    "358bvNCFoax3gMbtRT9R838VG3mKcBfrC98ZNrpZWpZJ",
+    {
+     "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+    },
+    {
+     "encoding": "base64",
+     "commitment": "confirmed",
+     "limit": 1000,
+     "withContext": true
+    }
+   ]
+  },
+  "note": "R1.1: one page of getTokenAccountsByOwnerV2 for the t22 wallet, read through the real route and client"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "bodyText": "{\"jsonrpc\":\"2.0\",\"result\":{\"context\":{\"slot\":478329872,\"apiVersion\":\"4.5.0-rc.1\"},\"value\":{\"accounts\":[{\"pubkey\":\"3abXDci4JK2yFboCqEVymEocpUCh8Si9PLg3MX9pwwC8\",\"account\":{\"lamports\":2157600,\"data\":[\"TNpzqg/3XsNNqmgMc8/FIxBiZWnzqV/puQ17enWA8V0exkrzeSotDwPHjLS2I8K2S2qjgNx3O1eXQY5JMhOulViEXIoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgcAAAACAAgAAAAAAAAAAAA=\",\"base64\"],\"owner\":\"TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\",\"executable\":false,\"rentEpoch\":18446744073709551615,\"space\":182}},{\"pubkey\":\"5ub2zRq8PLFyXBfhTHE2ZawXPd2MFoVr2MPdxTEB45mt\",\"account\":{\"lamports\":2074080,\"data\":[\"WnFbpCwiVGJaD66oc35m47iJ+k1mcZAU1JxeM6y9mgIexkrzeSotDwPHjLS2I8K2S2qjgNx3O1eXQY5JMhOulQCg/ST/kQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgcAAAA=\",\"base64\"],\"owner\":\"TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\",\"executable\":false,\"rentEpoch\":18446744073709551615,\"space\":170}},{\"pubkey\":\"DzQXe57tghVegRJ9yCXV5QsHsayHwVr5xCnaeec9eWkA\",\"account\":{\"lamports\":2136720,\"data\":[\"B+g1gkEf6hSC8JlLgKpRKpfJTyXfKDvsWmejgfyGK0oexkrzeSotDwPHjLS2I8K2S2qjgNx3O1eXQY5JMhOulbn7Up5GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgcAAAAbAAAADwABAAA=\",\"base64\"],\"owner\":\"TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\",\"executable\":false,\"rentEpoch\":18446744073709551615,\"space\":179}}],\"paginationKey\":null,\"count\":3}},\"id\":1}"
+ }
+}

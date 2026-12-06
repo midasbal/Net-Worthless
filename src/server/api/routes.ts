@@ -44,8 +44,9 @@ export function createApiRoutes(deps: ApiDeps) {
 
   async function rpc(input: RpcInput): Promise<unknown> {
     switch (input.method) {
-      case 'getTokenAccountsByOwner':
-        return helius.call('getTokenAccountsByOwner', [input.owner, { programId: PROGRAM[input.program] }, { encoding: 'jsonParsed', commitment: 'confirmed' }]);
+      case 'getTokenAccountsByOwnerV2':
+        // One page, base64 (we decode the bytes ourselves), with the slot of the page; the cursor comes from the previous page.
+        return helius.call('getTokenAccountsByOwnerV2', [input.owner, { programId: PROGRAM[input.program] }, { encoding: 'base64', commitment: 'confirmed', limit: API.accountsPageLimit, withContext: true, ...(input.paginationKey === undefined ? {} : { paginationKey: input.paginationKey }) }]);
       case 'getBalance':
         return helius.call('getBalance', [input.owner, { commitment: 'confirmed' }]);
       case 'getMultipleAccounts':

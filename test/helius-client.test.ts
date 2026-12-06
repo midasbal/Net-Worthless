@@ -16,20 +16,40 @@ const make = (steps: Parameters<typeof testIo>[0], random = 0.5) => {
 };
 const fx = (name: string) => fixtureStep('helius', name);
 
+const PAGE_OPTIONS = { encoding: 'base64', commitment: 'confirmed', limit: 1000, withContext: true };
+const page = (helius: ReturnType<typeof make>['helius'], owner = TIDY, program = TOKEN) => helius.call('getTokenAccountsByOwnerV2', [owner, { programId: program }, PAGE_OPTIONS]);
+interface PageBody {
+  result: { value: { accounts: { pubkey: unknown; account: Record<string, unknown> }[]; paginationKey: unknown } };
+}
+const withBody = (name: string, change: (body: PageBody) => void): Step => {
+  const body = JSON.parse(String(fx(name).response.bodyText)) as PageBody;
+  change(body);
+  return { status: 200, body };
+};
+
 describe('Helius client: the recorded answers', () => {
-  it('parses the recorded token-account reads (SPL and Token-2022, tidy and spam-heavy) and sends one POST JSON-RPC with the key only in the URL', async () => {
-    const { t, helius } = make([fx('accounts-tidy-spl')]);
-    const accounts = await helius.tokenAccountsByOwner(TIDY, TOKEN);
-    expect(accounts.value).toHaveLength(14);
-    expect(accounts.value[0]?.account.data.parsed.info.mint).toBeTypeOf('string');
+  it('parses the recorded V2 pages (the tidy, many-accounts and Token-2022 wallets) and sends one POST JSON-RPC with the key only in the URL', async () => {
+    const { t, helius } = make([fx('accounts-v2-tidy-spl')]);
+    const answer = await page(helius);
+    expect(answer.value.accounts).toHaveLength(14);
+    expect(answer.value.paginationKey).toBeNull();
+    expect(answer.context.slot).toBeGreaterThan(0);
+    expect(answer.value.accounts[0]?.account.data[1]).toBe('base64');
+    expect(typeof answer.value.accounts[0]?.account.lamports).toBe('bigint');
     const call = t.calls[0];
     expect(call?.method).toBe('POST');
     expect(call?.url).toBe(`${UPSTREAM.helius.origin}/?api-key=${KEY}`);
-    expect(JSON.parse(call?.body ?? '{}')).toMatchObject({ jsonrpc: '2.0', method: 'getTokenAccountsByOwner', params: [TIDY, { programId: TOKEN }, { encoding: 'jsonParsed', commitment: 'confirmed' }] });
+    expect(JSON.parse(call?.body ?? '{}')).toMatchObject({ jsonrpc: '2.0', method: 'getTokenAccountsByOwnerV2', params: [TIDY, { programId: TOKEN }, PAGE_OPTIONS] });
     expect(call?.body).not.toContain(KEY);
-    for (const [name, count] of [['accounts-spam-heavy-spl', 386], ['accounts-spam-heavy-token2022', 37], ['accounts-tidy-token2022', 5]] as const) {
-      expect((await make([fx(name)]).helius.tokenAccountsByOwner(TIDY, TOKEN)).value, name).toHaveLength(count);
+    for (const [name, count] of [['accounts-v2-many-spl', 386], ['accounts-v2-many-t22', 37], ['accounts-v2-t22-spl', 8], ['accounts-v2-tidy-t22', 5]] as const) {
+      expect((await page(make([fx(name)]).helius)).value.accounts, name).toHaveLength(count);
     }
+  });
+
+  it('parses a real cursor: a page of 100 comes with a paginationKey', async () => {
+    const answer = await page(make([fx('accounts-v2-many-limit100-page1')]).helius);
+    expect(answer.value.accounts).toHaveLength(100);
+    expect(answer.value.paginationKey).toMatch(/^[1-9A-HJ-NP-Za-km-z]{32,64}$/);
   });
 
   it('parses the recorded simulations (success, custom error 17, custom error 35) and the recorded getTransaction', async () => {
@@ -45,13 +65,13 @@ describe('Helius client: the recorded answers', () => {
   });
 
   it('parses the other recorded reads: balance, blockhash, block height, signature status, multiple accounts and the priority-fee estimate', async () => {
-    expect((await make([fx('rpc-getbalance')]).helius.call('getBalance', [TIDY])).value).toBe(23_760_001);
+    expect((await make([fx('rpc-getbalance')]).helius.call('getBalance', [TIDY])).value).toBe(23_760_001n);
     expect((await make([fx('rpc-getlatestblockhash')]).helius.call('getLatestBlockhash', [])).value).toMatchObject({ lastValidBlockHeight: 456_290_861 });
     expect(await make([fx('rpc-getblockheight')]).helius.call('getBlockHeight', [])).toBe(456_290_712);
     const statuses = await make([fx('rpc-getsignaturestatuses')]).helius.call('getSignatureStatuses', [[SIGNATURE]]);
     expect(statuses.value[0]).toMatchObject({ slot: 477_252_408, confirmationStatus: 'finalized', err: null });
     const accounts = await make([fx('rpc-getmultipleaccounts')]).helius.call('getMultipleAccounts', [[TIDY]]);
-    expect(accounts.value[0]).toMatchObject({ lamports: 23_760_001, owner: '11111111111111111111111111111111', executable: false });
+    expect(accounts.value[0]).toMatchObject({ lamports: 23_760_001n, owner: '11111111111111111111111111111111', executable: false });
     expect((await make([fx('rpc-getpriorityfeeestimate')]).helius.call('getPriorityFeeEstimate', [{}])).priorityFeeEstimate).toBe(10_000);
   });
 
@@ -62,38 +82,48 @@ describe('Helius client: the recorded answers', () => {
 });
 
 describe('Helius client: hostile and refused', () => {
-  it.each(['hostile-accounts-malformed-json', 'hostile-accounts-missing-fields', 'hostile-accounts-wrong-types', 'hostile-accounts-huge-numbers'])('%s is malformed_response and is not retried', async (name) => {
-    const { t, helius } = make([fx(name)]);
-    await expect(helius.tokenAccountsByOwner(TIDY, TOKEN)).rejects.toMatchObject({ code: 'malformed_response' });
+  it.each([
+    ['not JSON', { status: 200, bodyText: '{"result":' } as Step],
+    ['no accounts', withBody('accounts-v2-tidy-spl', (b) => delete (b.result.value as Partial<PageBody['result']['value']>).accounts)],
+    ['accounts that is not a list', withBody('accounts-v2-tidy-spl', (b) => ((b.result.value as { accounts: unknown }).accounts = {}))],
+    ['data that is not base64', withBody('accounts-v2-tidy-spl', (b) => (b.result.value.accounts[0]!.account['data'] = ['***', 'base64']))],
+    ['data in another encoding', withBody('accounts-v2-tidy-spl', (b) => (b.result.value.accounts[0]!.account['data'] = ['AAAA', 'base58']))],
+    ['a pubkey that is not an address', withBody('accounts-v2-tidy-spl', (b) => (b.result.value.accounts[0]!.pubkey = 'nope'))],
+    ['an owner program that is not an address', withBody('accounts-v2-tidy-spl', (b) => (b.result.value.accounts[0]!.account['owner'] = 5))],
+    ['a negative lamports', withBody('accounts-v2-tidy-spl', (b) => (b.result.value.accounts[0]!.account['lamports'] = -1))],
+    ['a fractional lamports', withBody('accounts-v2-tidy-spl', (b) => (b.result.value.accounts[0]!.account['lamports'] = 1.5))],
+    ['lamports above 2^64 - 1', { status: 200, bodyText: JSON.stringify({ jsonrpc: '2.0', id: 1, result: { context: { slot: 1 }, value: { accounts: [], paginationKey: null } } }).replace('"accounts":[]', '"accounts":[{"pubkey":"' + TIDY + '","account":{"lamports":18446744073709551616,"owner":"' + TOKEN + '","data":["","base64"],"executable":false}}]') }],
+    ['a cursor that is a number', withBody('accounts-v2-tidy-spl', (b) => (b.result.value.paginationKey = 7))],
+  ])('%s is malformed_response and is not retried', async (_name, step) => {
+    const { t, helius } = make([step]);
+    await expect(page(helius)).rejects.toMatchObject({ code: 'malformed_response' });
     expect(t.calls).toHaveLength(1);
   });
 
-  it('only the allowlisted methods can be called, and an invalid owner is refused before anything is sent', async () => {
-    const { t, helius } = make([fx('accounts-tidy-spl')]);
+  it('only the allowlisted methods can be called; the V1 token-account read is no longer callable, and nothing is sent', async () => {
+    const { t, helius } = make([fx('accounts-v2-tidy-spl')]);
     await expect(helius.call('getProgramAccounts' as never, [])).rejects.toMatchObject({ code: 'method_not_allowed' });
-    await expect(helius.tokenAccountsByOwner('not-an-address', TOKEN)).rejects.toMatchObject({ code: 'validation' });
+    await expect(helius.call('getTokenAccountsByOwner' as never, [TIDY, { programId: TOKEN }])).rejects.toMatchObject({ code: 'method_not_allowed' });
     expect(t.calls).toHaveLength(0);
   });
 
-  it('getTokenAccountsByOwnerV2 is refused with a typed error until R1.1 defines its schema, and nothing is sent', async () => {
-    const { t, helius } = make([fx('accounts-tidy-spl')]);
-    await expect(helius.call('getTokenAccountsByOwnerV2' as never, [TIDY])).rejects.toMatchObject({ code: 'method_not_allowed' });
-    expect(t.calls).toHaveLength(0);
-  });
-
-  it('a token amount is a u64 or the whole answer is refused: above 2^64 - 1 (still 20 digits) or with a leading zero', async () => {
-    for (const bad of ['18446744073709551616', '99999999999999999999', '0005', '']) {
-      const body = structuredClone(fx('accounts-tidy-spl').response.body) as { result: { value: { account: { data: { parsed: { info: { tokenAmount: { amount: string } } } } } }[] } };
-      const first = body.result.value[0];
-      if (!first) throw new Error('fixture shape');
-      first.account.data.parsed.info.tokenAmount.amount = bad;
-      await expect(make([{ status: 200, body }]).helius.tokenAccountsByOwner(TIDY, TOKEN), JSON.stringify(bad)).rejects.toMatchObject({ code: 'malformed_response' });
+  const balance = (text: string): Step => ({ status: 200, bodyText: `{"jsonrpc":"2.0","id":1,"result":{"context":{"slot":1},"value":${text}}}` });
+  it('lamports are exact to 2^64 - 1: an integer above 2^53 is read from its text, not rounded (GAP-13)', async () => {
+    for (const text of ['0', '9007199254740991', '9007199254740992', '9007199254740993', '18446744073709551615']) {
+      expect((await make([balance(text)]).helius.call('getBalance', [TIDY])).value, text).toBe(BigInt(text));
     }
-    const max = structuredClone(fx('accounts-tidy-spl').response.body) as { result: { value: { account: { data: { parsed: { info: { tokenAmount: { amount: string } } } } } }[] } };
-    const first = max.result.value[0];
-    if (!first) throw new Error('fixture shape');
-    first.account.data.parsed.info.tokenAmount.amount = '18446744073709551615';
-    expect((await make([{ status: 200, body: max }]).helius.tokenAccountsByOwner(TIDY, TOKEN)).value[0]?.account.data.parsed.info.tokenAmount.amount).toBe('18446744073709551615');
+    await expect(make([balance('18446744073709551616')]).helius.call('getBalance', [TIDY])).rejects.toMatchObject({ code: 'malformed_response' });
+  });
+
+  it('on a runtime without source access an unsafe number is unknown (null), never a rounded value; safe numbers stay exact', async () => {
+    const make2 = (step: Step) => {
+      const t = testIo([step]);
+      return createHeliusClient({ apiKey: KEY, io: t.io, exactNumbers: false });
+    };
+    expect((await make2(balance('9007199254740993')).call('getBalance', [TIDY])).value).toBeNull();
+    expect((await make2(balance('18446744073709551615')).call('getBalance', [TIDY])).value).toBeNull();
+    expect((await make2(balance('9007199254740991')).call('getBalance', [TIDY])).value).toBe(9_007_199_254_740_991n);
+    expect((await make2(fx('rpc-getbalance')).call('getBalance', [TIDY])).value).toBe(23_760_001n);
   });
 
   it('a JSON-RPC error object becomes rpc_error with its code, and HTTP 401 and 403 are typed', async () => {

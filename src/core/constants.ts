@@ -220,9 +220,21 @@ export const API = {
   maxTransactionBase64Chars: 1_644, // ceil(1,232 / 3) x 4
   maxLookupTablesRead: 10,
   maxMultipleAccounts: 100,
+  /** R1.1: accounts per page of `getTokenAccountsByOwnerV2` (the provider allows up to 10,000; 1,000 keeps a page near 400 KB). */
+  accountsPageLimit: 1_000,
   maxSimulationAccounts: 25,
   maxSignatureStatuses: 30,
 } as const;
 
 /** SPEC 10: at most 30 mints per `tokens/multi` call and 100 per `token_price` call. */
 export const MINT_LIST_MAX = { tokensMulti: 30, tokenPrice: 100 } as const;
+
+// R1.1 (planning/R11_DESIGN.md c, d): how much of a wallet the reader takes. Beyond the page cap the reading says so and is partial.
+export const READER = {
+  /** Pages of `API.accountsPageLimit` per token program: 10,000 accounts per program, 20,000 in all. */
+  maxPagesPerProgram: 10,
+  /** Addresses per `getMultipleAccounts` (the Solana RPC cap): the wallet's own account first, then mints. */
+  addressesPerRead: 100,
+  /** Reads in flight at once (Helius allows 10 requests a second on the free plan). */
+  concurrency: 3,
+} as const;

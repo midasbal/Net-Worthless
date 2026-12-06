@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { classifyCoinGeckoResponse, createBreaker } from '@core/breaker';
 import { BREAKER } from '@core/constants';
 import { backoffMs, createSingleFlight, createTokenBucket, withRetry } from '@core/flow';
+import { JSON_SOURCE_ACCESS, parseJsonExact } from '@core/http';
 import { safeImageUrl } from '@core/untrusted-text';
 import { UpstreamError } from '@core/upstream-error';
 
@@ -146,6 +147,38 @@ describe('image URLs from an upstream (X4)', () => {
     expect(safeImageUrl('https://assets.geckoterminal.com/hxdp8vmr3glwgpo93uqvt43poaqs')).not.toBeNull();
     for (const bad of ['javascript:alert(1)', 'http://coin-images.coingecko.com/a.png', 'https://evil.example/a.png', 'https://coin-images.coingecko.com.evil.example/a.png', 'https://user:pw@coin-images.coingecko.com/a.png', 'https://coin-images.coingecko.com:8443/a.png', 'data:image/png;base64,AAAA', '//coin-images.coingecko.com/a.png', '', null, undefined, 42]) {
       expect(safeImageUrl(bad), String(bad)).toBeNull();
+    }
+  });
+});
+
+describe('exact JSON integers (R1.1, GAP-13)', () => {
+  const text = '{"a":9007199254740993,"b":18446744073709551615,"c":1.5,"d":[9007199254740991,-9007199254740993],"e":"18446744073709551615","f":1e30,"g":0}';
+
+  it('this runtime gives a reviver the literal text of a number (Node 22: V8 12, Node 21 and later)', () => {
+    expect(JSON_SOURCE_ACCESS).toBe(true);
+  });
+
+  it('an integer above 2^53 becomes a bigint from its text; every other value is what plain JSON.parse gives', () => {
+    expect(parseJsonExact('x', text, 200)).toEqual({ a: 9_007_199_254_740_993n, b: 18_446_744_073_709_551_615n, c: 1.5, d: [9_007_199_254_740_991, -9_007_199_254_740_993n], e: '18446744073709551615', f: 1e30, g: 0 });
+  });
+
+  it('without source access nothing is converted: the unsafe numbers stay inexact doubles, for the readers to treat as unknown', () => {
+    const parsed = parseJsonExact('x', text, 200, { sourceAccess: false }) as { a: number; b: number };
+    expect(typeof parsed.a).toBe('number');
+    expect(Number.isSafeInteger(parsed.a)).toBe(false);
+    expect(Number.isSafeInteger(parsed.b)).toBe(false);
+  });
+
+  it('bad JSON is malformed_response with the status, and carries nothing from the text', () => {
+    for (const exact of [true, false]) {
+      let error: unknown;
+      try {
+        parseJsonExact('helius', '{"secret": api-key=abc', 502, { sourceAccess: exact });
+      } catch (e) {
+        error = e;
+      }
+      expect(error).toMatchObject({ code: 'malformed_response', status: 502 });
+      expect(String((error as Error).message)).not.toContain('abc');
     }
   });
 });

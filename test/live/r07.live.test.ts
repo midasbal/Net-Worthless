@@ -130,9 +130,9 @@ describe('CoinGecko client, live (server only)', () => {
 describe('Helius client, live (server only)', () => {
   it('answers each allowlisted read through the real client, and no key or URL appears in anything it says', async () => {
     const helius = createHeliusClient({ apiKey: key('HELIUS_API_KEY'), io: liveIo('helius:r07') });
-    const accounts = await helius.tokenAccountsByOwner(TIDY, TOKEN_PROGRAM);
-    note(`tokenAccountsByOwner(tidy): ${accounts.value.length} accounts`);
-    expect(accounts.value.length).toBeGreaterThan(0);
+    const accounts = await helius.call('getTokenAccountsByOwnerV2', [TIDY, { programId: TOKEN_PROGRAM }, { encoding: 'base64', commitment: 'confirmed', limit: 1000, withContext: true }]);
+    note(`getTokenAccountsByOwnerV2(tidy): ${accounts.value.accounts.length} accounts`);
+    expect(accounts.value.accounts.length).toBeGreaterThan(0);
     const record = <T>(name: string, run: () => Promise<T>): Promise<T> => {
       pending = { upstream: 'helius', name, note: `${name}: a read through the real client (R0.7 live run)` };
       return run();

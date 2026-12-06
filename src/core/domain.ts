@@ -5,6 +5,7 @@
 import type { Address, Mint, Signature } from './address';
 import type { Brand } from './brand';
 import type { BaseUnits, Decimal, Lamports, TokenAmount } from './money';
+import type { AccountExtensionData, MintExtensionData } from './solana';
 import type { UntrustedText } from './untrusted-text';
 
 export type EpochMs = number;
@@ -14,38 +15,70 @@ export type IsoDay = Brand<string, 'IsoDay'>;
 // ---- accounts and holdings ------------------------------------------------------------------------------------
 
 export type TokenProgramKind = 'token' | 'token-2022';
-export type TokenAccountState = 'initialized' | 'frozen' | 'uninitialized';
 
 /**
- * Token-2022 extensions that matter here. `interestBearing` and `scaledUiAmount` are mint extensions that change
- * the displayed amount: such an account is valued from `uiAmount` (the exact `uiAmountString`), while transactions
- * always use the raw amount (A8). Anything else the reader meets is kept as `unknown`, never dropped.
+ * What the reader (R1.1) says an account is, in plain classes. R1.2 turns these into the closability and the user-facing status;
+ * nothing here is a guess: whatever the reader cannot be sure of is `unreadable` or `unknown-extension`, with its reason.
  */
-export type TokenAccountExtension =
-  | { readonly kind: 'transferFeeAmount'; readonly withheldAmount: BaseUnits }
-  | { readonly kind: 'transferHookAccount'; readonly transferring: boolean }
-  | { readonly kind: 'nonTransferableAccount' }
-  | { readonly kind: 'pausableAccount' }
-  | { readonly kind: 'immutableOwner' }
-  | { readonly kind: 'interestBearing'; readonly uiAmount: Decimal }
-  | { readonly kind: 'scaledUiAmount'; readonly uiAmount: Decimal }
-  | { readonly kind: 'unknown'; readonly name: UntrustedText };
+export type AccountCondition =
+  /** Zero balance, nothing in the way: closing returns the rent. */
+  | { readonly kind: 'closable-empty' }
+  /** Zero balance and frozen: the close itself is not blocked by the freeze. */
+  | { readonly kind: 'frozen-empty' }
+  /** Zero balance and something stops the close. */
+  | { readonly kind: 'empty-blocked'; readonly reasons: readonly EmptyBlockedReason[] }
+  | { readonly kind: 'holding' }
+  | { readonly kind: 'frozen-holding' }
+  | { readonly kind: 'non-transferable' }
+  /** An extension on the account or its mint that this app does not know (or cannot decode): treated conservatively. */
+  | { readonly kind: 'unknown-extension'; readonly where: 'account' | 'mint' | 'both'; readonly typeIds: readonly number[] }
+  /** The account or its mint could not be read exactly. */
+  | { readonly kind: 'unreadable'; readonly reason: UnreadableReason };
+
+export type EmptyBlockedReason = 'withheld-fees' | 'foreign-close-authority' | 'confidential-balance';
+export type UnreadableReason =
+  | 'malformed-account'
+  | 'wrong-program'
+  | 'wrong-owner'
+  | 'mint-missing'
+  | 'malformed-mint'
+  | 'mint-program-mismatch'
+  | 'inexact-number';
+
+/** An amount shown to the user that is not simply raw / 10^decimals: computed exactly (no floats) from the mint's extension. */
+export interface DisplayAmount {
+  readonly basis: 'raw' | 'interest-bearing' | 'scaled-ui-amount';
+  /** The amount in whole tokens, exact for `raw`; for the other bases computed to at least 30 significant digits. */
+  readonly value: Decimal;
+  /** True when the value depends on an extension's configuration and the clock (the chain's own display figure may differ in the last digits). */
+  readonly derived: boolean;
+  /** The clock the derived value was computed at. */
+  readonly at: EpochMs;
+}
 
 export interface TokenAccount {
   readonly address: Address;
   readonly program: TokenProgramKind;
-  readonly mint: Mint;
-  readonly owner: Address;
-  readonly amount: TokenAmount;
-  readonly state: TokenAccountState;
+  /** Null when the account itself could not be decoded. */
+  readonly mint: Mint | null;
+  readonly owner: Address | null;
+  readonly amount: BaseUnits | null;
+  readonly decimals: number | null;
+  /** Lamports held (the rent returned on close; older accounts hold more); null when not exactly readable. */
+  readonly lamports: Lamports | null;
   readonly delegate: Address | null;
+  readonly delegatedAmount: BaseUnits | null;
   /** Null when the owner is the close authority; an address when someone else can close the account. */
   readonly closeAuthority: Address | null;
-  /** The account's rent deposit, read per account, never assumed. */
-  readonly lamports: Lamports;
-  /** Native wrapped SOL account. */
+  readonly frozen: boolean;
+  /** Native wrapped SOL: closing returns all of its lamports. */
   readonly isNative: boolean;
-  readonly extensions: readonly TokenAccountExtension[];
+  readonly condition: AccountCondition;
+  /** One plain sentence saying why the condition is what it is. */
+  readonly explanation: string;
+  readonly accountExtensions: readonly AccountExtensionData[];
+  readonly mintExtensions: readonly MintExtensionData[];
+  readonly display: DisplayAmount | null;
 }
 
 export const STATUSES = ['Blocked', 'Empty', 'Dust', 'Sellable', 'CantSellNow', 'NoMarket', 'Unquoted'] as const;

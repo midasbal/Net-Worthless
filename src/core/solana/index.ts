@@ -33,3 +33,5 @@ export type {
   Violation,
   ViolationCode,
 } from './types';
+export { decodeMintData, decodeTokenAccountData, tokenProgramOf } from './token-data';
+export type { AccountExtensionData, Decoded, DecodeFailure, MintExtensionData, RawMint, RawTokenAccount, TransferFee } from './token-data';

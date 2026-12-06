@@ -23,12 +23,12 @@ const mints = (max: number) => z.array(mint).min(1).max(max).refine(unique, { er
 
 // ---- /api/rpc: the method decides the fields; the server builds the positional params ----------------------------------
 
-export const RPC_METHODS = ['getTokenAccountsByOwner', 'getBalance', 'getMultipleAccounts', 'simulateTransaction', 'getSignatureStatuses', 'getLatestBlockhash', 'getBlockHeight', 'getTransaction', 'getPriorityFeeEstimate'] as const;
+export const RPC_METHODS = ['getTokenAccountsByOwnerV2', 'getBalance', 'getMultipleAccounts', 'simulateTransaction', 'getSignatureStatuses', 'getLatestBlockhash', 'getBlockHeight', 'getTransaction', 'getPriorityFeeEstimate'] as const;
 
 export const rpcEnvelope = z.looseObject({ method: z.string().max(64) });
 
 export const rpcInput = z.discriminatedUnion('method', [
-  z.strictObject({ method: z.literal('getTokenAccountsByOwner'), owner: address, program: z.enum(['token', 'token-2022']) }),
+  z.strictObject({ method: z.literal('getTokenAccountsByOwnerV2'), owner: address, program: z.enum(['token', 'token-2022']), paginationKey: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,64}$/).optional() }),
   z.strictObject({ method: z.literal('getBalance'), owner: address }),
   z.strictObject({ method: z.literal('getMultipleAccounts'), addresses: z.array(address).min(1).max(API.maxMultipleAccounts) }),
   z.strictObject({ method: z.literal('simulateTransaction'), transaction: base64Transaction, accounts: z.array(address).max(API.maxSimulationAccounts).default([]) }),

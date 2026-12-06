@@ -8,12 +8,12 @@ import { z } from 'zod';
 
 import { isAddress, isSignature } from '@core/address';
 import { RPC_METHOD_ALLOWLIST, UPSTREAM } from '@core/constants';
-import { tryParseU64 } from '@core/money';
+import { U64_MAX } from '@core/money';
 import { backoffMs, createTokenBucket, withRetry } from '@core/flow';
 import type { UpstreamIo } from '@core/io';
 import { UpstreamError } from '@core/upstream-error';
 
-import { parseJson, retryAfterMs, sendOnce } from '@core/http';
+import { parseJsonExact, retryAfterMs, sendOnce } from '@core/http';
 
 const NAME = 'helius';
 const MAX_BYTES = 8_000_000;
@@ -22,35 +22,24 @@ export type HeliusMethod = (typeof RPC_METHOD_ALLOWLIST)[number];
 
 const address = z.string().refine((s) => isAddress(s), { error: 'not an address' });
 const context = z.object({ slot: z.number().int().nonnegative() });
-const lamports = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+/**
+ * Lamports and other u64 numbers that arrive as JSON numbers (roadmap R1.1, GAP-13). `parseJsonExact` turns an integer above 2^53 into
+ * a bigint from the literal text; if the runtime cannot do that, an unsafe number stays a double and becomes `null` here (unknown), so
+ * nothing downstream ever computes with an inexact value.
+ */
+const lamports = z
+  .union([z.bigint().refine((v) => v >= 0n && v <= U64_MAX, { error: 'not a u64' }), z.number().nonnegative().refine((v) => Number.isInteger(v), { error: 'not an integer' })])
+  .transform((v): bigint | null => (typeof v === 'bigint' ? v : Number.isSafeInteger(v) ? BigInt(v) : null));
 
-const rpcAccount = z.object({ lamports, owner: address, data: z.tuple([z.string(), z.literal('base64')]), executable: z.boolean() });
-const parsedTokenAccount = z.object({
-  pubkey: address,
-  account: z.object({
-    lamports,
-    owner: address,
-    space: z.number().int().nonnegative().optional(),
-    data: z.object({
-      program: z.string(),
-      parsed: z.object({
-        type: z.string(),
-        info: z.looseObject({
-          mint: address,
-          owner: address,
-          state: z.string(),
-          // u64-checked at the boundary: no digit string above 2^64 - 1, no leading zeros, ever leaves this client.
-          tokenAmount: z.looseObject({ amount: z.string().refine((s) => tryParseU64(s) !== undefined, { error: 'not a u64' }), decimals: z.number().int().min(0).max(255) }),
-        }),
-      }),
-    }),
-  }),
-});
+const base64Data = z.tuple([z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/), z.literal('base64')]);
+const rpcAccount = z.object({ lamports, owner: address, data: base64Data, executable: z.boolean() });
+const rawTokenAccount = z.object({ pubkey: address, account: rpcAccount });
 const transactionError = z.unknown();
 
 /** The result schema of each allowlisted method, written from the recorded answers (test/fixtures/helius, solana-rpc). */
 const RESULTS = {
-  getTokenAccountsByOwner: z.object({ context, value: z.array(parsedTokenAccount) }),
+  // R1.1: one page of a wallet's token accounts for one program, base64 (decoded by our own codecs, never trusted from the RPC).
+  getTokenAccountsByOwnerV2: z.object({ context, value: z.object({ accounts: z.array(rawTokenAccount), paginationKey: z.string().nullable() }) }),
   getBalance: z.object({ context, value: lamports }),
   simulateTransaction: z.object({
     context,
@@ -80,7 +69,7 @@ const RESULTS = {
   getPriorityFeeEstimate: z.looseObject({ priorityFeeEstimate: z.number().nonnegative().optional() }),
 } as const satisfies Partial<Record<HeliusMethod, z.ZodType>>;
 
-/** Methods that have a schema. `getTokenAccountsByOwnerV2` is on the allowlist but refused until R1.1 defines its schema. */
+/** Methods that have a schema. `getTokenAccountsByOwner` (V1) stays on the SPEC 10 allowlist and is not callable: R1.1 reads through V2. */
 export type HeliusReadMethod = keyof typeof RESULTS;
 export type HeliusResult<M extends HeliusReadMethod> = z.output<(typeof RESULTS)[M]>;
 
@@ -90,6 +79,11 @@ export interface HeliusOptions {
   readonly apiKey: string;
   readonly io: UpstreamIo;
   readonly onAttempt?: () => void;
+  /**
+   * Whether to read u64 JSON numbers exactly from their text (default: when the runtime can). Setting it to `false` is the safe direction:
+   * a number above 2^53 is then unknown (`null`), as it would be on a runtime without `JSON.parse` source access. Used by the tests of that fallback.
+   */
+  readonly exactNumbers?: boolean;
 }
 
 export function createHeliusClient(options: HeliusOptions) {
@@ -99,7 +93,7 @@ export function createHeliusClient(options: HeliusOptions) {
   const state = { attempts: 0 };
 
   async function call<M extends HeliusReadMethod>(method: M, params: readonly unknown[]): Promise<HeliusResult<M>> {
-    // Not on the allowlist, or on it without a schema (getTokenAccountsByOwnerV2, until R1.1): refused before anything is sent.
+    // Not on the allowlist, or on it without a schema (getTokenAccountsByOwner, replaced by V2 in R1.1): refused before anything is sent.
     const schema = (RESULTS as Partial<Record<string, z.ZodType>>)[method];
     if (!(RPC_METHOD_ALLOWLIST as readonly string[]).includes(method) || schema === undefined) throw new UpstreamError(NAME, 'method_not_allowed');
     const isSend = method === 'sendTransaction';
@@ -124,7 +118,7 @@ export function createHeliusClient(options: HeliusOptions) {
         if (raw.status === 429) throw new UpstreamError(NAME, 'rate_limited', { status: 429, ...optional(retryAfterMs(raw.headers, io.clock.now())) });
         if (raw.status === 401 || raw.status === 403) throw new UpstreamError(NAME, raw.status === 401 ? 'unauthorized' : 'forbidden', { status: raw.status });
         if (raw.status >= 500) throw new UpstreamError(NAME, 'unavailable', { status: raw.status });
-        const json = parseJson(NAME, raw.text, raw.status);
+        const json = parseJsonExact(NAME, raw.text, raw.status, options.exactNumbers === undefined ? {} : { sourceAccess: options.exactNumbers });
         const wrapper = envelope.safeParse(json);
         if (!wrapper.success) throw new UpstreamError(NAME, 'malformed_response', { status: raw.status });
         if (wrapper.data.error !== undefined) throw new UpstreamError(NAME, 'rpc_error', { status: raw.status, rpcCode: wrapper.data.error.code });
@@ -138,11 +132,6 @@ export function createHeliusClient(options: HeliusOptions) {
 
   return {
     call,
-    /** SPL and Token-2022 accounts of an owner, jsonParsed. The owner is validated before anything is sent. */
-    async tokenAccountsByOwner(owner: string, programId: string) {
-      if (!isAddress(owner) || !isAddress(programId)) throw new UpstreamError(NAME, 'validation');
-      return call('getTokenAccountsByOwner', [owner, { programId }, { encoding: 'jsonParsed', commitment: 'confirmed' }]);
-    },
     attempts: () => state.attempts,
   };
 }

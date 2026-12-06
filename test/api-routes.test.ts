@@ -83,7 +83,7 @@ describe('every route: hostile input is refused with a typed error and nothing i
 
   it('rpc methods outside the allowlist, or on it without a schema yet, are refused by name', async () => {
     const { routes, upstreamCalls } = makeApi(balance);
-    for (const method of ['sendTransaction', 'getTokenAccountsByOwnerV2', 'getProgramAccounts', 'requestAirdrop', 'getAccountInfo', '__proto__', '']) {
+    for (const method of ['sendTransaction', 'getTokenAccountsByOwner', 'getProgramAccounts', 'requestAirdrop', 'getAccountInfo', '__proto__', '']) {
       const response = await routes.rpc(request('POST', '/api/rpc', { method, owner: WALLET }));
       expect([response.status, (await jsonOf(response)).error?.code], method).toEqual([400, 'rpc_method_not_allowed']);
     }
@@ -156,18 +156,34 @@ describe('abuse limits', () => {
 });
 
 describe('what each route builds and answers', () => {
-  it('rpc builds the positional params itself: a caller cannot choose the encoding, the commitment or the program', async () => {
-    const { routes, upstreamCalls } = makeApi({ helius: () => hel('accounts-tidy-spl') });
-    const response = await routes.rpc(request('POST', '/api/rpc', { method: 'getTokenAccountsByOwner', owner: WALLET, program: 'token' }));
+  it('rpc builds the positional params itself: a caller cannot choose the encoding, the commitment, the page size or the program', async () => {
+    const { routes, upstreamCalls } = makeApi({ helius: () => hel('accounts-v2-tidy-spl') });
+    const response = await routes.rpc(request('POST', '/api/rpc', { method: 'getTokenAccountsByOwnerV2', owner: WALLET, program: 'token' }));
     expect(response.status).toBe(200);
-    const sent = JSON.parse(upstreamCalls[0]?.body ?? '{}') as { method: string; params: [string, { programId: string }, { encoding: string; commitment: string }] };
-    expect(sent.method).toBe('getTokenAccountsByOwner');
+    const sent = JSON.parse(upstreamCalls[0]?.body ?? '{}') as { method: string; params: [string, { programId: string }, Record<string, unknown>] };
+    expect(sent.method).toBe('getTokenAccountsByOwnerV2');
     expect(sent.params[1].programId).toBe('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
-    expect(sent.params[2]).toEqual({ encoding: 'jsonParsed', commitment: 'confirmed' });
-    expect(((await jsonOf(response)).result as { value: unknown[] }).value.length).toBeGreaterThan(0);
-    for (const bad of [{ program: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA' }, { program: 'token', encoding: 'base64' }]) {
-      expect((await routes.rpc(request('POST', '/api/rpc', { method: 'getTokenAccountsByOwner', owner: WALLET, ...bad }))).status).toBe(400);
+    expect(sent.params[2]).toEqual({ encoding: 'base64', commitment: 'confirmed', limit: API.accountsPageLimit, withContext: true });
+    const result = (await jsonOf(response)).result as { value: { accounts: { account: { lamports: unknown } }[]; paginationKey: null } };
+    expect(result.value.accounts.length).toBeGreaterThan(0);
+    expect(typeof result.value.accounts[0]?.account.lamports).toBe('string'); // amounts and lamports travel as decimal strings, never JSON numbers
+    for (const bad of [{ program: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA' }, { program: 'token', encoding: 'jsonParsed' }, { program: 'token', limit: 10_000 }, { program: 'token', paginationKey: 'not a cursor!' }]) {
+      expect((await routes.rpc(request('POST', '/api/rpc', { method: 'getTokenAccountsByOwnerV2', owner: WALLET, ...bad }))).status, JSON.stringify(bad)).toBe(400);
     }
+  });
+
+  it('the next page is asked for with the cursor the last page gave, nothing else added', async () => {
+    const cursor = String((JSON.parse(String(hel('accounts-v2-many-limit100-page1').response.bodyText)) as { result: { value: { paginationKey: string } } }).result.value.paginationKey);
+    const { routes, upstreamCalls } = makeApi({ helius: () => hel('accounts-v2-many-limit100-page1') });
+    await routes.rpc(request('POST', '/api/rpc', { method: 'getTokenAccountsByOwnerV2', owner: WALLET, program: 'token', paginationKey: cursor }));
+    expect((JSON.parse(upstreamCalls[0]?.body ?? '{}') as { params: [string, unknown, Record<string, unknown>] }).params[2]).toEqual({ encoding: 'base64', commitment: 'confirmed', limit: API.accountsPageLimit, withContext: true, paginationKey: cursor });
+  });
+
+  it('lamports above 2^53 reach the caller exactly, as a string; one the runtime cannot read exactly reaches it as null', async () => {
+    const huge = `{"jsonrpc":"2.0","id":1,"result":{"context":{"slot":1},"value":{"accounts":[{"pubkey":"${WALLET}","account":{"lamports":18446744073709551615,"owner":"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","data":["","base64"],"executable":false,"rentEpoch":18446744073709551615}}],"paginationKey":null}}}`;
+    const { routes } = makeApi({ helius: () => ({ status: 200, bodyText: huge }) });
+    const result = (await jsonOf(await routes.rpc(request('POST', '/api/rpc', { method: 'getTokenAccountsByOwnerV2', owner: WALLET, program: 'token' })))).result as { value: { accounts: { account: { lamports: string } }[] } };
+    expect(result.value.accounts[0]?.account.lamports).toBe('18446744073709551615');
   });
 
   it('simulateTransaction is sent with sigVerify off and a replaced blockhash, whatever the caller says', async () => {
