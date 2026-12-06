@@ -20,6 +20,11 @@ jobs:
       # Corepack reads "packageManager": "pnpm@12.25.1" from package.json.
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      # The repository guards that read the working tree (roadmap R0.9): offline, no git, no secrets.
+      - run: pnpm check:source
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+      - run: pnpm build
+      # Reads the production build: needs the build step above.
+      - run: pnpm check:bundle

@@ -81,6 +81,8 @@ export default defineConfig([
   },
   { files: BRAND_DEFINITIONS, rules: { 'no-restricted-syntax': ['error', ...moneySelectors] } },
   { files: ['src/ui/**/*.{ts,tsx}', 'src/app/**/*.{ts,tsx}'], rules: { 'no-restricted-syntax': ['error', ...brandAssertions, clientTermsCall] } },
+  // X4 (R0.9, check:render): raw HTML is never rendered; `pnpm check:render` repeats this with the other sinks and an empty allowlist.
+  { files: ['src/**/*.{ts,tsx}'], rules: { 'react/no-danger': 'error' } },
   // Tests and scripts may call `clientTerms` and the gate factory (they are the stand-ins for the flows that do not exist
   // yet), but may not assert a type into either brand.
   { files: ['test/**/*.{ts,tsx,mts}', 'scripts/**/*.{mjs,ts}'], rules: { 'no-restricted-syntax': ['error', ...brandAssertions] } },

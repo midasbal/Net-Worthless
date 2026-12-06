@@ -13,7 +13,16 @@
     "typecheck": "NEXT_TELEMETRY_DISABLED=1 next typegen && tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
-    "test:live": "vitest run --config vitest.live.config.mts --passWithNoTests"
+    "test:live": "vitest run --config vitest.live.config.mts --passWithNoTests",
+    "check:docs": "node scripts/check/docs.mjs",
+    "check:copy": "node scripts/check/copy.mjs",
+    "check:render": "node scripts/check/render.mjs",
+    "check:secrets": "node scripts/check/secrets.mjs",
+    "check:bundle": "node scripts/check/bundle.mjs",
+    "check:harness": "node scripts/check/harness.mjs",
+    "check:deps": "node scripts/check/deps.mjs",
+    "check:source": "node scripts/check/all.mjs source",
+    "check": "node scripts/check/all.mjs"
   },
   "dependencies": {
     "@solana-program/compute-budget": "0.20.0",

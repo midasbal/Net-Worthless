@@ -53,6 +53,13 @@ describe('money and import lint rules', { timeout: 60_000 }, () => {
     expect(await messages('src/core/solana/terms.ts', terms)).toEqual([]);
   });
 
+  it('bans dangerouslySetInnerHTML in src (X4; check:render repeats it with the other sinks)', async () => {
+    const code = "export const a = <p dangerouslySetInnerHTML={{ __html: 'x' }} />;";
+    const ruleIds = async (filePath: string) => ((await eslint.lintText(code, { filePath }))[0]?.messages ?? []).map((m) => m.ruleId);
+    expect(await ruleIds('src/ui/seeded.tsx')).toContain('react/no-danger');
+    expect(await ruleIds('test/seeded.tsx')).not.toContain('react/no-danger');
+  });
+
   it('allows clientTerms( only from tests and the named files (the relay guard so far)', async () => {
     const call = "import { clientTerms } from '@core/solana'; export const a = clientTerms({ n: 1 });";
     for (const path of ['src/server/seeded.ts', 'src/client/seeded.ts', 'src/core/seeded.ts', 'src/ui/seeded.ts', 'src/app/seeded.tsx']) expect(await messages(path, call), path).not.toEqual([]);

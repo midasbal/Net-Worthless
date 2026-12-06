@@ -1,0 +1,4 @@
+{
+  "gzipBytesPerPage": 190000,
+  "reason": "first-load JavaScript of one page, gzip: the framework baseline (React, Next runtime) measured at the R0.9 build is about 130 KB; the rest is headroom for the UI, Kit and the client verifier"
+}
