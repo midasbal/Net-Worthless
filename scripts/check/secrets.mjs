@@ -10,9 +10,11 @@
 //     when the last 32 bytes are the Ed25519 public key of the first 32 (a transaction signature has the same length and is not one)
 //   - a 32-byte seed (64 hex characters, or 43 to 44 Base58 characters) assigned to a name such as seed, secret or private key
 //   - PEM private keys, and files that are named like key material
+// `--values` is the builder's mode (secrets-values.mjs): it reads his .env by key name and counts where the values appear.
 // "A literal value" means 20 or more characters with at least four digits: `test-key-not-real` and `k1` in tests are not keys.
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { SECRET_ALLOWLIST } from './allowlist.mjs';
 import { decodeBase58, isKeypair } from './lib/keys.mjs';
@@ -89,4 +91,9 @@ export async function check(root, options = {}) {
   return { findings: sorted(findings) };
 }
 
-await runCli(import.meta.url, GUARD, check);
+if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href && process.argv.includes('--values')) {
+  const { valuesCli } = await import('./secrets-values.mjs');
+  process.exit(await valuesCli());
+} else {
+  await runCli(import.meta.url, GUARD, check);
+}

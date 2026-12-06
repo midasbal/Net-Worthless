@@ -208,6 +208,12 @@ export const TEXT_LIMITS = { tokenName: 64, tokenSymbol: 16, generic: 128 } as c
 export const API = {
   bodyCapBytes: { rpc: 16_384, send: 16_384, build: 2_048, coingecko: 8_192 },
   perMinute: { rpc: 120, coingecko: 120, build: 10, send: 6, health: 30 },
+  /**
+   * The one Vercel WAF rate-limit rule (Hobby allows one; R0.10): requests a minute per IP on `/api/`, across instances. It is the sum of the
+   * per-instance limits above, rounded up: the most one client can use legitimately in a minute, so the rule catches only what
+   * crosses instances. The stricter `send` and `build` limits exist per instance only.
+   */
+  wafPerMinutePerIp: 300,
   limiterMaxKeys: 5_000,
   /** `s-maxage` in seconds (SPEC 10); `stale-while-revalidate` is twice it. */
   cacheSeconds: { tokenInfo: 300, tokenPools: 300, poolOhlcv: 3_600, solPrice: 60 },

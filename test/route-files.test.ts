@@ -25,6 +25,7 @@ describe('the server surface', () => {
     const file = (await import(`../src/app/api/${route}/route`)) as Record<string, unknown>;
     for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) expect(typeof file[method], `${route} ${method}`).toBe('function');
     expect(file['dynamic']).toBe('force-dynamic');
-    expect(Object.keys(file).sort()).toEqual(['DELETE', 'GET', 'OPTIONS', 'PATCH', 'POST', 'PUT', 'dynamic']);
+    expect(file['maxDuration']).toBe(60);
+    expect(Object.keys(file).sort()).toEqual(['DELETE', 'GET', 'OPTIONS', 'PATCH', 'POST', 'PUT', 'dynamic', 'maxDuration']);
   });
 });

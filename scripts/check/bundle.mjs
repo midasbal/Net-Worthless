@@ -13,7 +13,7 @@ import { finding, runCli, sorted } from './lib/report.mjs';
 const GUARD = 'check:bundle';
 
 // Each: what must not appear in a client file. Strings are matched as written in the built JavaScript.
-const FORBIDDEN = [
+export const FORBIDDEN = [
   { rule: 'server-module', text: 'cannot be imported from a Client Component module', message: 'the server-only package was bundled for the browser' },
   { rule: 'server-module', text: '/src/server/', message: 'a module of src/server is in a client file' },
   { rule: 'key-name', text: 'COINGECKO_API_KEY', message: 'a key variable name' },

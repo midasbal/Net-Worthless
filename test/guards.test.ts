@@ -3,6 +3,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { spawnSync } from 'node:child_process';
+
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { ATTRIBUTION } from '@core/constants';
@@ -17,6 +19,7 @@ import { format, type Finding } from '../scripts/check/lib/report.mjs';
 import { isIgnored, parseIgnoreLine, walk } from '../scripts/check/lib/tree.mjs';
 import * as render from '../scripts/check/render.mjs';
 import * as secrets from '../scripts/check/secrets.mjs';
+import { countValues, readKeys } from '../scripts/check/secrets-values.mjs';
 import { scanHistory } from '../scripts/check/secrets-history.mjs';
 
 import { makeTree, removeTrees } from './support/tree';
@@ -96,12 +99,12 @@ describe('check:docs', () => {
   it('flags every Markdown file but the two, in any folder and any case, and planning names as files or folders', async () => {
     const root = makeTree({
       'README.md': '', 'FEEDBACK.md': '', 'notes/plan.md': '', 'src/README.md': '', 'Readme.md': '', 'x/a.MD': '', 'x/b.mdx': '', 'docs/SPEC.txt': '', 'Roadmap.docx': '', 'x/threat_model.pdf': '',
-      'BUILD_NOTES': '', 'src/feedback-log.json': '', 'r08_design.txt': '', 'THREAT-MODEL/inside.txt': '', 'src/spec.test.ts': '', 'src/spectrum.ts': '',
+      'BUILD_NOTES': '', 'src/feedback-log.json': '', 'r08_design.txt': '', 'R010_CHECKLIST.pdf': '', 'THREAT-MODEL/inside.txt': '', 'src/spec.test.ts': '', 'src/spectrum.ts': '',
       'node_modules/p/README.md': '', '.gitignore': 'ignored/\n', 'ignored/z.md': '',
     });
     const { findings } = await docs.check(root);
     expect(findings.filter((f) => f.rule === 'markdown').map((f) => f.file)).toEqual(['Readme.md', 'notes/plan.md', 'src/README.md', 'x/a.MD', 'x/b.mdx']);
-    expect(findings.filter((f) => f.rule === 'planning-name').map((f) => f.file).sort()).toEqual(['BUILD_NOTES', 'Roadmap.docx', 'THREAT-MODEL', 'docs/SPEC.txt', 'r08_design.txt', 'src/feedback-log.json', 'x/threat_model.pdf'].sort());
+    expect(findings.filter((f) => f.rule === 'planning-name').map((f) => f.file).sort()).toEqual(['BUILD_NOTES', 'Roadmap.docx', 'THREAT-MODEL', 'docs/SPEC.txt', 'r08_design.txt', 'R010_CHECKLIST.pdf', 'src/feedback-log.json', 'x/threat_model.pdf'].sort());
   });
   it('passes a tree with the two files only', async () => {
     expect((await docs.check(makeTree({ 'README.md': 'x', 'FEEDBACK.md': 'y', 'src/a.ts': '' }))).findings).toEqual([]);
@@ -288,6 +291,52 @@ describe('check:secrets', () => {
   });
 });
 
+describe('check:secrets --values: the builder\'s mode, here only against a fake .env in a temporary folder', () => {
+  const CG = 'fake-cg-value-0001';
+  const HE = 'fake-he-value-0002';
+  const DECOY = 'decoy-never-read-0003';
+  const script = join(REAL, 'scripts/check/secrets.mjs');
+  // The tree is `<outer>/repo`; the .env sits beside it as /root/long-tail/.env sits beside the repository.
+  const outer = (tree: Record<string, string>, env: string | null) => {
+    const base = makeTree({ ...Object.fromEntries(Object.entries(tree).map(([k, v]) => [`repo/${k}`, v])), ...(env === null ? { 'repo/.keep': '' } : { '.env': env }) });
+    return { base, root: join(base, 'repo'), envFile: join(base, '.env') };
+  };
+  const ENV = `# comment\nCOINGECKO_API_KEY=${CG}\nexport HELIUS_API_KEY="${HE}"\nJUPITER_API_KEY=\nOTHER_SECRET=${DECOY}\n`;
+  const run = (args: string[], input = '') => spawnSync(process.execPath, [script, '--values', ...args], { input, encoding: 'utf8', timeout: 30_000 });
+
+  it('reads only the three names, and only non-empty values', () => {
+    expect(readKeys(ENV)).toEqual({ COINGECKO_API_KEY: CG, HELIUS_API_KEY: HE });
+    expect(readKeys('OTHER_SECRET=x\nHELIUS_API_KEY=\n')).toEqual({});
+  });
+
+  it('counts each value in the tree (build output and capture buffer included) and in text on stdin, and nothing else', () => {
+    const { root, envFile } = outer({ '.gitignore': '.next/\n', 'src/a.ts': `const a = '${CG}'; const b = '${CG}';`, '.next/x.js': `"${HE}"`, 'src/d.ts': `const d = '${DECOY}';` }, ENV);
+    expect(countValues({ root, envFile })).toEqual([{ name: 'COINGECKO_API_KEY', count: 2 }, { name: 'HELIUS_API_KEY', count: 1 }, { name: 'JUPITER_API_KEY', skipped: true }]);
+    expect(countValues({ root, envFile, stdinText: `+${HE}\n+${HE}` })[1]).toEqual({ name: 'HELIUS_API_KEY', count: 3 });
+  });
+
+  it('prints `NAME: count` lines and nothing else (no value, no length, no place), and fails when a count is above 0', () => {
+    const { root, envFile } = outer({ 'src/a.ts': `const a = '${CG}';` }, ENV);
+    const found = run(['--root', root, '--env', envFile], `+${HE}\n`);
+    expect([found.status, found.stdout]).toEqual([1, 'COINGECKO_API_KEY: 1\nHELIUS_API_KEY: 1\nJUPITER_API_KEY: not set\n']);
+    for (const hidden of [CG, HE, DECOY, 'src/a.ts', String(CG.length), String(HE.length)]) expect(found.stdout + found.stderr, hidden).not.toContain(hidden);
+    const clean = outer({ 'src/a.ts': 'const a = 1;' }, ENV);
+    const none = run(['--root', clean.root, '--env', clean.envFile]);
+    expect([none.status, none.stdout]).toEqual([0, 'COINGECKO_API_KEY: 0\nHELIUS_API_KEY: 0\nJUPITER_API_KEY: not set\n']);
+  });
+
+  it('is skipped where there is no .env (CI, a fresh clone): it says so and exits 0', () => {
+    const { root, envFile } = outer({ 'src/a.ts': 'x' }, null);
+    const skipped = run(['--root', root, '--env', envFile]);
+    expect([skipped.status, skipped.stdout]).toEqual([0, 'check:secrets --values: skipped (no .env file here; this mode is for the builder)\n']);
+  });
+
+  it('does not search the env file itself', () => {
+    const { root, envFile } = outer({ 'src/a.ts': 'x' }, ENV);
+    expect(countValues({ root: join(root, '..'), envFile })[0]).toEqual({ name: 'COINGECKO_API_KEY', count: 0 });
+  });
+});
+
 describe('the pre-publication history scan (R0.10, GAP-14): the same patterns over every commit', () => {
   const key = `a1b2${'4815162342'}c3d4e5f6g7h8`;
   async function* lines(text: string) {
@@ -333,6 +382,7 @@ describe('check:deps', () => {
     '.nvmrc': '22.23.3\n',
     '.npmrc': 'save-exact=true\nengine-strict=true\n',
     'src/a.ts': "import left from 'left';\nexport { left };\n",
+    'vercel.json': '{"git":{"deploymentEnabled":{"main":true,"**":false}},"regions":["iad1"]}',
     '.github/workflows/ci.yml': workflow(),
     'node_modules/left/package.json': '{"name":"left","version":"1.0.0","license":"MIT"}',
     'node_modules/eslint/package.json': '{"name":"eslint","version":"9.0.0","license":"MIT","bin":{"eslint":"bin/eslint.js"}}',
@@ -407,6 +457,22 @@ describe('check:deps', () => {
     expect(ruleSet(await on({ '.nvmrc': '20.1.0\n' }))).toEqual(['recorded']);
     expect(ruleSet(await on({ '.nvmrc': '23.0.0\n' }))).toEqual(['recorded']);
     expect(ruleSet(await on({ '.npmrc': 'save-exact=true\n' }))).toEqual(['recorded']);
+  });
+
+  it('flags a vercel.json that lets another branch deploy, or spreads over regions, or is missing or unreadable', async () => {
+    const config = (git: unknown, regions: unknown = ['iad1']) => JSON.stringify({ git: { deploymentEnabled: git }, regions });
+    for (const [name, text] of [
+      ['a preview branch pattern', config({ main: true, 'preview-*': true, '**': false })],
+      ['no catch-all off', config({ main: true })],
+      ['main off', config({ main: false, '**': false })],
+      ['all on', config(true)],
+      ['two regions', config({ main: true, '**': false }, ['iad1', 'sfo1'])],
+      ['no region', config({ main: true, '**': false }, null)],
+      ['not JSON', '{'],
+    ] as const) expect(ruleSet(await on({ 'vercel.json': text })), name).toEqual(['recorded']);
+    const files = base();
+    delete files['vercel.json'];
+    expect((await deps.check(makeTree(files))).findings.map((f) => f.file)).toContain('vercel.json');
   });
 
   it('reads the importer section of a real-shaped lockfile', () => {

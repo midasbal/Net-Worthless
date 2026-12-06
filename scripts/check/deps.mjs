@@ -7,7 +7,7 @@
 //   5. install scripts stay off: `strictDepBuilds: true` and an empty `allowBuilds`
 //   6. every GitHub Action is pinned by its full 40-character commit SHA; workflows hold read-only permissions, no secrets and no
 //      `pull_request_target`
-//   7. engines, packageManager, .nvmrc and .npmrc are what R0.1 recorded
+//   7. engines, packageManager, .nvmrc and .npmrc are what R0.1 recorded; vercel.json deploys `main` only and to one region (R0.10)
 // `pnpm audit` needs the network and is the builder's checkpoint command; this guard never touches it.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -213,6 +213,20 @@ export async function check(root) {
   const npmrc = existsSync(join(root, '.npmrc')) ? readFileSync(join(root, '.npmrc'), 'utf8').split('\n').map((l) => l.trim()) : [];
   for (const line of RECORDED.npmrc) if (!npmrc.includes(line)) findings.push(finding(GUARD, 'recorded', '.npmrc', `.npmrc must contain ${line}`));
   for (const name of workflows) if (!/node-version-file:\s*\.nvmrc/.test(readFileSync(join(workflowDir, name), 'utf8')) && /setup-node/.test(readFileSync(join(workflowDir, name), 'utf8'))) findings.push(finding(GUARD, 'recorded', `.github/workflows/${name}`, 'setup-node must read the version from .nvmrc'));
+  // R0.10: only the production branch deploys (no preview runs unreviewed code with keys), in one region (the Hobby plan's limit).
+  if (!existsSync(join(root, 'vercel.json'))) findings.push(finding(GUARD, 'recorded', 'vercel.json', 'vercel.json is missing: it holds the branch and region settings of R0.10'));
+  else {
+    let config;
+    try {
+      config = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
+    } catch {
+      config = null;
+    }
+    const enabled = config?.git?.deploymentEnabled;
+    const on = typeof enabled === 'object' && enabled !== null ? Object.entries(enabled).filter(([, value]) => value === true).map(([branch]) => branch) : [];
+    if (on.length !== 1 || on[0] !== 'main' || enabled['**'] !== false) findings.push(finding(GUARD, 'recorded', 'vercel.json', 'git.deploymentEnabled must enable "main" and nothing else, and disable "**" (preview deployments are off)'));
+    if (!Array.isArray(config?.regions) || config.regions.length !== 1) findings.push(finding(GUARD, 'recorded', 'vercel.json', 'regions must name exactly one region (the Hobby plan runs functions in one)'));
+  }
   return { findings: sorted(findings) };
 }
 

@@ -8,8 +8,8 @@ import { walk } from './lib/tree.mjs';
 const GUARD = 'check:docs';
 const MARKDOWN = /\.(md|mdx|markdown|mdown|mkd)$/i;
 const ALLOWED = new Set(['README.md', 'FEEDBACK.md']);
-// SPEC, ROADMAP, THREAT_MODEL, BUILD_NOTES, FEEDBACK_LOG and the R0x design notes, in any extension and any letter case.
-const PLANNING_NAME = /^(spec|roadmap|threat[_-]?model|build[_-]?notes|feedback[_-]?log|r\d{2}[_-]design)$/i;
+// SPEC, ROADMAP, THREAT_MODEL, BUILD_NOTES, FEEDBACK_LOG, the R0x design notes and the R0.10 checklist, in any extension and any letter case.
+const PLANNING_NAME = /^(spec|roadmap|threat[_-]?model|build[_-]?notes|feedback[_-]?log|r\d{2,3}[_-](?:design|checklist))$/i;
 
 export async function check(root) {
   const findings = [];

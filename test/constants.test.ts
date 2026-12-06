@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  API,
   ATTRIBUTION,
   BATCH,
   BREAKER,
@@ -89,5 +90,13 @@ describe('constants', () => {
     expect(counted('token-pools-unknown-404')).toBe(false);
     expect([403, 500, 503, 599].map((s) => isCounted(s, {}))).toEqual([true, true, true, true]);
     expect([400, 404, 429].map((s) => isCounted(s, {}))).toEqual([false, false, false]);
+  });
+});
+
+describe('the server surface limits (R0.8, R0.10)', () => {
+  it('the WAF rule per IP is the sum of the per-instance limits, so it catches only what crosses instances', () => {
+    const sum = Object.values(API.perMinute).reduce((a, b) => a + b, 0);
+    expect(API.wafPerMinutePerIp).toBeGreaterThanOrEqual(sum);
+    expect(API.wafPerMinutePerIp).toBeLessThanOrEqual(sum * 1.25);
   });
 });
