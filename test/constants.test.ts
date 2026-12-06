@@ -14,6 +14,7 @@ import {
   SLIPPAGE_BPS,
   TAGLINE,
   THRESHOLDS,
+  UPSTREAM,
   VERIFIED_TRANSFER_HOOK_PROGRAMS,
 } from '@core/constants';
 
@@ -56,6 +57,15 @@ describe('constants', () => {
       IMAGE_HOSTS: ['coin-images.coingecko.com', 'assets.geckoterminal.com'],
       VERIFIED_TRANSFER_HOOK_PROGRAMS: [],
     });
+    expect(UPSTREAM).toEqual({
+      callDeadlineMs: 8_000,
+      jitter: 0.25,
+      coingecko: { origin: 'https://pro-api.coingecko.com', basePath: '/api/v3', timeoutMs: 10_000, perMinute: 450, burst: 30 },
+      helius: { origin: 'https://mainnet.helius-rpc.com', timeoutMs: 15_000, perSecond: 10, sendPerSecond: 1, maxAttempts: 5, baseMs: 1_000, capMs: 30_000 },
+      jupiter: { origin: 'https://api.jup.ag', timeoutMs: 10_000, perSecond: 1 },
+      publicnode: { timeoutMs: 15_000, maxAccountsPerRead: 10 },
+    });
+    expect(BREAKER.probeIntervalMs).toBe(30_000);
     expect(BREAKER.consecutiveFailures).toBe(3);
     expect(BREAKER.windowMs).toBe(60_000);
     expect(ATTRIBUTION.coingecko).toEqual({ text: 'Powered by Coingecko API', url: 'https://www.coingecko.com/en/api/?utm_source=networthless&utm_medium=referral' });

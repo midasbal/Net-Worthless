@@ -1,0 +1,33 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/simple/price",
+  "query": {
+   "ids": "solana",
+   "vs_currencies": "usd"
+  },
+  "capturedAt": "2026-12-06T18:24:10.064Z",
+  "script": "test/live/r07.live.test.ts",
+  "note": "SOL price in USD (JSON number) from the Pro host with the key; also the circuit breaker's fixed probe"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "access-control-allow-headers": "Origin, X-Requested-With, Content-Type, Accept, Authorization",
+   "access-control-allow-methods": "POST, PUT, DELETE, GET, OPTIONS",
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "link, per-page, total",
+   "cache-control": "max-age=30, public, must-revalidate, s-maxage=20",
+   "content-type": "application/json; charset=utf-8",
+   "vary": "Accept-Encoding, Origin"
+  },
+  "body": {
+   "solana": {
+    "usd": 61.75
+   }
+  }
+ }
+}

@@ -1,0 +1,41 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T18:24:11.115Z",
+  "script": "test/live/r07.live.test.ts",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getPriorityFeeEstimate",
+   "params": [
+    {
+     "accountKeys": [
+      "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+     ],
+     "options": {
+      "recommended": true
+     }
+    }
+   ]
+  },
+  "note": "rpc-getpriorityfeeestimate: a read through the real client (R0.7 live run)"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "result": {
+    "priorityFeeEstimate": 10000
+   },
+   "id": 1
+  }
+ }
+}

@@ -1,0 +1,42 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T18:24:10.933Z",
+  "script": "test/live/r07.live.test.ts",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getLatestBlockhash",
+   "params": [
+    {
+     "commitment": "confirmed"
+    }
+   ]
+  },
+  "note": "rpc-getlatestblockhash: a read through the real client (R0.7 live run)"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "id": 1,
+   "jsonrpc": "2.0",
+   "result": {
+    "context": {
+     "slot": 478281574
+    },
+    "value": {
+     "blockhash": "AZnrJuGB2DEodccdE5f2sDUY6yEc5dY9XBd2SAM1du2h",
+     "lastValidBlockHeight": 456290861
+    }
+   }
+  }
+ }
+}

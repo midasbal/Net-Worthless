@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest';
+
+import { classifyCoinGeckoResponse, createBreaker } from '@core/breaker';
+import { BREAKER } from '@core/constants';
+import { backoffMs, createSingleFlight, createTokenBucket, withRetry } from '@core/flow';
+import { safeImageUrl } from '@core/untrusted-text';
+import { UpstreamError } from '@core/upstream-error';
+
+import { loadFixture } from './support/fixtures';
+import { START, testIo } from './support/upstream';
+
+/** What the recorded answer says, as the classifier sees it. */
+function recorded(name: string, isProbe = false) {
+  const { status, body, bodyText } = loadFixture('coingecko', name).response;
+  return classifyCoinGeckoResponse(status, body ?? JSON.parse(bodyText ?? 'null'), { isProbe });
+}
+
+describe('breaker classification (SPEC 11, against the recorded bodies)', () => {
+  it('counts the recorded authentication failures: an invalid key (10002) and no key at all', () => {
+    expect(recorded('error-401-invalid-key-fake')).toEqual({ kind: 'failure', code: 'unauthorized', counted: true });
+    expect(recorded('error-401-missing-key')).toEqual({ kind: 'failure', code: 'unauthorized', counted: true });
+  });
+
+  it('never counts the plan restriction (10005), a validation 401, a 400, a 404 or a 429', () => {
+    expect(recorded('error-401-plan-restriction-10005')).toEqual({ kind: 'failure', code: 'plan_restricted', counted: false });
+    expect(recorded('error-401-validation-holders-cap')).toEqual({ kind: 'failure', code: 'validation', counted: false });
+    expect(recorded('error-400-validation-per-page')).toEqual({ kind: 'failure', code: 'validation', counted: false });
+    expect(recorded('token-pools-unknown-404')).toEqual({ kind: 'failure', code: 'not_found', counted: false });
+    expect(classifyCoinGeckoResponse(429, {}, { isProbe: false })).toEqual({ kind: 'failure', code: 'rate_limited', counted: false });
+  });
+
+  it('counts 403 and 5xx, and counts an unrecognised 401 only when it answers the probe', () => {
+    for (const status of [403, 500, 502, 503, 599]) expect(classifyCoinGeckoResponse(status, null, { isProbe: false })).toMatchObject({ counted: true });
+    const strange = { status: { error_code: 4242, error_message: 'something new' } };
+    expect(classifyCoinGeckoResponse(401, strange, { isProbe: false })).toEqual({ kind: 'failure', code: 'validation', counted: false });
+    expect(classifyCoinGeckoResponse(401, strange, { isProbe: true })).toEqual({ kind: 'failure', code: 'unauthorized', counted: true });
+    expect(classifyCoinGeckoResponse(200, {}, { isProbe: false })).toEqual({ kind: 'ok' });
+  });
+});
+
+describe('breaker state machine', () => {
+  const make = () => {
+    const t = testIo([]);
+    return { t, breaker: createBreaker(t.io) };
+  };
+
+  it('asks for the probe on the third consecutive counted failure inside the window, and opens only when the probe fails', () => {
+    const { t, breaker } = make();
+    expect(breaker.recordCountedFailure()).toBe(false);
+    t.advance(10_000);
+    expect(breaker.recordCountedFailure()).toBe(false);
+    t.advance(10_000);
+    expect(breaker.recordCountedFailure()).toBe(true);
+    expect(breaker.isOpen()).toBe(false); // not open yet: the probe decides
+    breaker.recordProbe(true);
+    expect(breaker.isOpen()).toBe(false);
+    expect(breaker.recordCountedFailure()).toBe(false); // the run of failures started again
+    breaker.recordProbe(false);
+    expect(breaker.isOpen()).toBe(true);
+  });
+
+  it('forgets failures older than the window, and a success ends the run', () => {
+    const { t, breaker } = make();
+    breaker.recordCountedFailure();
+    breaker.recordCountedFailure();
+    t.advance(BREAKER.windowMs + 1);
+    expect(breaker.recordCountedFailure()).toBe(false);
+    breaker.recordCountedFailure();
+    breaker.recordSuccess();
+    expect(breaker.recordCountedFailure()).toBe(false);
+  });
+
+  it('recovers through the probe after the interval, not before', () => {
+    const { t, breaker } = make();
+    breaker.recordProbe(false);
+    expect(breaker.probeDue()).toBe(false);
+    t.advance(BREAKER.probeIntervalMs - 1);
+    expect(breaker.probeDue()).toBe(false);
+    t.advance(1);
+    expect(breaker.probeDue()).toBe(true);
+    breaker.recordProbe(false);
+    expect(breaker.probeDue()).toBe(false); // the interval starts again
+    t.advance(BREAKER.probeIntervalMs);
+    breaker.recordProbe(true);
+    expect(breaker.isOpen()).toBe(false);
+  });
+});
+
+describe('retry, limiting and coalescing', () => {
+  it('backs off exponentially with jitter, capped', () => {
+    const base = { baseMs: 1_000, capMs: 30_000, jitter: 0.25 };
+    expect([1, 2, 3, 4, 5, 6].map((attempt) => backoffMs({ ...base, attempt, random: () => 0.5 }))).toEqual([1_000, 2_000, 4_000, 8_000, 16_000, 30_000]);
+    expect(backoffMs({ ...base, attempt: 1, random: () => 0 })).toBe(750);
+    expect(backoffMs({ ...base, attempt: 1, random: () => 1 })).toBe(1_250);
+  });
+
+  it('retries what the policy accepts, never past the deadline or the attempt cap, and passes other errors through', async () => {
+    const t = testIo([]);
+    let calls = 0;
+    const flaky = (fail: number) => async () => {
+      calls += 1;
+      if (calls <= fail) throw new UpstreamError('x', 'unavailable');
+      return 'done';
+    };
+    const options = { deadlineAt: START + 8_000, maxAttempts: 3, delayMs: () => 1_000 };
+    expect(await withRetry(t.io, { ...options, run: flaky(2) })).toBe('done');
+    expect(t.sleeps).toEqual([1_000, 1_000]);
+    calls = 0;
+    await expect(withRetry(t.io, { ...options, run: flaky(5) })).rejects.toMatchObject({ code: 'unavailable' });
+    expect(calls).toBe(3);
+    calls = 0;
+    await expect(withRetry(t.io, { ...options, deadlineAt: t.clock.now + 500, run: flaky(5) })).rejects.toMatchObject({ code: 'unavailable' });
+    expect(calls).toBe(1); // the wait would pass the deadline
+    await expect(withRetry(t.io, { ...options, run: () => Promise.reject(new TypeError('bug')) })).rejects.toThrow(TypeError);
+  });
+
+  it('a token bucket lets a burst through, then paces, and gives up when the wait passes the deadline', async () => {
+    const t = testIo([]);
+    const bucket = createTokenBucket(t.io, { perSecond: 2, burst: 2 });
+    expect(await bucket.acquire(START + 10_000)).toBe(true);
+    expect(await bucket.acquire(START + 10_000)).toBe(true);
+    expect(t.sleeps).toEqual([]);
+    expect(await bucket.acquire(START + 10_000)).toBe(true);
+    expect(t.sleeps).toEqual([500]);
+    expect(await bucket.acquire(t.clock.now + 100)).toBe(false);
+  });
+
+  it('identical calls in flight share one promise; a later call starts a new one', async () => {
+    const flight = createSingleFlight();
+    let started = 0;
+    const slow = () => {
+      started += 1;
+      return Promise.resolve(started);
+    };
+    const [a, b] = await Promise.all([flight('k', slow), flight('k', slow)]);
+    expect(a).toBe(b);
+    expect(started).toBe(1);
+    await flight('k', slow);
+    expect(started).toBe(2);
+  });
+});
+
+describe('image URLs from an upstream (X4)', () => {
+  it('accepts https URLs on the two CoinGecko image hosts only', () => {
+    expect(safeImageUrl('https://coin-images.coingecko.com/coins/images/19793/large/Logo_200x200.png?1749835723')).not.toBeNull();
+    expect(safeImageUrl('https://assets.geckoterminal.com/hxdp8vmr3glwgpo93uqvt43poaqs')).not.toBeNull();
+    for (const bad of ['javascript:alert(1)', 'http://coin-images.coingecko.com/a.png', 'https://evil.example/a.png', 'https://coin-images.coingecko.com.evil.example/a.png', 'https://user:pw@coin-images.coingecko.com/a.png', 'https://coin-images.coingecko.com:8443/a.png', 'data:image/png;base64,AAAA', '//coin-images.coingecko.com/a.png', '', null, undefined, 42]) {
+      expect(safeImageUrl(bad), String(bad)).toBeNull();
+    }
+  });
+});

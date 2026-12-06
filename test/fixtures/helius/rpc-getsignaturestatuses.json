@@ -1,0 +1,52 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T18:24:11.008Z",
+  "script": "test/live/r07.live.test.ts",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getSignatureStatuses",
+   "params": [
+    [
+     "5UDHuWsommHxdb2XbVyHvYM4GgiPhEBWKJcamgw6J9nNJn8XrBodUt1pNxRxyzti6YvUqfNuJTsvYqfGy6kXD67L"
+    ],
+    {
+     "searchTransactionHistory": true
+    }
+   ]
+  },
+  "note": "rpc-getsignaturestatuses: a read through the real client (R0.7 live run)"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "context": {
+     "slot": 478281575
+    },
+    "value": [
+     {
+      "slot": 477252408,
+      "confirmations": null,
+      "status": {
+       "Ok": null
+      },
+      "err": null,
+      "confirmationStatus": "finalized"
+     }
+    ]
+   }
+  }
+ }
+}

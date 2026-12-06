@@ -91,6 +91,19 @@ export const BREAKER = {
   },
   /** A 401 matching no recorded pattern counts only when it answers the breaker's own fixed probe. */
   unrecognised401CountsOnHealthProbeOnly: true,
+  /** While open, the first call after this interval runs the fixed probe (the spec says "periodically"). */
+  probeIntervalMs: 30 * 1000,
+} as const;
+
+// R0.7 (design check): per-call deadline, per-attempt timeouts, jitter, and the per-instance limiters. The account-wide
+// limits are enforced by the providers; these keep one instance under them (SPEC 10, GAP-8).
+export const UPSTREAM = {
+  callDeadlineMs: 8_000,
+  jitter: 0.25,
+  coingecko: { origin: 'https://pro-api.coingecko.com', basePath: '/api/v3', timeoutMs: 10_000, perMinute: 450, burst: 30 },
+  helius: { origin: 'https://mainnet.helius-rpc.com', timeoutMs: 15_000, perSecond: 10, sendPerSecond: 1, maxAttempts: 5, baseMs: 1_000, capMs: 30_000 },
+  jupiter: { origin: 'https://api.jup.ag', timeoutMs: 10_000, perSecond: 1 },
+  publicnode: { timeoutMs: 15_000, maxAccountsPerRead: 10 },
 } as const;
 
 // SPEC 9 (A13, GAP-11): the priority fee (compute-unit price x limit / 1,000,000, rounded up) a transaction may carry.

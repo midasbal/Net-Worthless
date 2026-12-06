@@ -1,0 +1,68 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-06T18:24:11.044Z",
+  "script": "test/live/r07.live.test.ts",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "GfE9RfiszsSiXiryNM4JsuncczLoCGHqCFod2gK1kwCk",
+     "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+    ],
+    {
+     "encoding": "base64",
+     "commitment": "confirmed"
+    }
+   ]
+  },
+  "note": "rpc-getmultipleaccounts: a read through the real client (R0.7 live run)"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "result": {
+    "context": {
+     "slot": 478281575,
+     "apiVersion": "4.3.0-alpha.2"
+    },
+    "value": [
+     {
+      "lamports": 23760001,
+      "data": [
+       "",
+       "base64"
+      ],
+      "owner": "11111111111111111111111111111111",
+      "executable": false,
+      "rentEpoch": 18446744073709552000,
+      "space": 0
+     },
+     {
+      "lamports": 241230698,
+      "data": [
+       "AgAAACfxkLHTr5i4znFMROjK3/n4/EXLjl+sQgLv+BENl903",
+       "base64"
+      ],
+      "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+      "executable": true,
+      "rentEpoch": 18446744073709552000,
+      "space": 36
+     }
+    ]
+   },
+   "id": 1
+  }
+ }
+}
