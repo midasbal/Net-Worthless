@@ -124,6 +124,8 @@ export interface RouteLogLine {
   readonly status: number;
   readonly ms: number;
   readonly code?: string;
+  /** An unexpected failure: its class name, never its message or stack. */
+  readonly errorClass?: string;
 }
 
 const SECURITY_RESPONSE_HEADERS = { 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin' } as const;
@@ -180,10 +182,58 @@ export function createLimiter(clock: Clock) {
 }
 export type Limiter = ReturnType<typeof createLimiter>;
 
+/**
+ * The bucket of a client address: an IPv4 address is its own bucket; an IPv6 address is its /64 prefix (one subscriber holds a
+ * whole /64, so a per-address bucket would be free to dodge); an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`) is the IPv4 address.
+ * Anything unreadable shares one bucket.
+ */
+export function bucketOf(text: string): string {
+  let address = text.trim().toLowerCase();
+  if (address.startsWith('[') && address.endsWith(']')) address = address.slice(1, -1);
+  address = address.replace(/%[0-9a-z._~-]*$/, ''); // a zone id
+  if (!address.includes(':')) return ipv4(address) ?? 'unknown';
+  let tail: number[] = [];
+  const dotted = /^(.*:)(\d{1,3}(?:\.\d{1,3}){3})$/.exec(address); // an embedded IPv4 tail (::ffff:192.0.2.1)
+  if (dotted) {
+    const octets = (ipv4(dotted[2] ?? '') ?? '').replace('v4:', '').split('.').map(Number);
+    if (octets.length !== 4) return 'unknown';
+    tail = [((octets[0] ?? 0) << 8) | (octets[1] ?? 0), ((octets[2] ?? 0) << 8) | (octets[3] ?? 0)];
+    address = `${dotted[1] ?? ''}0:0`;
+  }
+  const halves = address.split('::');
+  if (halves.length > 2) return 'unknown';
+  const parse = (part: string): number[] | undefined => {
+    if (part === '') return [];
+    const groups = part.split(':');
+    return groups.every((g) => /^[0-9a-f]{1,4}$/.test(g)) ? groups.map((g) => parseInt(g, 16)) : undefined;
+  };
+  const left = parse(halves[0] ?? '');
+  const right = parse(halves[1] ?? '');
+  if (left === undefined || right === undefined) return 'unknown';
+  let groups: number[];
+  if (halves.length === 2) {
+    const zeros = 8 - left.length - right.length;
+    if (zeros < 1) return 'unknown';
+    groups = [...left, ...new Array<number>(zeros).fill(0), ...right];
+  } else {
+    groups = left;
+  }
+  if (groups.length !== 8) return 'unknown';
+  if (tail.length === 2) groups = [...groups.slice(0, 6), ...tail];
+  if (groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) return `v4:${(groups[6] ?? 0) >> 8}.${(groups[6] ?? 0) & 255}.${(groups[7] ?? 0) >> 8}.${(groups[7] ?? 0) & 255}`;
+  return `v6:${groups.slice(0, 4).map((g) => g.toString(16)).join(':')}`;
+}
+
+function ipv4(text: string): string | undefined {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(text);
+  if (!match) return undefined;
+  const parts = match.slice(1).map(Number);
+  return parts.every((n) => n <= 255) ? `v4:${parts.join('.')}` : undefined;
+}
+
 /** The first address of `x-forwarded-for` (Vercel overwrites the header and does not forward external values). */
 export function clientKey(headers: Headers): string {
-  const first = (headers.get('x-forwarded-for') ?? headers.get('x-real-ip') ?? '').split(',')[0]?.trim() ?? '';
-  return /^[0-9a-fA-F:.]{3,45}$/.test(first) ? first : 'unknown';
+  return bucketOf((headers.get('x-forwarded-for') ?? headers.get('x-real-ip') ?? '').split(',')[0] ?? '');
 }
 
 // ---- same-origin ----------------------------------------------------------------------------------------------------
@@ -263,11 +313,18 @@ export interface RouteSpec<Input> {
   readonly run: (input: Input) => Promise<unknown>;
 }
 
+/** The class name of anything thrown, and nothing else: a message or a stack can hold an address or a key. */
+function className(error: unknown): string {
+  const name = error instanceof Error ? error.constructor.name : typeof error;
+  return /^[A-Za-z0-9_$]{1,64}$/.test(name) ? name : 'Error';
+}
+
 export function createRoute<Input>(deps: RouteDeps, spec: RouteSpec<Input>): (request: Request) => Promise<Response> {
   return async (request) => {
     const started = deps.clock.now();
     let response: Response;
     let code: string | undefined;
+    let errorClass: string | undefined;
     try {
       if (request.method !== spec.method) throw new ApiError('method_not_allowed', { allow: spec.method });
       const url = new URL(request.url);
@@ -291,9 +348,10 @@ export function createRoute<Input>(deps: RouteDeps, spec: RouteSpec<Input>): (re
     } catch (error) {
       const failure = apiErrorFrom(error);
       code = failure.code;
+      if (!(error instanceof ApiError) && !(error instanceof UpstreamError)) errorClass = className(error);
       response = errorResponse(failure);
     }
-    deps.log({ route: spec.name, status: response.status, ms: deps.clock.now() - started, ...(code === undefined ? {} : { code }) });
+    deps.log({ route: spec.name, status: response.status, ms: deps.clock.now() - started, ...(code === undefined ? {} : { code }), ...(errorClass === undefined ? {} : { errorClass }) });
     return response;
   };
 }

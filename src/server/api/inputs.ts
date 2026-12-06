@@ -12,7 +12,12 @@ const address = z.string().refine((s) => isAddress(s), { error: 'not an address'
 const mint = z.string().refine((s) => isMint(s), { error: 'not a mint' });
 const signature = z.string().refine((s) => isSignature(s), { error: 'not a signature' });
 const u64 = z.string().refine((s) => tryParseU64(s) !== undefined, { error: 'not a u64' });
-export const base64Transaction = z.string().min(1).max(API.maxTransactionBase64Chars).regex(/^[A-Za-z0-9+/]+={0,2}$/);
+export const base64Transaction = z
+  .string()
+  .min(4)
+  .max(API.maxTransactionBase64Chars)
+  .regex(/^[A-Za-z0-9+/]+={0,2}$/)
+  .refine((s) => s.length % 4 === 0, { error: 'not a base64 length' });
 const unique = <T>(list: readonly T[]) => new Set(list).size === list.length;
 const mints = (max: number) => z.array(mint).min(1).max(max).refine(unique, { error: 'duplicate' });
 

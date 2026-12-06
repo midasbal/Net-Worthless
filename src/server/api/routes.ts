@@ -5,13 +5,14 @@ import 'server-only';
 import { API, PROGRAM_IDS } from '@core/constants';
 import type { Clock } from '@core/io';
 import { parseU64 } from '@core/money';
-import { fromBase64 } from '@core/solana';
+import { fromBase64, simulationProblems } from '@core/solana';
 import type { CoinGeckoClient } from '../clients/coingecko';
 import type { HeliusClient } from '../clients/helius';
 import type { JupiterBuildClient } from '../clients/jupiter-build';
 import type { HealthBoard } from '../health';
 import { relayTransaction, type RelayDeps } from '../relay-guard';
 import { buildSale, type SaleBuildDeps } from '../sale-builder';
+import { transactionBytes } from './transaction-text';
 import { ApiError, createRoute, type Limiter, type RouteLogLine } from './framework';
 import { buildInput, mintQuery, noInput, ohlcvQuery, pricesInput, rpcEnvelope, rpcInput, RPC_METHODS, sendInput, tokensInput, type RpcInput } from './inputs';
 import type { z } from 'zod';
@@ -24,8 +25,6 @@ export interface ApiDeps {
   readonly coingecko: Pick<CoinGeckoClient, 'tokensMulti' | 'tokenPrices' | 'tokenInfo' | 'tokenPools' | 'poolOhlcvPage' | 'solPrice'>;
   readonly jupiterBuild: Pick<JupiterBuildClient, 'build'>;
   readonly board: HealthBoard;
-  /** Test seam for the relay guard's signature check. */
-  readonly checkSignature?: RelayDeps['checkSignature'];
 }
 
 const PUBLIC = (seconds: number) => `public, s-maxage=${seconds}, stale-while-revalidate=${seconds * 2}`;
@@ -51,8 +50,14 @@ export function createApiRoutes(deps: ApiDeps) {
         return helius.call('getBalance', [input.owner, { commitment: 'confirmed' }]);
       case 'getMultipleAccounts':
         return helius.call('getMultipleAccounts', [input.addresses, { encoding: 'base64', commitment: 'confirmed' }]);
-      case 'simulateTransaction':
-        return simulate(input.transaction, input.accounts);
+      case 'simulateTransaction': {
+        // The browser's close and burn+close transactions only: any other program, a lookup table or an oversize transaction is
+        // refused before an upstream call, and what is simulated is the canonical encoding of the bytes that were checked.
+        const { bytes, canonical } = transactionBytes(input.transaction);
+        const problems = simulationProblems(bytes);
+        if (problems.length > 0) throw new ApiError('rejected', { reasons: problems });
+        return simulate(canonical, input.accounts);
+      }
       case 'getSignatureStatuses':
         return helius.call('getSignatureStatuses', [input.signatures, { searchTransactionHistory: true }]);
       case 'getLatestBlockhash':
@@ -77,7 +82,6 @@ export function createApiRoutes(deps: ApiDeps) {
   const relayDeps: RelayDeps = {
     readAccounts,
     send: (base64) => helius.call('sendTransaction', [base64, { encoding: 'base64', skipPreflight: false, preflightCommitment: 'confirmed', maxRetries: 0 }]),
-    ...(deps.checkSignature === undefined ? {} : { checkSignature: deps.checkSignature }),
   };
 
   return {

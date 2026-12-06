@@ -1,5 +1,8 @@
 // Roadmap R0.8: the relay guard accepts the real transactions and rejects every crafted case of R0.6, and a transaction whose
 // signature is missing, tampered or not the user's. All through POST /api/send, with the real Helius client over a script.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { API, BATCH } from '@core/constants';
@@ -34,6 +37,18 @@ const closeRequest = (user: string, bytes: Uint8Array, closes: number[], burns: 
   return { purpose: burns.length > 0 ? 'burn-close' : 'close', user, transaction: toBase64(bytes), plan };
 };
 const post = (body: unknown, ip = '203.0.113.7') => request('POST', '/api/send', body, { ip });
+/** The recorded Jupiter sale for SIGNER (the recorded taker replaced by it), optionally mutated, signed with RFC 8032 vector one. */
+const remapUser = (list: readonly InstructionSpec[]): InstructionSpec[] => list.map((i) => ({ ...i, accounts: i.accounts.map((a) => (a.address === USER ? { ...a, address: SIGNER } : a)) }));
+function signedSale(mutate: (list: readonly InstructionSpec[]) => InstructionSpec[] = (l) => [...l]) {
+  const { body, parts, tables, sourceAccount, saleTerms } = swapKit;
+  const unsigned = assembleV0({ feePayer: SIGNER, blockhash: parts.blockhash, lastValidBlockHeight: parts.lastValidBlockHeight, instructions: remapUser([setComputeUnitLimit(190_000), ...mutate(parts.instructions)]), lookupTables: tables }).bytes;
+  const terms = saleTerms();
+  const sale = { inputAccount: sourceAccount, inputMint: terms.inputMint, requestedAmount: terms.requestedAmount.toString(), minimumReceived: terms.minimumReceived.toString() };
+  // A mutation that makes another account a required signer cannot be signed by one key: the signature step stops it.
+  const signable = unsigned[0] === 1;
+  return { signable, tables: body.addressesByLookupTableAddress, request: { purpose: 'swap', user: SIGNER, transaction: toBase64(signable ? signWith('one', unsigned) : unsigned), sale } };
+}
+
 /** The status and our reason codes of an answer, read once. */
 const outcome = async (response: Response) => {
   const body = await jsonOf(response);
@@ -57,16 +72,12 @@ describe('the relay guard accepts what this app builds, and sends it', () => {
   });
 
   it('the recorded Jupiter sale (version 0, with lookup tables read from the chain through our RPC)', async () => {
-    const { body, parts, tables, sourceAccount, saleTerms } = swapKit;
-    const remap = (i: InstructionSpec): InstructionSpec => ({ ...i, accounts: i.accounts.map((a) => (a.address === USER ? { ...a, address: SIGNER } : a)) });
-    const bytes = signWith('one', assembleV0({ feePayer: SIGNER, blockhash: parts.blockhash, lastValidBlockHeight: parts.lastValidBlockHeight, instructions: [setComputeUnitLimit(190_000), ...parts.instructions.map(remap)], lookupTables: tables }).bytes);
-    const terms = saleTerms();
-    const api = makeApi({ helius: chain(body.addressesByLookupTableAddress) });
-    const sale = { inputAccount: sourceAccount, inputMint: terms.inputMint, requestedAmount: terms.requestedAmount.toString(), minimumReceived: terms.minimumReceived.toString() };
-    const got = await outcome(await api.routes.send(post({ purpose: 'swap', user: SIGNER, transaction: toBase64(bytes), sale })));
+    const { tables, request: sale } = signedSale();
+    const api = makeApi({ helius: chain(tables) });
+    const got = await outcome(await api.routes.send(post(sale)));
     expect([got.status, got.result]).toEqual([200, { signature: SIGNATURE }]);
     const read = api.upstreamCalls.map((c) => JSON.parse(c.body ?? '{}') as { method: string; params: unknown[] }).find((c) => c.method === 'getMultipleAccounts');
-    expect([...(read?.params[0] as string[])].sort()).toEqual(Object.keys(body.addressesByLookupTableAddress).sort());
+    expect([...(read?.params[0] as string[])].sort()).toEqual(Object.keys(tables).sort());
   });
 });
 
@@ -99,40 +110,46 @@ describe('the signature', () => {
   });
 });
 
-describe('every crafted case of R0.6 is rejected by the same policy, and nothing is sent', () => {
+describe('every crafted case of R0.6 is rejected by the production relay: real signature check, no bypass', () => {
+  // The cases are signed with RFC 8032 vector one (the recorded user is replaced by it), so each one reaches the policy through
+  // the real check. A transaction that cannot be signed that way (two required signers, a fee payer that is someone else) is
+  // stopped by the signature step before the policy; the policy's own code for those two is asserted in test/solana.test.ts,
+  // through the internal path that only tests may use.
   const closeBody = (c: CloseCase) => {
-    const plan = c.plan;
-    const bytes = assemble(c.feePayer ?? USER, c.instructions).bytes;
+    const feePayer = c.feePayer ?? SIGNER;
+    const unsigned = assemble(feePayer, remapUser(c.instructions)).bytes;
+    const signable = unsigned[0] === 1 && feePayer === SIGNER;
     return {
-      purpose: c.purpose ?? 'close',
-      user: USER,
-      transaction: toBase64(bytes),
-      plan: {
-        closes: plan.closes,
-        burns: plan.burns.map((b) => ({ account: b.account, mint: b.mint, rawAmount: b.rawAmount.toString(), decimals: b.decimals, program: b.program })),
-        harvests: plan.harvests ?? [],
+      signable,
+      body: {
+        purpose: c.purpose ?? 'close',
+        user: SIGNER,
+        transaction: toBase64(signable ? signWith('one', unsigned) : unsigned),
+        plan: {
+          closes: c.plan.closes,
+          burns: c.plan.burns.map((b) => ({ account: b.account, mint: b.mint, rawAmount: b.rawAmount.toString(), decimals: b.decimals, program: b.program })),
+          harvests: c.plan.harvests ?? [],
+        },
       },
     };
   };
-  // The policy tests give these transactions to a signer nobody holds a key for; here the signature check is replaced so the
-  // policy is what is on trial. The signature checks above run the real one.
-  const checkSignature = async () => null;
 
   it.each(CLOSE_CASES.filter(([, , c]) => c.maxBytes === undefined))('closes and burns: %s', async (_name, code, c) => {
-    const api = makeApi({ helius: chain() }, { checkSignature });
-    const got = await outcome(await api.routes.send(post(closeBody(c))));
-    expect([got.status, got.reasons]).toEqual([422, expect.arrayContaining([code])]);
+    const api = makeApi({ helius: chain() });
+    const { signable, body } = closeBody(c);
+    const got = await outcome(await api.routes.send(post(body)));
+    expect([got.status, got.code]).toEqual([422, 'rejected']);
+    if (signable) expect(got.reasons).toEqual(expect.arrayContaining([code]));
+    else expect(got.reasons).toEqual([expect.stringMatching(/^(signer_count|signer_not_user)$/) as unknown as string]);
     expect(sends(api.upstreamCalls)).toHaveLength(0);
   });
 
   it.each(SWAP_CASES)('a sale: %s', async (_name, code, mutate) => {
-    const { body, parts, sourceAccount, saleTerms, assembleBuild, withLimit } = swapKit;
-    const terms = saleTerms();
-    const bytes = assembleBuild(withLimit(mutate(parts.instructions))).bytes;
-    const api = makeApi({ helius: chain(body.addressesByLookupTableAddress) }, { checkSignature });
-    const sale = { inputAccount: sourceAccount, inputMint: terms.inputMint, requestedAmount: terms.requestedAmount.toString(), minimumReceived: terms.minimumReceived.toString() };
-    const got = await outcome(await api.routes.send(post({ purpose: 'swap', user: USER, transaction: toBase64(bytes), sale })));
-    expect([got.status, got.reasons]).toEqual([422, expect.arrayContaining([code])]);
+    const { signable, tables, request: sale } = signedSale(mutate);
+    const api = makeApi({ helius: chain(tables) });
+    const got = await outcome(await api.routes.send(post(sale)));
+    expect(got.status).toBe(422);
+    expect(got.reasons).toEqual(signable ? expect.arrayContaining([code]) : ['signer_count']);
     expect(sends(api.upstreamCalls)).toHaveLength(0);
   });
 });
@@ -158,15 +175,12 @@ describe('size, tables, pacing', () => {
   });
 
   it('a lookup table that the chain does not hold as a table rejects the transaction; the caller\'s own list is never an input', async () => {
-    const { body, parts, sourceAccount, saleTerms, assembleBuild, withLimit } = swapKit;
-    const bytes = assembleBuild(withLimit(parts.instructions)).bytes;
-    const terms = saleTerms();
-    const sale = { inputAccount: sourceAccount, inputMint: terms.inputMint, requestedAmount: terms.requestedAmount.toString(), minimumReceived: terms.minimumReceived.toString() };
-    const wrongOwner = makeApi({ helius: chain(body.addressesByLookupTableAddress, 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA') }, { checkSignature: async () => null });
-    expect(await reasons(await wrongOwner.routes.send(post({ purpose: 'swap', user: USER, transaction: toBase64(bytes), sale })))).toEqual(['lookup_table_unreadable']);
-    const missing = makeApi({ helius: chain({}) }, { checkSignature: async () => null });
-    expect(await reasons(await missing.routes.send(post({ purpose: 'swap', user: USER, transaction: toBase64(bytes), sale })))).toEqual(['lookup_table_unreadable']);
-    const smuggled = await makeApi({ helius: chain(body.addressesByLookupTableAddress) }, { checkSignature: async () => null }).routes.send(post({ purpose: 'swap', user: USER, transaction: toBase64(bytes), sale, tables: { [addressFrom(1)]: [addressFrom(2)] } }));
+    const { tables, request } = signedSale();
+    const wrongOwner = makeApi({ helius: chain(tables, 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA') });
+    expect(await reasons(await wrongOwner.routes.send(post(request)))).toEqual(['lookup_table_unreadable']);
+    const missing = makeApi({ helius: chain({}) });
+    expect(await reasons(await missing.routes.send(post(request)))).toEqual(['lookup_table_unreadable']);
+    const smuggled = await makeApi({ helius: chain(tables) }).routes.send(post({ ...request, tables: { [addressFrom(1)]: [addressFrom(2)] } }));
     expect(smuggled.status).toBe(400);
   });
 
@@ -191,5 +205,70 @@ describe('size, tables, pacing', () => {
     expect(api.logText()).not.toContain(SIGNER);
     expect(api.logText()).not.toContain(toBase64(bytes));
     expect(fromBase64(toBase64(bytes)).length).toBe(bytes.length);
+  });
+});
+
+describe('what is sent is what was verified', () => {
+  const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  /** The same bytes as text that is not the canonical encoding: the padding bits of the last character are not zero. */
+  function nonCanonical(text: string): string | null {
+    const pad = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0;
+    if (pad === 0) return null;
+    const at = text.length - pad - 1;
+    return `${text.slice(0, at)}${ALPHABET[ALPHABET.indexOf(text[at] ?? 'A') ^ 1]}${text.slice(at + 1)}`;
+  }
+  /** A signed close of n accounts whose base64 has padding (the length in bytes is not a multiple of three). */
+  function padded() {
+    for (const limit of [false, true]) {
+      for (let n = 1; n < 6; n += 1) {
+        const closes = Array.from({ length: n }, (_, i) => i + 1);
+        const bytes = signWith('one', assemble(SIGNER, [...(limit ? [setComputeUnitLimit(100_000)] : []), ...closes.map((i) => close(SIGNER, i))]).bytes);
+        if (bytes.length % 3 !== 0) return { bytes, closes };
+      }
+    }
+    throw new Error('no padded variant');
+  }
+
+  it('the relay sends the canonical encoding of the verified bytes, not the client\'s string', async () => {
+    const { bytes, closes } = padded();
+    const canonical = toBase64(bytes);
+    const text = nonCanonical(canonical);
+    expect(text).not.toBeNull();
+    expect(text).not.toBe(canonical);
+    expect(fromBase64(text ?? '')).toEqual(bytes); // the lenient decoder reads both as the same bytes
+    const api = makeApi({ helius: chain() });
+    const got = await outcome(await api.routes.send(post({ ...closeRequest(SIGNER, bytes, closes), transaction: text })));
+    expect([got.status, got.result]).toEqual([200, { signature: SIGNATURE }]);
+    const sent = sends(api.upstreamCalls).map((c) => (JSON.parse(c.body ?? '{}') as { params: [string] }).params[0]);
+    expect(sent).toEqual([canonical]);
+    expect(sent[0]).not.toBe(text);
+  });
+
+  it('a transaction text that is not a whole number of base64 quanta is refused, not repaired', async () => {
+    const { bytes, closes } = padded();
+    const canonical = toBase64(bytes);
+    const api = makeApi({ helius: chain() });
+    for (const transaction of [canonical.replace(/=+$/, ''), `${canonical}A`, canonical.slice(0, -1)]) {
+      expect((await api.routes.send(post({ ...closeRequest(SIGNER, bytes, closes), transaction }))).status, transaction.slice(-6)).toBe(400);
+    }
+    expect(api.upstreamCalls).toHaveLength(0);
+  });
+
+  it('a signature that is not valid over the message is rejected by the real check, for a close and for a sale', async () => {
+    const api = makeApi({ helius: chain() });
+    const bad = Uint8Array.from(signWith('one', assemble(SIGNER, [close(SIGNER, 1)]).bytes), (b, i) => (i === 20 ? b ^ 0x80 : b));
+    expect(await reasons(await api.routes.send(post(closeRequest(SIGNER, bad, [1]))))).toEqual(['signature_invalid']);
+    const sale = signedSale();
+    const unsigned = fromBase64(sale.request.transaction);
+    unsigned[5] = (unsigned[5] ?? 0) ^ 1;
+    const swap = makeApi({ helius: chain(sale.tables) });
+    expect(await reasons(await swap.routes.send(post({ ...sale.request, transaction: toBase64(unsigned) })))).toEqual(['signature_invalid']);
+    expect([api, swap].flatMap((a) => sends(a.upstreamCalls))).toHaveLength(0);
+  });
+
+  it('the production relay has no way to skip the signature check: no seam in its dependencies or its wiring', () => {
+    for (const file of ['src/server/relay-guard.ts', 'src/server/api/routes.ts', 'src/server/api/server-routes.ts']) {
+      expect(readFileSync(join(__dirname, '..', file), 'utf8'), file).not.toMatch(/checkSignature|skipSignature|bypass/i);
+    }
   });
 });

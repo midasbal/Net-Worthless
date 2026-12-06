@@ -19,7 +19,6 @@ import {
   clientTerms,
   decodeTransaction,
   DecodeError,
-  fromBase64,
   LookupTableError,
   lookupTablesFromAccounts,
   signatureProblem,
@@ -32,14 +31,13 @@ import {
 
 import { ApiError } from './api/framework';
 import type { SendInput } from './api/inputs';
+import { transactionBytes } from './api/transaction-text';
 
 export interface RelayDeps {
   /** Reads accounts from the chain (Helius `getMultipleAccounts`, base64). */
   readonly readAccounts: (addresses: readonly string[]) => Promise<readonly ({ readonly owner: string; readonly data: Uint8Array } | null)[]>;
   /** Sends the signed transaction (Helius `sendTransaction`, preflight on) and returns its signature. */
   readonly send: (base64: string) => Promise<string>;
-  /** A seam for tests that exercise the policy with transactions nobody holds a key for; production uses `signatureProblem`. */
-  readonly checkSignature?: typeof signatureProblem;
 }
 
 function planOf(input: Extract<SendInput, { purpose: 'close' | 'burn-close' }>) {
@@ -83,7 +81,7 @@ async function decodeWithChainTables(bytes: Uint8Array, deps: RelayDeps): Promis
 
 /** Runs every step and sends. Throws `ApiError('rejected', { reasons })` with our own fixed reason codes, or the send's UpstreamError. */
 export async function relayTransaction(input: SendInput, deps: RelayDeps): Promise<{ signature: string }> {
-  const bytes = fromBase64(input.transaction);
+  const { bytes, canonical } = transactionBytes(input.transaction);
   if (bytes.length > BATCH.maxTransactionBytes) throw new ApiError('rejected', { reasons: ['transaction_too_large'] });
 
   let decoded: DecodedTransaction;
@@ -94,11 +92,12 @@ export async function relayTransaction(input: SendInput, deps: RelayDeps): Promi
     throw error;
   }
 
-  const problem = await (deps.checkSignature ?? signatureProblem)(bytes, input.user);
+  const problem = await signatureProblem(bytes, input.user);
   if (problem !== null) throw new ApiError('rejected', { reasons: [problem] });
 
   const verdict = input.purpose === 'swap' ? verifyForRelay(decoded, { purpose: 'swap', user: input.user, sale: saleOf(input) }) : verifyForRelay(decoded, { purpose: input.purpose, user: input.user, plan: planOf(input) });
   if (!verdict.ok) throw new ApiError('rejected', { reasons: [...new Set(verdict.violations.map((v) => v.code))] });
 
-  return { signature: await deps.send(input.transaction) };
+  // What was verified is what is sent: the canonical encoding of the decoded bytes, never the client's string.
+  return { signature: await deps.send(canonical) };
 }

@@ -9,6 +9,8 @@ export { closedAccountsOf, computeBudgetOf, effectiveComputeUnits, feeLamportsOf
 export type { ComputeBudget } from './introspect';
 export { clientTerms, minimumReceivedFor } from './terms';
 export type { ClientTerms, ClosePlan, InputMintInfo, RelayClosePlan, SaleTerms } from './terms';
+export { simulationProblems } from './simulation';
+export type { SimulationProblem } from './simulation';
 export { signatureProblem } from './signature';
 export type { SignatureProblem } from './signature';
 export { JupiterBuildError, jupiterBuildQuery, partsFromJupiterBuild } from './jupiter-build';

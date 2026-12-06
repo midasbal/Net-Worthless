@@ -27,7 +27,7 @@ export interface Upstreams {
   readonly jupiter?: Answer<null> | undefined;
 }
 
-export function makeApi(upstreams: Upstreams = {}, options: { checkSignature?: ApiDeps['checkSignature']; forceUnavailable?: boolean } = {}) {
+export function makeApi(upstreams: Upstreams = {}, options: { forceUnavailable?: boolean; helius?: ApiDeps['helius'] } = {}) {
   const t = testIo((call, index) => {
     const host = new URL(call.url).host;
     const none: Step = { status: 500, body: {} };
@@ -45,11 +45,10 @@ export function makeApi(upstreams: Upstreams = {}, options: { checkSignature?: A
     clock: t.io.clock,
     limiter,
     log: (line) => routeLogs.push(line),
-    helius,
+    helius: options.helius ?? helius,
     coingecko: createCoinGeckoClient({ apiKey: CG_KEY, io, ...(options.forceUnavailable ? { forceUnavailable: true } : {}) }),
     jupiterBuild: createJupiterBuildClient({ apiKey: JUP_KEY, io }),
     board,
-    ...(options.checkSignature ? { checkSignature: options.checkSignature } : {}),
   });
   /** Every line any client or route wrote, as one string, for "this must not appear in a log". */
   const logText = () => JSON.stringify([...t.logs, ...routeLogs]);
