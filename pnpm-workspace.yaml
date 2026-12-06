@@ -1,0 +1,3 @@
+# Install-script posture: dependency lifecycle scripts do not run unless listed in allowBuilds (none are needed).
+strictDepBuilds: true
+allowBuilds: {}
