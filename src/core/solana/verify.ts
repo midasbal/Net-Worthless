@@ -6,7 +6,7 @@
 import { checkCloseDelta, checkSwapDelta, type StateMap } from './delta';
 import { closedAccountsOf, feeLamportsOf } from './introspect';
 import { verifyTransaction } from './policy';
-import type { ClientTerms, ClosePlan, SaleTerms } from './terms';
+import type { ClientTerms, ClosePlan, RelayClosePlan, SaleTerms } from './terms';
 import type { DecodedTransaction, Verdict } from './types';
 
 export function verifySale(tx: DecodedTransaction, sale: ClientTerms<SaleTerms>, pre: StateMap, post: StateMap): Verdict {
@@ -22,6 +22,15 @@ export function verifySale(tx: DecodedTransaction, sale: ClientTerms<SaleTerms>,
     pre,
     post,
   });
+}
+
+/**
+ * The policy alone, for the relay guard (R0.8): the server has no pre-state and runs no simulation of its own here, so there is
+ * no balance-delta step. The terms are the client's own claims, so this is an abuse control: it proves the transaction is one
+ * this app could have built for those terms, not that the terms are honest.
+ */
+export function verifyForRelay(tx: DecodedTransaction, terms: { readonly purpose: 'close' | 'burn-close'; readonly user: string; readonly plan: ClientTerms<RelayClosePlan> } | { readonly purpose: 'swap'; readonly user: string; readonly sale: ClientTerms<SaleTerms> }): Verdict {
+  return verifyTransaction(tx, terms.purpose === 'swap' ? { user: terms.user, purpose: 'swap', sale: terms.sale } : { user: terms.user, purpose: terms.purpose, plan: terms.plan });
 }
 
 export function verifyClosePlan(

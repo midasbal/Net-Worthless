@@ -1,0 +1,129 @@
+// Every route of the server surface, built from its dependencies (roadmap R0.8, planning/R08_DESIGN.md). The files under
+// src/app/api/ are one line each; the tests build these handlers with injected clients.
+import 'server-only';
+
+import { API, PROGRAM_IDS } from '@core/constants';
+import type { Clock } from '@core/io';
+import { parseU64 } from '@core/money';
+import { fromBase64 } from '@core/solana';
+import type { CoinGeckoClient } from '../clients/coingecko';
+import type { HeliusClient } from '../clients/helius';
+import type { JupiterBuildClient } from '../clients/jupiter-build';
+import type { HealthBoard } from '../health';
+import { relayTransaction, type RelayDeps } from '../relay-guard';
+import { buildSale, type SaleBuildDeps } from '../sale-builder';
+import { ApiError, createRoute, type Limiter, type RouteLogLine } from './framework';
+import { buildInput, mintQuery, noInput, ohlcvQuery, pricesInput, rpcEnvelope, rpcInput, RPC_METHODS, sendInput, tokensInput, type RpcInput } from './inputs';
+import type { z } from 'zod';
+
+export interface ApiDeps {
+  readonly clock: Clock;
+  readonly limiter: Limiter;
+  readonly log: (line: RouteLogLine) => void;
+  readonly helius: Pick<HeliusClient, 'call'>;
+  readonly coingecko: Pick<CoinGeckoClient, 'tokensMulti' | 'tokenPrices' | 'tokenInfo' | 'tokenPools' | 'poolOhlcvPage' | 'solPrice'>;
+  readonly jupiterBuild: Pick<JupiterBuildClient, 'build'>;
+  readonly board: HealthBoard;
+  /** Test seam for the relay guard's signature check. */
+  readonly checkSignature?: RelayDeps['checkSignature'];
+}
+
+const PUBLIC = (seconds: number) => `public, s-maxage=${seconds}, stale-while-revalidate=${seconds * 2}`;
+const PROGRAM = { token: PROGRAM_IDS.token, 'token-2022': PROGRAM_IDS.token2022 } as const;
+
+export function createApiRoutes(deps: ApiDeps) {
+  const route = { clock: deps.clock, limiter: deps.limiter, log: deps.log };
+  const { helius } = deps;
+
+  async function readAccounts(addresses: readonly string[]) {
+    const result = await helius.call('getMultipleAccounts', [addresses, { encoding: 'base64', commitment: 'confirmed' }]);
+    return result.value.map((account) => (account === null ? null : { owner: account.owner, data: fromBase64(account.data[0]) }));
+  }
+  async function simulate(base64: string, addresses: readonly string[] = []) {
+    return helius.call('simulateTransaction', [base64, { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true, commitment: 'confirmed', ...(addresses.length > 0 ? { accounts: { encoding: 'base64', addresses } } : {}) }]);
+  }
+
+  async function rpc(input: RpcInput): Promise<unknown> {
+    switch (input.method) {
+      case 'getTokenAccountsByOwner':
+        return helius.call('getTokenAccountsByOwner', [input.owner, { programId: PROGRAM[input.program] }, { encoding: 'jsonParsed', commitment: 'confirmed' }]);
+      case 'getBalance':
+        return helius.call('getBalance', [input.owner, { commitment: 'confirmed' }]);
+      case 'getMultipleAccounts':
+        return helius.call('getMultipleAccounts', [input.addresses, { encoding: 'base64', commitment: 'confirmed' }]);
+      case 'simulateTransaction':
+        return simulate(input.transaction, input.accounts);
+      case 'getSignatureStatuses':
+        return helius.call('getSignatureStatuses', [input.signatures, { searchTransactionHistory: true }]);
+      case 'getLatestBlockhash':
+        return helius.call('getLatestBlockhash', [{ commitment: 'confirmed' }]);
+      case 'getBlockHeight':
+        return helius.call('getBlockHeight', [{ commitment: 'confirmed' }]);
+      case 'getTransaction':
+        return helius.call('getTransaction', [input.signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }]);
+      case 'getPriorityFeeEstimate':
+        return helius.call('getPriorityFeeEstimate', [{ accountKeys: input.accountKeys, options: { recommended: true } }]);
+    }
+  }
+
+  const saleDeps: SaleBuildDeps = {
+    build: (request) => deps.jupiterBuild.build(request),
+    readAccounts,
+    simulate: async (base64) => {
+      const result = await simulate(base64);
+      return { failed: result.value.err !== null && result.value.err !== undefined, unitsConsumed: result.value.unitsConsumed };
+    },
+  };
+  const relayDeps: RelayDeps = {
+    readAccounts,
+    send: (base64) => helius.call('sendTransaction', [base64, { encoding: 'base64', skipPreflight: false, preflightCommitment: 'confirmed', maxRetries: 0 }]),
+    ...(deps.checkSignature === undefined ? {} : { checkSignature: deps.checkSignature }),
+  };
+
+  return {
+    rpc: createRoute(route, {
+      name: 'rpc',
+      method: 'POST',
+      group: 'rpc',
+      checkOrigin: true,
+      bodyCap: API.bodyCapBytes.rpc,
+      input: rpcEnvelope as z.ZodType<Record<string, unknown>>,
+      cache: 'no-store',
+      run: async (envelope) => {
+        const method = envelope['method'];
+        if (!(RPC_METHODS as readonly unknown[]).includes(method)) throw new ApiError('rpc_method_not_allowed');
+        const parsed = rpcInput.safeParse(envelope);
+        if (!parsed.success) throw new ApiError('bad_request');
+        return rpc(parsed.data);
+      },
+    }),
+    send: createRoute(route, { name: 'send', method: 'POST', group: 'send', checkOrigin: true, bodyCap: API.bodyCapBytes.send, input: sendInput, cache: 'no-store', run: (input) => relayTransaction(input, relayDeps) }),
+    build: createRoute(route, {
+      name: 'jup-build',
+      method: 'POST',
+      group: 'build',
+      checkOrigin: true,
+      bodyCap: API.bodyCapBytes.build,
+      input: buildInput,
+      cache: 'no-store',
+      run: (input) => buildSale({ inputMint: input.inputMint, outputMint: input.outputMint, amount: parseU64(input.amount), taker: input.taker, slippageBps: input.slippageBps }, saleDeps),
+    }),
+    tokens: createRoute(route, { name: 'cg-tokens', method: 'POST', group: 'coingecko', checkOrigin: true, bodyCap: API.bodyCapBytes.coingecko, input: tokensInput, cache: 'no-store', run: (input) => deps.coingecko.tokensMulti(input.mints) }),
+    prices: createRoute(route, { name: 'cg-prices', method: 'POST', group: 'coingecko', checkOrigin: true, bodyCap: API.bodyCapBytes.coingecko, input: pricesInput, cache: 'no-store', run: (input) => deps.coingecko.tokenPrices(input.mints) }),
+    tokenInfo: createRoute(route, { name: 'cg-token-info', method: 'GET', group: 'coingecko', checkOrigin: true, queryParams: ['mint'], input: mintQuery, cache: PUBLIC(API.cacheSeconds.tokenInfo), run: (input) => deps.coingecko.tokenInfo(input.mint) }),
+    tokenPools: createRoute(route, { name: 'cg-token-pools', method: 'GET', group: 'coingecko', checkOrigin: true, queryParams: ['mint'], input: mintQuery, cache: (pools) => ((pools as { state?: string }).state === 'ok' ? PUBLIC(API.cacheSeconds.tokenPools) : 'no-store'), run: (input) => deps.coingecko.tokenPools(input.mint) }),
+    poolOhlcv: createRoute(route, {
+      name: 'cg-pool-ohlcv',
+      method: 'GET',
+      group: 'coingecko',
+      checkOrigin: true,
+      queryParams: ['pool', 'mint', 'before'],
+      input: ohlcvQuery,
+      cache: PUBLIC(API.cacheSeconds.poolOhlcv),
+      run: (input) => deps.coingecko.poolOhlcvPage(input.pool, input.mint, input.before === undefined ? undefined : parseInt(input.before, 10)),
+    }),
+    solPrice: createRoute(route, { name: 'cg-sol-price', method: 'GET', group: 'coingecko', checkOrigin: true, queryParams: [], input: noInput, cache: PUBLIC(API.cacheSeconds.solPrice), run: () => deps.coingecko.solPrice() }),
+    health: createRoute(route, { name: 'health', method: 'GET', group: 'health', checkOrigin: false, queryParams: [], input: noInput, cache: 'no-store', run: async () => deps.board.report() }),
+  };
+}
+export type ApiRoutes = ReturnType<typeof createApiRoutes>;

@@ -8,7 +8,7 @@ import { identifyToken2022Instruction, Token2022Instruction } from '@solana-prog
 import { BATCH, PRIORITY_FEE_CAP_LAMPORTS, PROGRAM_IDS, VERIFIED_TRANSFER_HOOK_PROGRAMS, WRAPPED_SOL_MINT } from '../constants';
 import { programIdOf } from './builders';
 import { computeBudgetOf, effectiveComputeUnits, priorityFeeLamports } from './introspect';
-import type { ClientTerms, ClosePlan, SaleTerms } from './terms';
+import type { ClientTerms, RelayClosePlan, SaleTerms } from './terms';
 import type { DecodedInstruction, DecodedTransaction, Verdict, Violation, ViolationCode } from './types';
 
 export { priorityFeeLamports };
@@ -33,7 +33,7 @@ const ROUTE_ACCOUNT = { user: 1, source: 2, destination: 5, sourceMint: 6, desti
 export interface ClosePolicyOptions {
   readonly user: string;
   readonly purpose: 'close' | 'burn-close';
-  readonly plan: ClientTerms<ClosePlan>;
+  readonly plan: ClientTerms<RelayClosePlan>;
   /** Default 1,232 (the network maximum); our own builds pass the planning limit. */
   readonly maxBytes?: number;
   /** Default: the cap of the purpose (SPEC 9). */

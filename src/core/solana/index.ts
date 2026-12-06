@@ -8,11 +8,13 @@ export type { AccountState, StateMap, TokenState } from './delta';
 export { closedAccountsOf, computeBudgetOf, effectiveComputeUnits, feeLamportsOf, writableAccountsOf } from './introspect';
 export type { ComputeBudget } from './introspect';
 export { clientTerms, minimumReceivedFor } from './terms';
-export type { ClientTerms, ClosePlan, InputMintInfo, SaleTerms } from './terms';
+export type { ClientTerms, ClosePlan, InputMintInfo, RelayClosePlan, SaleTerms } from './terms';
+export { signatureProblem } from './signature';
+export type { SignatureProblem } from './signature';
 export { JupiterBuildError, jupiterBuildQuery, partsFromJupiterBuild } from './jupiter-build';
 export type { JupiterBuildParts } from './jupiter-build';
 export { priorityFeeLamports } from './introspect';
-export { verifyClosePlan, verifySale } from './verify';
+export { verifyClosePlan, verifyForRelay, verifySale } from './verify';
 export type {
   AccountRoleName,
   AccountSpec,

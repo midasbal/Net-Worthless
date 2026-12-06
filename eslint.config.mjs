@@ -22,7 +22,9 @@ const fullZod = ['zod', 'zod/v3', 'zod/v4'].map((name) => ({ name, message: 'Cod
 // check. No type assertion may produce either outside its defining file, and `clientTerms(` may be called only from the
 // files named in CLIENT_TERMS_ALLOWED.
 const BRAND_DEFINITIONS = ['src/core/solana/terms.ts', 'src/core/gate-factory.ts'];
-const CLIENT_TERMS_ALLOWED = [];
+// src/server/relay-guard.ts (R0.8): the terms it checks are, by design, the ones the client sent; the guard is defence in depth and
+// says so in its header. src/client/sale-flow.ts and src/client/close-flow.ts (R4) are added when they exist.
+const CLIENT_TERMS_ALLOWED = ['src/server/relay-guard.ts'];
 const assertionTo = (name) => [
   { selector: `TSAsExpression[typeAnnotation.typeName.name='${name}']`, message: `No type assertion to ${name}: it is created only in its defining file (R0.6).` },
   { selector: `TSTypeAssertion[typeAnnotation.typeName.name='${name}']`, message: `No type assertion to ${name}: it is created only in its defining file (R0.6).` },
@@ -82,8 +84,7 @@ export default defineConfig([
   // Tests and scripts may call `clientTerms` and the gate factory (they are the stand-ins for the flows that do not exist
   // yet), but may not assert a type into either brand.
   { files: ['test/**/*.{ts,tsx,mts}', 'scripts/**/*.{mjs,ts}'], rules: { 'no-restricted-syntax': ['error', ...brandAssertions] } },
-  // Files that may call `clientTerms(`: none yet. Add an entry, with its reason, when the file exists:
-  //   src/server/relay-guard.ts (R0.8), src/client/sale-flow.ts and src/client/close-flow.ts (R4).
+  // Files that may call `clientTerms(`: CLIENT_TERMS_ALLOWED above.
   ...(CLIENT_TERMS_ALLOWED.length > 0 ? [{ files: CLIENT_TERMS_ALLOWED, rules: { 'no-restricted-syntax': ['error', ...moneySelectors, ...brandAssertions] } }] : []),
   // big.js stays behind core/money; client-reachable code imports zod/mini only (the full build is for src/server);
   // Solana libraries stay inside src/core/solana; its internal module and the GateApproved factory have named users only.

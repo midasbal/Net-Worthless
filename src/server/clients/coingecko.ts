@@ -5,7 +5,7 @@ import 'server-only';
 
 import { isMint } from '@core/address';
 import { classifyCoinGeckoResponse, createBreaker, type Breaker } from '@core/breaker';
-import { MARKET_RECORD, UPSTREAM } from '@core/constants';
+import { MARKET_RECORD, MINT_LIST_MAX, UPSTREAM } from '@core/constants';
 import { backoffMs, createSingleFlight, createTokenBucket, withRetry } from '@core/flow';
 import type { UpstreamIo } from '@core/io';
 import { UpstreamError } from '@core/upstream-error';
@@ -15,8 +15,8 @@ import { parseJson, retryAfterMs, sendOnce } from '@core/http';
 
 const UPSTREAM_NAME = 'coingecko';
 const MAX_BYTES = 6_000_000;
-const MULTI_MAX = 30;
-const PRICE_MAX = 100;
+const MULTI_MAX = MINT_LIST_MAX.tokensMulti;
+const PRICE_MAX = MINT_LIST_MAX.tokenPrice;
 const DAY_SECONDS = 86_400;
 const POOL_SORT = 'h24_volume_usd_liquidity_desc';
 

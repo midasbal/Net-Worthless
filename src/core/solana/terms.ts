@@ -13,7 +13,7 @@
 // first and stops on any policy violation; only a transaction that passed the policy goes on to the balance-delta check,
 // and the settlement (fee, expected closures, temporary rent, closed accounts) is derived from the verified transaction
 // and the plan, never supplied separately.
-import type { GateApproved } from '../gate';
+import type { GateApproved, GateApprovedFacts } from '../gate';
 import type { Brand } from '../brand';
 import type { TokenProgramName } from './types';
 
@@ -33,6 +33,15 @@ export interface ClosePlan {
   readonly burns: readonly GateApproved[];
   /** Harvests of withheld fees (amendment A1), when adopted. */
   readonly harvests?: readonly { readonly mint: string; readonly sources: readonly string[] }[];
+}
+
+/**
+ * The plan as the relay guard sees it (R0.8): the same facts, but each burn is plain `GateApprovedFacts`, because the server
+ * can neither run the burn gate nor create a `GateApproved` value. A burn here proves "it matches the terms the client sent",
+ * never "the gate approved it": `verifyClosePlan` (the client's own check) still requires the branded `ClosePlan`.
+ */
+export interface RelayClosePlan extends Omit<ClosePlan, 'burns'> {
+  readonly burns: readonly GateApprovedFacts[];
 }
 
 export interface InputMintInfo {

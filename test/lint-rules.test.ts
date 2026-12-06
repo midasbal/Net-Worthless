@@ -53,10 +53,11 @@ describe('money and import lint rules', { timeout: 60_000 }, () => {
     expect(await messages('src/core/solana/terms.ts', terms)).toEqual([]);
   });
 
-  it('allows clientTerms( only from tests and named files (none yet)', async () => {
+  it('allows clientTerms( only from tests and the named files (the relay guard so far)', async () => {
     const call = "import { clientTerms } from '@core/solana'; export const a = clientTerms({ n: 1 });";
     for (const path of ['src/server/seeded.ts', 'src/client/seeded.ts', 'src/core/seeded.ts', 'src/ui/seeded.ts', 'src/app/seeded.tsx']) expect(await messages(path, call), path).not.toEqual([]);
     expect(await messages('test/seeded.ts', call)).toEqual([]);
+    expect(await messages('src/server/relay-guard.ts', call)).toEqual([]);
   });
 
   it('keeps the internal toolkit module and the GateApproved factory to their named users', async () => {

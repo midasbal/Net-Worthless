@@ -106,12 +106,13 @@ export const UPSTREAM = {
     origin: 'https://api.jup.ag',
     timeoutMs: 10_000,
     perSecond: 1,
-    // Keyless `/swap/v2/order` pacing (R0.7 follow-up), from measurement, not from a document: the answers carry a window of
-    // 20 requests that frees up 10 s after the first (x-ratelimit-current + remaining = 20 on 12 requests in 0.7 s), i.e. about
-    // 2 per second. The documented keyless limit is lower (0.5 per second, 30 per minute, https://dev.jup.ag/docs/api-rate-limit),
-    // and was not reached. We take half the observed window at once and half the observed rate after it; the headers and a
-    // 429 then govern (a 429 costs nothing: the limiter is a pure sliding window).
-    orderPacing: { perSecond: 1, burst: 10 },
+    // Keyless `/swap/v2/order` pacing (R0.8): the answers' rate-limit headers govern (they are exposed to browsers through
+    // access-control-expose-headers); when they are absent or unreadable the DOCUMENTED limit applies, 30 requests in a
+    // 60-second sliding window (https://dev.jup.ag/docs/api-rate-limit), never the larger window observed on 2026-12-06
+    // (20 per 10 s), which Jupiter does not promise. A 429 costs nothing: the limiter is a pure sliding window.
+    orderPacing: { documentedLimit: 30, documentedWindowMs: 60_000, resetMarginMs: 1_000, sentMarginMs: 250 },
+    /** How long `order()` may wait for a slot before it reports `rate_limited` with the time to wait. */
+    orderMaxWaitMs: 70_000,
   },
   publicnode: { timeoutMs: 15_000, maxAccountsPerRead: 10 },
 } as const;
@@ -201,3 +202,21 @@ export const WRAPPED_SOL_MINT = 'So11111111111111111111111111111111111111112';
 
 // X4: caps for text that came from an upstream or from a token's own metadata.
 export const TEXT_LIMITS = { tokenName: 64, tokenSymbol: 16, generic: 128 } as const;
+
+// R0.8 (planning/R08_DESIGN.md): the server surface. Body caps per route (a few kilobytes: ROADMAP's common 100 KB was never needed),
+// per-IP limits per instance (requests a minute), cache lifetimes of the public GET routes, and the relay's own caps.
+export const API = {
+  bodyCapBytes: { rpc: 16_384, send: 16_384, build: 2_048, coingecko: 8_192 },
+  perMinute: { rpc: 120, coingecko: 120, build: 10, send: 6, health: 30 },
+  limiterMaxKeys: 5_000,
+  /** `s-maxage` in seconds (SPEC 10); `stale-while-revalidate` is twice it. */
+  cacheSeconds: { tokenInfo: 300, tokenPools: 300, poolOhlcv: 3_600, solPrice: 60 },
+  maxTransactionBase64Chars: 1_644, // ceil(1,232 / 3) x 4
+  maxLookupTablesRead: 10,
+  maxMultipleAccounts: 100,
+  maxSimulationAccounts: 25,
+  maxSignatureStatuses: 30,
+} as const;
+
+/** SPEC 10: at most 30 mints per `tokens/multi` call and 100 per `token_price` call. */
+export const MINT_LIST_MAX = { tokensMulti: 30, tokenPrice: 100 } as const;

@@ -1,14 +1,14 @@
 // The Jupiter order client (roadmap R0.7), browser, keyless: `GET /swap/v2/order` WITHOUT a taker, so it is a quote only
-// and carries no wallet address. The browser's own IP is what Jupiter limits, so the client paces itself (10 at once, then one
-// a second: see UPSTREAM.jupiter.orderPacing for where the numbers come from) and it stops when the response headers say the
-// window is used up. Only the exact answer HTTP 400
+// and carries no wallet address. The browser's own IP is what Jupiter limits, so the client paces itself: the answers' rate-limit
+// headers drive it, the documented limit (30 per 60 s) is the fallback when they are absent or unreadable (`createWindowPacer`,
+// UPSTREAM.jupiter.orderPacing). Only the exact answer HTTP 400
 // "Failed to get quotes" is a verdict ("no quote"); every other failure is a typed transient or input error (X6).
 import * as z from 'zod/mini';
 
 import { isMint } from '@core/address';
 import { UPSTREAM } from '@core/constants';
-import { backoffMs, createTokenBucket, withRetry } from '@core/flow';
-import { parseJson, retryAfterMs, sendOnce } from '@core/http';
+import { backoffMs, createWindowPacer, withRetry, type WindowPacerConfig } from '@core/flow';
+import { parseJson, sendOnce } from '@core/http';
 import type { UpstreamIo } from '@core/io';
 import { fromJsonDouble, parseU64, tryParseDecimal, tryParseU64, type Decimal } from '@core/money';
 import { UpstreamError } from '@core/upstream-error';
@@ -43,34 +43,28 @@ export interface OrderRequest {
   readonly amount: bigint;
 }
 
-export function createJupiterOrderClient(options: { readonly io: UpstreamIo; readonly origin?: string; readonly pacing?: { perSecond: number; burst: number } }) {
+export function createJupiterOrderClient(options: { readonly io: UpstreamIo; readonly origin?: string; readonly pacing?: WindowPacerConfig; readonly maxWaitMs?: number }) {
   const { io } = options;
   const origin = options.origin ?? UPSTREAM.jupiter.origin;
-  const pacing = createTokenBucket(io, options.pacing ?? UPSTREAM.jupiter.orderPacing);
-  let blockedUntil = 0;
+  const pacer = createWindowPacer(io, options.pacing ?? UPSTREAM.jupiter.orderPacing);
+  const maxWaitMs = options.maxWaitMs ?? UPSTREAM.jupiter.orderMaxWaitMs;
 
   async function order(request: OrderRequest): Promise<OrderOutcome> {
     if (!isMint(request.inputMint) || !isMint(request.outputMint) || request.amount <= 0n) throw new UpstreamError(NAME, 'validation');
     const url = `${origin}/swap/v2/order?${new URLSearchParams({ inputMint: request.inputMint, outputMint: request.outputMint, amount: request.amount.toString() })}`;
     const deadlineAt = io.clock.now() + UPSTREAM.callDeadlineMs;
+    const waitDeadlineAt = io.clock.now() + maxWaitMs;
     return withRetry(io, {
       deadlineAt,
       maxAttempts: 2,
       delayMs: (error) => (error.code === 'unavailable' || error.code === 'timeout' || error.code === 'network' ? backoffMs({ attempt: 1, baseMs: 500, capMs: 500, jitter: UPSTREAM.jitter, random: io.random }) : null),
       onRetry: (error, attempt, waitMs) => io.log({ upstream: NAME, event: 'retry', code: error.code, attempt, waitMs }),
       run: async (attempt): Promise<OrderOutcome> => {
-        const blockedFor = blockedUntil - io.clock.now();
-        if (blockedFor > 0) throw new UpstreamError(NAME, 'rate_limited', { retryAfterMs: blockedFor });
-        if (!(await pacing.acquire(deadlineAt))) throw new UpstreamError(NAME, 'rate_limited', { retryAfterMs: 2_000 });
-        const raw = await sendOnce(io, NAME, url, { method: 'GET', headers: { accept: 'application/json' } }, { timeoutMs: UPSTREAM.jupiter.timeoutMs, maxBytes: 1_000_000 });
+        const paced = await pacer.run(waitDeadlineAt, () => sendOnce(io, NAME, url, { method: 'GET', headers: { accept: 'application/json' } }, { timeoutMs: UPSTREAM.jupiter.timeoutMs, maxBytes: 1_000_000 }));
+        if (!paced.ok) throw new UpstreamError(NAME, 'rate_limited', { retryAfterMs: paced.retryAfterMs });
+        const raw = paced.value;
         io.log({ upstream: NAME, event: 'attempt', status: raw.status, attempt });
-        // The window is used up (or we were told to stop): wait for the reset before the next request.
-        const wait = retryAfterMs(raw.headers, io.clock.now());
-        // `x-ratelimit-remaining` is signed: 0 or negative means the window is used up. Two left is close enough to stop.
-        const remaining = raw.headers.get('x-ratelimit-remaining');
-        const nearlyUsedUp = remaining !== null && /^-?\d{1,6}$/.test(remaining) && parseInt(remaining, 10) <= 2;
-        if (raw.status === 429 || (nearlyUsedUp && wait !== undefined)) blockedUntil = io.clock.now() + (wait ?? 2_000);
-        if (raw.status === 429) throw new UpstreamError(NAME, 'rate_limited', { status: 429, ...(wait === undefined ? {} : { retryAfterMs: wait }) });
+        if (raw.status === 429) throw new UpstreamError(NAME, 'rate_limited', { status: 429 });
         if (raw.status >= 500) throw new UpstreamError(NAME, 'unavailable', { status: raw.status });
         if (raw.status === 400) {
           const body = parseJson(NAME, raw.text, 400);

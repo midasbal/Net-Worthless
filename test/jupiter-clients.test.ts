@@ -5,6 +5,7 @@ import { WRAPPED_SOL_MINT } from '@core/constants';
 import { createJupiterBuildClient } from '@server/clients/jupiter-build';
 
 import { loadFixture } from './support/fixtures';
+import { pacedWallet } from './support/rate-window';
 import { fixtureStep, START, testIo } from './support/upstream';
 
 const KEY = 'test-jupiter-key-not-real';
@@ -99,14 +100,69 @@ describe('Jupiter order client (browser, keyless)', () => {
     for (const name of ['hostile-order-extra-and-huge', 'hostile-order-malformed-json']) await expect(make([fx(name)]).order.order(request), name).rejects.toMatchObject({ code: 'malformed_response' });
   });
 
-  it('paces itself: ten at once, then one a second, and it stops when the window says it is nearly used up', async () => {
-    const { t, order } = make([{ status: 200, headers: { 'x-ratelimit-remaining': '19' }, body: fx('order-quote-only-xorca').response.body }]);
-    for (let i = 0; i < 12; i += 1) await order.order(request);
-    expect(t.sleeps).toEqual([1_000, 1_000]);
-    const limited = make([{ status: 200, headers: { 'x-ratelimit-remaining': '2', 'x-ratelimit-reset': String(Math.floor(START / 1000) + 5) }, body: fx('order-quote-only-xorca').response.body }]);
-    await limited.order.order(request);
-    await expect(limited.order.order(request)).rejects.toMatchObject({ code: 'rate_limited', retryAfterMs: expect.any(Number) as number });
-    expect(limited.t.calls).toHaveLength(1); // the second request was not sent
+  describe('pacing (a wallet of 40 tokens, valued largest first, one request after the other)', () => {
+    it('is driven by the rate-limit headers: a window of 20 per 10 s is used in full, one wait for the reset, no 429', async () => {
+      const r = await pacedWallet({ limit: 20, windowMs: 10_000, headers: 'full' }).value(40);
+      expect(r.throttled).toBe(0);
+      expect(r.sleeps).toEqual([10_000]);
+      expect(r.firstThirtyMs).toBeLessThan(12_000);
+      expect(r.allMs).toBeLessThan(13_000);
+    });
+
+    it('keeps the order of the calls and one request in flight when the scheduler fires all 40 at once', async () => {
+      const w = pacedWallet({ limit: 20, windowMs: 10_000, headers: 'full' });
+      const request = { inputMint: XORCA, outputMint: WRAPPED_SOL_MINT, amount: 1n };
+      const order: number[] = [];
+      await Promise.all(Array.from({ length: 40 }, (_, i) => w.order.order({ ...request, amount: BigInt(i + 1) }).then(() => order.push(i))));
+      expect(order).toEqual(Array.from({ length: 40 }, (_, i) => i));
+      expect(w.state.throttled).toBe(0);
+    });
+
+    it.each([
+      ['no rate-limit headers', 'none'],
+      ['unreadable rate-limit headers', 'garbled'],
+      ['a reset time on a clock that is ten minutes off', 'clock-off'],
+    ] as const)('falls back to the documented limit (30 per 60 s), never an observed one, with %s', async (_name, headers) => {
+      const r = await pacedWallet({ limit: 30, windowMs: 60_000, headers }).value(40);
+      expect(r.throttled).toBe(0);
+      expect(r.firstThirtyMs).toBeLessThan(2_000); // the documented burst
+      expect(r.allMs).toBeGreaterThan(59_000); // the 31st waits for the first to leave the 60-second window
+      expect(r.allMs).toBeLessThan(62_000);
+      expect(r.sleeps).toHaveLength(1);
+    });
+
+    it('does not trust a larger window than the documented one when the headers are missing', async () => {
+      // The provider would allow 20 per 10 s; without headers we cannot know, so we still hold to 30 per 60 s.
+      const r = await pacedWallet({ limit: 20, windowMs: 10_000, headers: 'none' }).value(40);
+      expect(r.allMs).toBeGreaterThan(59_000);
+    });
+
+    it('recovers from a 429 that names its reset: waits for it, then goes on', async () => {
+      const w = pacedWallet({ limit: 20, windowMs: 10_000, headers: 'full', foreign: { count: 20, agoMs: 4_000 } });
+      const request = { inputMint: XORCA, outputMint: WRAPPED_SOL_MINT, amount: 528_906n };
+      await expect(w.order.order(request)).rejects.toMatchObject({ code: 'rate_limited', status: 429 });
+      const before = w.t.clock.now;
+      expect((await w.order.order(request)).kind).toBe('ok');
+      expect(w.t.clock.now - before).toBeGreaterThan(5_000); // the rest of the foreign requests' window, plus the margin
+      expect(w.t.clock.now - before).toBeLessThan(8_000);
+      expect(w.state.throttled).toBe(1);
+    });
+
+    it('recovers from a 429 without headers: backs off with growing waits and finishes, with few refusals', async () => {
+      const r = await pacedWallet({ limit: 30, windowMs: 60_000, headers: 'none', foreign: { count: 29, agoMs: 5_000 } }).value(5);
+      expect(r.throttled).toBeGreaterThan(0);
+      expect(r.throttled).toBeLessThanOrEqual(8);
+      expect(r.calls - r.throttled).toBe(5);
+    });
+
+    it('reports how long to wait when a slot cannot be had within the wait it was given', async () => {
+      const w = pacedWallet({ limit: 20, windowMs: 10_000, headers: 'full', maxWaitMs: 1_000, foreign: { count: 20, agoMs: 1_000 } });
+      const request = { inputMint: XORCA, outputMint: WRAPPED_SOL_MINT, amount: 528_906n };
+      await expect(w.order.order(request)).rejects.toMatchObject({ code: 'rate_limited', status: 429 }); // learns the window from the 429
+      const sent = w.t.calls.length;
+      await expect(w.order.order(request)).rejects.toMatchObject({ code: 'rate_limited', retryAfterMs: expect.any(Number) as number });
+      expect(w.t.calls.length).toBe(sent); // nothing was sent while the window was closed
+    });
   });
 
   it('reads amounts as u64 or refuses the answer: 20 digits above 2^64 - 1 and leading zeros are not amounts', async () => {
