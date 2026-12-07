@@ -23,16 +23,16 @@ const fullZod = ['zod', 'zod/v3', 'zod/v4'].map((name) => ({ name, message: 'Cod
 // Brands (R0.6 review): `ClientTerms` and `GateApproved` are what stop a server value or a guessed value from reaching a
 // check. No type assertion may produce either outside its defining file, and `clientTerms(` may be called only from the
 // files named in CLIENT_TERMS_ALLOWED.
-const BRAND_DEFINITIONS = ['src/core/solana/terms.ts', 'src/core/gate/factory.ts'];
+const BRAND_DEFINITIONS = ['src/core/solana/terms.ts', 'src/core/gate/factory.ts', 'src/core/consent.ts'];
 // src/server/relay-guard.ts (R0.8): the terms it checks are, by design, the ones the client sent; the guard is defence in depth and
-// says so in its header. src/client/sale-flow.ts (R4) is added when it exists.
+// says so in its header. src/client/sale-controller.ts (R4.3): the terms are this client's own account read and its own quote.
 // src/client/plan-check.ts (R1.4): the terms are the plan this client built from its own read of the chain.
-const CLIENT_TERMS_ALLOWED = ['src/server/relay-guard.ts', 'src/client/plan-check.ts'];
+const CLIENT_TERMS_ALLOWED = ['src/server/relay-guard.ts', 'src/client/plan-check.ts', 'src/client/sale-controller.ts'];
 const assertionTo = (name) => [
   { selector: `TSAsExpression[typeAnnotation.typeName.name='${name}']`, message: `No type assertion to ${name}: it is created only in its defining file (R0.6).` },
   { selector: `TSTypeAssertion[typeAnnotation.typeName.name='${name}']`, message: `No type assertion to ${name}: it is created only in its defining file (R0.6).` },
 ];
-const brandAssertions = [...assertionTo('GateApproved'), ...assertionTo('ClientTerms')];
+const brandAssertions = [...assertionTo('GateApproved'), ...assertionTo('ClientTerms'), ...assertionTo('ConsentedBurn')];
 const clientTermsCall = { selector: "CallExpression[callee.name='clientTerms']", message: 'clientTerms( may be called only from the files named in CLIENT_TERMS_ALLOWED (eslint.config.mjs) and from tests: the value must be the client\'s own data (R0.6).' };
 const moneySelectors = [
   { selector: "CallExpression[callee.name='Number']", message: 'No Number() on a money path: use core/money (X1).' },

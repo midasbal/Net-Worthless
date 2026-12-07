@@ -166,6 +166,7 @@ export function evaluateBurn(input: GateInput): GateVerdict {
   const decimals = holding.decimals;
   // Stale as soon as the older of the quote and the account reading is, and never outliving CoinGecko's evidence.
   const expiresAt = Math.min(Math.min(quotedAt, readAt) + MARKET_RECORD.gateFreshMs, Math.min(market.readAt, reading.fetchedAt) + MARKET_RECORD.gateEvidenceCacheMs);
-  const approvals = holding.accounts.map((a) => createGateApproved({ account: a.address as Address, mint: holding.mint, rawAmount: a.amount as NonNullable<typeof a.amount>, decimals, program: a.program, expiresAt }));
+  const ask = { typed: about.consent.typed, symbol: about.consent.symbol };
+  const approvals = holding.accounts.map((a) => createGateApproved({ account: a.address as Address, mint: holding.mint, rawAmount: a.amount as NonNullable<typeof a.amount>, decimals, program: a.program, expiresAt, ask }));
   return { ...about, kind: 'eligible', approvals };
 }

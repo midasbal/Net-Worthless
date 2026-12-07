@@ -1,0 +1,229 @@
+// R4.3: sell one token. The server build route, the order client, the browser's own check and the executor are the real ones; the
+// chain and Jupiter are modelled in test/support/sale-world.ts (test-input). Nothing is signed by a wallet or sent to a network.
+import { describe, expect, it } from 'vitest';
+
+import { SALE_BLOCKED_MESSAGE } from '@client/sale-check';
+import type { SaleReview, SaleReviewResult } from '@client/sale-controller';
+import type { TabLocks } from '@client/executor';
+import { SALE_NOT_HERE } from '@core/copy/accounts';
+import { RUN_TEXT } from '@core/copy/run';
+import { SALE_TEXT } from '@core/copy/sale';
+import { parseDecimal } from '@core/money';
+import { lostToImpact, needsImpactConfirmation, priceLoss } from '@core/price-impact';
+import { decodeTransaction, fromBase64, minimumReceivedFor, routeArgumentsOf } from '@core/solana';
+
+import { saleWorld } from './support/sale-world';
+import { addressFrom, EXT } from './support/token-bytes';
+
+function reviewed(result: SaleReviewResult): SaleReview {
+  if (result.kind !== 'review') throw new Error(`no review: ${result.explanation}`);
+  return result.review;
+}
+const said = (result: SaleReviewResult) => (result.kind === 'review' ? 'review' : `${result.kind}: ${result.explanation}`);
+
+describe('price impact (SPEC 4.6; units verified live)', () => {
+  const loss = (order: string | null, build: string) => priceLoss(order === null ? null : parseDecimal(order), build)?.toFixed() ?? null;
+
+  it('takes the worse of the two endpoints, which write a loss with opposite signs', () => {
+    expect([loss('-0.02', '0.01'), loss('-0.01', '0.02'), loss('0.004', '0')]).toEqual(['0.02', '0.02', '0']);
+  });
+
+  it('is unknown, and so needs confirming, when it cannot be read as a loss', () => {
+    // A missing quote figure; a build figure that is negative, total, or not a number: the unit would not be what was established.
+    for (const [order, build] of [[null, '0.01'], ['-0.01', '-0.01'], ['-0.01', '1'], ['-0.01', 'NaN'], ['-1', '0.1']] as const) {
+      expect([loss(order, build), needsImpactConfirmation(priceLoss(order === null ? null : parseDecimal(order), build))], `${order} ${build}`).toEqual([null, true]);
+    }
+  });
+
+  it('needs it just over 5 %, not at or under; the amount is output x i / (1 - i), half-up', () => {
+    const needs = (i: string) => needsImpactConfirmation(parseDecimal(i));
+    expect([needs('0.0499'), needs('0.05'), needs('0.0501')]).toEqual([false, false, true]);
+    expect([lostToImpact(1_000_000n, parseDecimal('0.2')), lostToImpact(1n, parseDecimal('0.6'))]).toEqual([250_000n, 2n]);
+  });
+});
+
+describe('what is reviewed', () => {
+  it('shows what the checked transaction itself says, beside what CoinGecko lists', async () => {
+    const w = await saleWorld({ outOrder: 1_000_000n });
+    const review = reviewed(await w.review());
+    expect([review.expectedLamports, review.minimumLamports, review.slippageBps, review.emptiesAccount]).toEqual([1_000_000n, 990_000n, 100, true]);
+    expect(review.lines).toEqual([
+      SALE_TEXT.selling('5', 'TKN'),
+      SALE_TEXT.listed('$10.00'),
+      SALE_TEXT.expected('0.001', '$0.10'),
+      SALE_TEXT.atLeast('0.00099', '1'),
+      SALE_TEXT.impact('0.5'),
+      expect.stringMatching(/^Network fee: [\d.]+ SOL\.$/),
+      SALE_TEXT.route(1),
+      expect.stringMatching(/^Quoted at \d\d:\d\d:\d\d UTC\. Quotes move\./),
+    ]);
+    expect([review.confirmImpact, review.confirmMoved, w.wallet.calls.length]).toEqual([null, null, 0]);
+  });
+
+  it('above 5 % impact the second confirmation is required, and nothing is signed without it', async () => {
+    const w = await saleWorld({ orderImpact: -6, buildImpact: '0.0601' });
+    const review = reviewed(await w.review());
+    // 1,000,000 x 0.0601 / 0.9399 = 63,943 lamports.
+    expect(review.confirmImpact).toBe(SALE_TEXT.confirmImpact('6.01', '0.000063943'));
+    expect(await w.controller.confirm(w.viewed, review)).toMatchObject({ kind: 'not-signed', explanation: SALE_TEXT.confirmFirst });
+    expect(w.wallet.calls.length).toBe(0);
+    expect(await w.controller.confirm(w.viewed, review, { impact: true })).toMatchObject({ kind: 'sold' });
+  });
+
+  it('just under 5 % asks nothing; a figure that cannot be read asks, and says it could not be measured', async () => {
+    expect(reviewed(await (await saleWorld({ orderImpact: -4.99, buildImpact: '0.0499' })).review()).confirmImpact).toBeNull();
+    const w = await saleWorld({ buildImpact: '-0.002' });
+    const review = reviewed(await w.review());
+    expect([review.priceLoss, review.confirmImpact]).toEqual([null, SALE_TEXT.confirmImpactUnknown]);
+    expect(review.lines).toContain(SALE_TEXT.impactUnknown);
+  });
+
+  it('a price more than 1 point under the row\u2019s quote needs a second click', async () => {
+    const w = await saleWorld({ outOrder: 980_000n });
+    const row = { amount: 5_000_000n, outLamports: 1_000_000n };
+    const review = reviewed(await w.review({ rowQuote: row }));
+    expect(review.confirmMoved).toBe(SALE_TEXT.priceMoved('0.001', '0.00098'));
+    expect(await w.controller.confirm(w.viewed, review)).toMatchObject({ explanation: SALE_TEXT.confirmFirst });
+    expect(reviewed(await (await saleWorld({ outOrder: 990_000n })).review({ rowQuote: row })).confirmMoved).toBeNull();
+  });
+});
+
+describe('never built from an old answer', () => {
+  it('Jupiter failing after a good quote: no earlier answer stands in', async () => {
+    const w = await saleWorld();
+    reviewed(await w.review());
+    w.knobs.order = 'down';
+    const before = w.asked.build;
+    expect(said(await w.review())).toBe(`not-sold: ${SALE_TEXT.quoteFailed}`);
+    expect(w.asked.build).toBe(before);
+  });
+
+  it('a quote that has become "Insufficient liquidity", at the quote or at the build, is not sold and says why', async () => {
+    for (const where of ['order', 'build'] as const) {
+      const w = await saleWorld();
+      w.knobs[where] = 'Insufficient liquidity';
+      expect(said(await w.review()), where).toBe(`not-sold: ${SALE_TEXT.notAllAtOnce}`);
+      expect(w.wallet.calls.length).toBe(0);
+    }
+    const w = await saleWorld();
+    w.knobs.build = 'Failed to get quotes';
+    expect(said(await w.review())).toBe(`not-sold: ${SALE_TEXT.noQuote}`);
+  });
+
+  it('a review grown old is made again and shown again, never signed', async () => {
+    const w = await saleWorld();
+    const review = reviewed(await w.review());
+    w.knobs.outOrder = 1_100_000n;
+    w.knobs.outBuild = 1_100_000n;
+    w.pass(45_000);
+    const result = await w.controller.confirm(w.viewed, review);
+    expect(result).toMatchObject({ kind: 'review-again', explanation: SALE_TEXT.outOfDate, review: { expectedLamports: 1_100_000n } });
+    expect([w.wallet.calls.length, w.sent.length]).toEqual([0, 0]);
+  });
+});
+
+describe('a build that is not what was asked is refused before the wallet', () => {
+  const alterRoute = (offset: number, bytes: number[]) => (body: { swapInstruction: { data: string } }) => {
+    const data = Buffer.from(body.swapInstruction.data, 'base64');
+    data.set(bytes, offset);
+    return { ...body, swapInstruction: { ...body.swapInstruction, data: data.toString('base64') } };
+  };
+
+  it.each([
+    ['sells another amount', alterRoute(9, [1, 0, 0, 0, 0, 0, 0, 0])],
+    ['allows more slippage than the setting', alterRoute(25, [44, 1])],
+    ['takes a platform fee', alterRoute(27, [50, 0])],
+  ])('a route that %s', async (_, alter) => {
+    const w = await saleWorld();
+    w.knobs.alter = alter as never;
+    expect(said(await w.review())).toBe(`not-sold: ${SALE_BLOCKED_MESSAGE}`);
+    // Tried twice, each from a new quote and a new build; the wallet is never asked.
+    expect([w.asked.order, w.asked.build, w.wallet.calls.length]).toEqual([2, 2, 0]);
+  });
+
+  it('a route that pays more than 1 point less than the quote', async () => {
+    const w = await saleWorld({ outOrder: 1_000_000n, outBuild: 970_000n });
+    expect(said(await w.review())).toBe(`not-sold: ${SALE_TEXT.routeShort}`);
+  });
+
+  it('a lookup table that on the chain holds something else', async () => {
+    const w = await saleWorld();
+    w.knobs.table = (list) => [...list.slice(0, 4), addressFrom(999)];
+    expect(said(await w.review())).toBe(`not-sold: ${SALE_BLOCKED_MESSAGE}`);
+    expect(w.wallet.calls.length).toBe(0);
+  });
+});
+
+describe('not offered here, and never built', () => {
+  const HOOK = addressFrom(77);
+  it.each([
+    ['CPI Guard on the account', { token2022: { account: [EXT.cpiGuard(true)] } }, SALE_NOT_HERE.cpiGuard],
+    ['a transfer hook that is not verified', { token2022: { mint: [EXT.transferHook(HOOK)] } }, SALE_NOT_HERE.transferHook],
+    ['a balance outside the associated account', { elsewhere: true }, SALE_TEXT.notMainAccount],
+    ['too little SOL for the temporary account', { balance: 2_000_000n }, expect.stringMatching(/^Add at least [\d.]+ SOL/)],
+  ] as const)('%s', async (_, options, reason) => {
+    const w = await saleWorld(options);
+    expect(await w.review()).toEqual({ kind: 'not-offered', explanation: reason });
+    expect([w.asked.order, w.asked.build]).toEqual([0, 0]);
+  });
+
+  it('a frozen account', async () => {
+    const w = await saleWorld({ frozen: true });
+    expect(await w.review()).toMatchObject({ kind: 'not-offered', explanation: expect.stringContaining('froze') });
+    expect(w.asked.build).toBe(0);
+  });
+});
+
+describe('selling', () => {
+  it('signs the reviewed bytes, the relay accepts them, and the receipt is the chain\u2019s account of it', async () => {
+    const w = await saleWorld({ wrapped: 7_000n });
+    const review = reviewed(await w.review());
+    expect(review.lines).toContain(SALE_TEXT.wrapped('0.000007'));
+    const result = await w.controller.confirm(w.viewed, review);
+    // The wallet also got back the 7,000 wrapped lamports and that account's rent: not what the sale paid.
+    expect(result).toMatchObject({ kind: 'sold', receivedLamports: 1_000_000n, soldAmount: 5_000_000n, explanation: SALE_TEXT.sold('0.001') });
+    if (result.kind !== 'sold') return;
+    expect(result.lines).toEqual([SALE_TEXT.unwrapped('0.00204628'), SALE_TEXT.emptied]);
+    const body = w.sent[0]!.body;
+    const asSent = routeArgumentsOf(decodeTransaction(fromBase64(String(body['prepared'])), undefined));
+    expect(asSent?.inAmount).toBe(5_000_000n);
+    // One transaction doing one thing: the sold account is not closed with it.
+    expect(w.sent).toHaveLength(1);
+    expect(await w.relayed(body)).toEqual({ result: { signature: w.sent[0]!.signature } });
+    expect(body['sale']).toMatchObject({ inputAccount: w.account, requestedAmount: '5000000', minimumReceived: minimumReceivedFor(990_000n, 100n).toString() });
+  });
+
+  it('a part of the balance leaves the account, and says nothing of closing it', async () => {
+    const w = await saleWorld();
+    const result = await w.controller.confirm(w.viewed, reviewed(await w.review({ amount: 2_000_000n })));
+    expect(result).toMatchObject({ kind: 'sold', soldAmount: 2_000_000n, lines: [] });
+  });
+
+  it('a second sale from another tab is refused by the lock, before its wallet opens', async () => {
+    const held = new Set<string>();
+    const locks: TabLocks = {
+      async tryHold(name, work, busy) {
+        if (held.has(name)) return busy();
+        held.add(name);
+        try {
+          return await work();
+        } finally {
+          held.delete(name);
+        }
+      },
+    };
+    const w = await saleWorld({ tabLocks: locks });
+    const review = reviewed(await w.review());
+    held.add(`net-worthless.sale.${w.viewed.address}`); // the other tab is selling
+    expect(await w.controller.confirm(w.viewed, review)).toMatchObject({ kind: 'not-signed', explanation: RUN_TEXT.saleElsewhere });
+    expect([w.wallet.calls.length, w.sent.length]).toEqual([0, 0]);
+  });
+
+  it('declined in the wallet: nothing sent, and the review cannot be used again', async () => {
+    const w = await saleWorld({ wallet: { sign: () => Promise.reject(Object.assign(new Error('User rejected the request.'), { code: 4001 })) } });
+    const review = reviewed(await w.review());
+    expect(await w.controller.confirm(w.viewed, review)).toMatchObject({ kind: 'not-signed' });
+    expect(await w.controller.confirm(w.viewed, review)).toMatchObject({ explanation: SALE_TEXT.reviewAgain });
+    expect([w.wallet.calls.length, w.sent.length]).toEqual([1, 0]);
+  });
+});

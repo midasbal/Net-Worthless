@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { ReadError, type RpcCall } from '@client/account-reader';
 import { prepareNextWave, type GateOptions, type GateResult } from '@client/simulation-gate';
 import { covers, walletRentMinimum } from '@core/funding';
+import { RUN_TEXT } from '@core/copy/run';
 import { createGateApproved } from '@core/gate/factory';
+
+import { consent, NO_TYPING } from './support/consent';
 import { blameOf } from '@core/simulation-failure';
 import { closeAccount, harvestWithheldTokensToMint, setComputeUnitLimit } from '@core/solana';
 
@@ -15,7 +18,7 @@ const gate = (c: { rpc: RpcCall }, options: GateOptions = {}, sleeps: number[] =
 const empties = (n: number, from = 0): Record<number, Token> => Object.fromEntries(Array.from({ length: n }, (_, i) => [from + i, {}]));
 const planned = (r: GateResult) => (r.kind === 'ready' ? r.wave.flatMap((c) => c.transaction.accounts.map((a) => a.address as string)) : []);
 const reads = (calls: string[]) => calls.filter((c) => c === 'getTokenAccountsByOwnerV2').length / 2;
-const burnOf = (n: number, amount: bigint) => createGateApproved({ expiresAt: Number.MAX_SAFE_INTEGER, account: account(n) as never, mint: PLAIN_MINT as never, rawAmount: amount as never, decimals: 6, program: 'token' });
+const burnOf = (n: number, amount: bigint) => consent(createGateApproved({ ask: NO_TYPING, expiresAt: Number.MAX_SAFE_INTEGER, account: account(n) as never, mint: PLAIN_MINT as never, rawAmount: amount as never, decimals: 6, program: 'token' }));
 
 describe('when all is well', () => {
   it('returns the first wave, each transaction simulated and verified, after one read', async () => {
@@ -57,11 +60,25 @@ describe('a failure is blamed on its account, and the plan is built again from a
     expect(planned(r).sort()).toEqual([account(1), account(3)].sort());
   });
 
-  it('a stale read: closed elsewhere, and holding tokens again', async () => {
-    const closed = await gate(chain(empties(3), { afterFirstRead: (s) => s.delete(1) }));
-    expect(rebuilt(closed)).toEqual([1, [{ account: account(1), reason: 'It was already closed.' }]]);
-    const refilled = await gate(chain(empties(3), { afterFirstRead: (s) => s.set(2, { amount: 1n }) }));
-    expect(rebuilt(refilled)).toEqual([1, [{ account: account(2), reason: 'It holds tokens again, so it cannot be closed. Its rent stays in the account.' }]]);
+  it('a stale read: closed elsewhere, or holding tokens again, is left out by the newer read before anything is simulated', async () => {
+    for (const [change, gone, reason] of [
+      [(s: Map<number, Token>) => void s.delete(1), 1, 'It was already closed.'],
+      [(s: Map<number, Token>) => void s.set(2, { amount: 1n }), 2, 'It holds tokens again, so it cannot be closed. Its rent stays in the account.'],
+    ] as const) {
+      const c = chain(empties(3), { afterFirstRead: change });
+      const r = await gate(c);
+      expect(rebuilt(r)).toEqual([0, [{ account: account(gone), reason }]]);
+      expect(planned(r)).toHaveLength(2);
+      // One simulation: of the plan made after the account was left out.
+      expect(c.calls.filter((m) => m === 'simulateTransaction')).toHaveLength(1);
+    }
+  });
+
+  it('a burn whose balance moved since it was approved is not simulated: it must be gated again', async () => {
+    const c = chain({ 5: { amount: 9n } }, { afterFirstRead: (s) => s.set(5, { amount: 10n }) });
+    const r = await gate(c, { burns: [burnOf(5, 9n)] });
+    expect(r).toMatchObject({ kind: 'nothing-to-do', leftOut: [{ account: account(5), reason: RUN_TEXT.checkLapsed }] });
+    expect(c.calls).not.toContain('simulateTransaction');
   });
 
   it('stops after two rebuilds when failures keep coming, and says what it had found', async () => {

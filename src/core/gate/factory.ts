@@ -1,12 +1,12 @@
 // The only way to create a `GateApproved` value. `createGateApproved` is INTERNAL: the evaluator beside this file imports it, and
 // tests may; lint forbids it to everything else (eslint.config.mjs). Each value is frozen and remembered, so that a spread copy,
 // which the type system would accept, is not an approval at run time.
-import type { GateApproved, GateApprovedFacts } from '.';
+import type { ConsentFacts, GateApproved, GateApprovedFacts } from '.';
 
 const made = new WeakSet<object>();
 
-export function createGateApproved(facts: GateApprovedFacts & { readonly expiresAt: number }): GateApproved {
-  const approval = Object.freeze({ ...facts }) as GateApproved;
+export function createGateApproved(facts: GateApprovedFacts & { readonly expiresAt: number; readonly ask: ConsentFacts }): GateApproved {
+  const approval = Object.freeze({ ...facts, ask: Object.freeze({ ...facts.ask }) }) as GateApproved;
   made.add(approval);
   return approval;
 }

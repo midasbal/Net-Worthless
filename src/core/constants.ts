@@ -199,6 +199,10 @@ export const UPSTREAM = {
 // Initial values; R1.4 may adjust them with measured evidence recorded in BUILD_NOTES.md.
 export const PRIORITY_FEE_CAP_LAMPORTS = { closeOrBurn: 50_000, swap: 500_000 } as const;
 
+// R4.3: a reviewed sale is signed only while its quote is this young and its blockhash has this many blocks left; otherwise it is
+// built and shown again.
+export const SALE = { reviewMaxAgeMs: 45_000, minBlocksLeft: 60, tokenAccountBytes: 165n } as const;
+
 // SPEC 4.6 (GAP-16): a price impact above this needs a second explicit confirmation.
 export const PRICE_IMPACT_CONFIRM_BPS = 500;
 

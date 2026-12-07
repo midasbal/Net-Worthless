@@ -4,7 +4,7 @@
 // (SPEC 4.4, A12). What a sale received is not computed here (R4.3). Sentences are provisional copy.
 import * as z from 'zod/mini';
 
-import { EXPLORER_TX_URL } from './constants';
+import { EXPLORER_TX_URL, WRAPPED_SOL_MINT } from './constants';
 import { tryParseU64 } from './money';
 import type { Purpose } from './solana';
 import { RECEIPT_TEXT } from './copy/run';
@@ -93,6 +93,11 @@ export interface ReceiptTransaction extends TransactionReport {
   readonly closed: readonly { readonly account: string; readonly lamports: bigint }[];
   readonly burned: readonly TokenAmount[];
   readonly sold: readonly TokenAmount[];
+  /**
+   * What a sale's route paid, in lamports: the wallet's change with the fee put back and with what an existing wrapped-SOL account
+   * already held taken off (the sale unwraps that too). Null for anything but a sale that went through.
+   */
+  readonly received: { readonly lamports: bigint; readonly unwrappedLamports: bigint } | null;
 }
 
 export interface Receipt {
@@ -115,7 +120,7 @@ const OVERRULED = { confirmed: RECEIPT_TEXT.overruledConfirmed, failed: RECEIPT_
 
 function entry(owner: string, report: TransactionReport, record: TransactionRecord | null): ReceiptTransaction {
   const explorerUrl = report.signature === null ? null : `${EXPLORER_TX_URL}${report.signature}`;
-  const unread: ReceiptTransaction = { ...report, explorerUrl, verified: false, feeLamports: null, walletChangeLamports: null, closed: [], burned: [], sold: [] };
+  const unread: ReceiptTransaction = { ...report, explorerUrl, verified: false, feeLamports: null, walletChangeLamports: null, closed: [], burned: [], sold: [], received: null };
   const wallet = record?.lamports.get(owner);
   if (record === null || !wallet || !report.accounts.every((a) => record.lamports.has(a))) return unread;
   // The chain's record outranks what the run believed: an "expired" one that is there did land.
@@ -140,7 +145,18 @@ function entry(owner: string, report: TransactionReport, record: TransactionReco
     closed,
     burned: report.purpose === 'swap' ? [] : left,
     sold: report.purpose === 'swap' ? left : [],
+    received: report.purpose === 'swap' && outcome === 'confirmed' ? proceeds(record, wallet.after - wallet.before) : null,
   };
+}
+
+function proceeds(record: TransactionRecord, walletChange: bigint): { lamports: bigint; unwrappedLamports: bigint } {
+  let unwrapped = 0n;
+  for (const [account, holding] of record.tokensBefore) {
+    const lamports = record.lamports.get(account);
+    // A wrapped-SOL account that was there before and is gone after: its lamports came back, and are not what the sale paid.
+    if (holding.mint === WRAPPED_SOL_MINT && lamports && lamports.after === 0n) unwrapped += lamports.before;
+  }
+  return { lamports: walletChange + record.feeLamports - unwrapped, unwrappedLamports: unwrapped };
 }
 
 export interface ReceiptInput {

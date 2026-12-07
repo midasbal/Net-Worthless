@@ -17,6 +17,8 @@ import { parseJson, retryAfterMs, sendOnce } from '@core/http';
 
 const NAME = 'jupiter-build';
 const NO_QUOTE_MESSAGE = 'Failed to get quotes';
+/** `/order` answers this when there is a market for less than was asked; `/build` is read the same way. */
+const TOO_MUCH_MESSAGE = 'Insufficient liquidity';
 
 export interface BuildRequest {
   readonly inputMint: string;
@@ -35,7 +37,8 @@ export type BuildOutcome =
       /** Display only: what Jupiter says it expects. Never a term of the sale. */
       readonly reported: { readonly inAmount: string; readonly outAmount: string; readonly otherAmountThreshold: string; readonly priceImpactPct: string };
     }
-  | { readonly kind: 'no_quote' };
+  | { readonly kind: 'no_quote' }
+  | { readonly kind: 'too_much' };
 
 const u64String = z.string().refine((s) => tryParseU64(s) !== undefined, { error: 'not a u64' });
 const reportedSchema = z.object({
@@ -78,8 +81,10 @@ export function createJupiterBuildClient(options: { readonly apiKey: string; rea
         if (raw.status >= 500) throw new UpstreamError(NAME, 'unavailable', { status: raw.status });
         const json = parseJson(NAME, raw.text, raw.status);
         if (raw.status === 400) {
-          // Only this exact answer is a verdict ("no route or not tradable", never told apart). Any other 400 is an error.
-          if (typeof json === 'object' && json !== null && (json as { error?: unknown }).error === NO_QUOTE_MESSAGE) return { kind: 'no_quote' };
+          // Only these exact answers are verdicts ("no route or not tradable", never told apart; "not this much"). Any other 400 is an error.
+          const said = typeof json === 'object' && json !== null ? (json as { error?: unknown }).error : undefined;
+          if (said === NO_QUOTE_MESSAGE) return { kind: 'no_quote' };
+          if (said === TOO_MUCH_MESSAGE) return { kind: 'too_much' };
           throw new UpstreamError(NAME, 'validation', { status: 400 });
         }
         if (raw.status !== 200) throw new UpstreamError(NAME, 'malformed_response', { status: raw.status });

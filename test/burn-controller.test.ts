@@ -9,12 +9,13 @@ import { createJupiterOrderClient } from '@client/jupiter-order';
 import { createQuoteScheduler } from '@client/quote-scheduler';
 import type { Mint } from '@core/address';
 import { planBatches } from '@core/batch-planner';
-import { requiredTexts, typedMatches, type ConsentToken } from '@core/consent';
+import { grantConsent, requiredTexts, typedMatches, type ConsentedBurn, type ConsentToken } from '@core/consent';
 import { BURN_TEXT } from '@core/copy/burn';
 import { KEEP_REASON } from '@core/copy/gate';
 import { RUN_TEXT } from '@core/copy/run';
 import { SIGN_REFUSED } from '@core/copy/wallet';
 import type { QuoteResult } from '@core/domain';
+import { createGateApproved } from '@core/gate/factory';
 import type { MarketReading } from '@core/market';
 import type { RecordReading } from '@core/market-analysis';
 import { marketFacts, type PoolHistory, type PoolRef } from '@core/market-record';
@@ -44,6 +45,8 @@ const listed = (symbol: string, usd: string, days = 120) => ({ symbol: symbol as
 interface Setup {
   listed?: Record<number, ReturnType<typeof listed>>;
   wallet?: DoubleOptions;
+  /** False: the empty accounts are left unticked. */
+  emptiesToo?: boolean;
   /** A blockhash arrives after an approval's minute is up, this many times (test-input: a slow network). */
   slowBlockhashes?: number;
 }
@@ -107,6 +110,8 @@ async function setup(tokens: Record<number, Token>, options: Setup = {}) {
   /** Opens the step, checks, and ticks the tokens named, one at a time. */
   const ticked = async (...n: number[]) => {
     controller.open(viewed, await screen());
+    // The empty accounts are a choice of their own: these tests tick it where there are any (account 7 and 8).
+    controller.tickEmpties(Object.keys(tokens).some((k) => k === '7' || k === '8') && options.emptiesToo !== false);
     await controller.check();
     for (const i of n) expect(controller.tick(mint(i), true), `tick ${i}`).toBe(true);
     const result = await controller.review();
@@ -130,7 +135,8 @@ describe('what may be ticked', () => {
     expect([w.controller.tick(mint(1), true), w.asked.length]).toEqual([false, 0]);
     await w.controller.check();
     expect(rows(w.controller).map((r) => r.slice(1))).toEqual([['offered', false], ['offered', false]]);
-    expect(Object.keys(w.controller).sort()).toEqual(['check', 'confirm', 'getState', 'open', 'review', 'subscribe', 'tick']);
+    expect(Object.keys(w.controller).sort()).toEqual(['check', 'confirm', 'getState', 'open', 'review', 'subscribe', 'tick', 'tickEmpties']);
+    expect(w.controller.getState().emptiesTicked).toBe(false);
     expect(await w.controller.review()).toEqual({ kind: 'nothing', explanation: BURN_TEXT.nothingTicked });
   });
 
@@ -151,8 +157,24 @@ describe('what may be ticked', () => {
     expect([row(w.controller, mint(1)).state, w.controller.tick(mint(1), true)]).toEqual(['kept', false]);
     const reading = await readWallet(OWNER, { rpc: w.deps.rpc, clock: w.deps.clock });
     const facts = { account: reading.accounts[0]!.address, mint: mint(1), rawAmount: reading.accounts[0]!.amount!, decimals: 6, program: 'token' as const, expiresAt: Number.MAX_SAFE_INTEGER };
-    // @ts-expect-error plain facts are not a GateApproved: only the gate makes one
+    // @ts-expect-error plain facts are not a ConsentedBurn: only consent.ts makes one, from what only the gate makes
     expect(planBatches({ reading, burns: [facts], nowMs: T0, priorityEstimate: null }).burns).toEqual([]);
+  });
+
+  it('plans a burn only with the consent stamp, which cannot be forged, copied or kept past its approval', async () => {
+    const w = await setup(held(1));
+    const reading = await readWallet(OWNER, { rpc: w.deps.rpc, clock: w.deps.clock });
+    const approval = createGateApproved({ account: reading.accounts[0]!.address, mint: mint(1), rawAmount: reading.accounts[0]!.amount!, decimals: 6, program: 'token', expiresAt: T0 + 60_000, ask: { typed: true, symbol: null } });
+    const plan = (burns: ConsentedBurn[], nowMs = T0) => planBatches({ reading, burns, nowMs, priorityEstimate: null }).burns.length;
+    // @ts-expect-error an approval alone is not a consented burn
+    expect(plan([approval])).toBe(0);
+    // @ts-expect-error nor can the type be written by hand: it carries a brand only consent.ts gives
+    const forged: ConsentedBurn = { approval };
+    expect(plan([forged])).toBe(0);
+    const grant = (text: string) => grantConsent({ approvals: [approval], ticked: [approval.mint], held: [], typed: new Map([[approval.mint, text]]) });
+    expect([grant('nope').burns, grant('nope').refused]).toEqual([[], [approval.mint]]);
+    const [stamped] = grant(tail(mint(1))).burns;
+    expect([plan([stamped!]), plan([{ ...stamped! }]), plan([stamped!], T0 + 60_000), Object.isFrozen(stamped)]).toEqual([1, 0, 0, true]);
   });
 });
 
@@ -204,6 +226,15 @@ describe('the typed confirmation (SPEC 4.5, A15)', () => {
 });
 
 describe('burning', () => {
+  it('burns one token with only its own burn and close: the empty accounts stay unless chosen', async () => {
+    const w = await setup({ ...held(1, 2), 7: {}, 8: {} }, { emptiesToo: false });
+    const review = await w.ticked(1);
+    expect([review.closeFirst, review.maxFeeLamports]).toEqual([null, 55_000n]);
+    expect(review.lines).toEqual([BURN_TEXT.fees('0.000055'), BURN_TEXT.confirmation('0.00203928')]);
+    expect(await w.controller.confirm(review, typed(review))).toMatchObject({ kind: 'done', receipt: { closedAccounts: 1 } });
+    expect(w.sentShape()).toEqual(['1 burn 1 close']);
+  });
+
   it('says what will be destroyed and returned, closes the empty accounts first, then gates again and burns', async () => {
     const w = await setup({ ...held(1), 7: {}, 8: {} });
     const review = await w.ticked(1);

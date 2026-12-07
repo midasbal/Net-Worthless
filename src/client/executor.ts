@@ -8,7 +8,7 @@ import type { BatchPlan, PlannedTransaction } from '@core/batch-planner';
 import { lastValidHeightOfSigned, mayResend, observe, type Settlement, type SignatureStatus } from '@core/confirmation';
 import { API, BATCH, EXECUTION, LIGHTHOUSE, UPSTREAM } from '@core/constants';
 import { backoffMs } from '@core/flow';
-import type { GateApproved } from '@core/gate';
+import { madeByConsent, type ConsentedBurn } from '@core/consent';
 import type { Outcome, Receipt, TransactionRecord, TransactionReport } from '@core/receipt';
 import { createLedger, isHeld, keysOf, mintKey, resumeCounts, type Pending, type RecordStore, type TabChannel } from '@core/run-record';
 import { blameOf, failedInstruction, refusalSentence } from '@core/simulation-failure';
@@ -45,8 +45,8 @@ export interface Job {
   readonly tables?: ChainLookupTables;
 }
 
-export function jobOf(t: PlannedTransaction, burns: readonly GateApproved[] = []): Job {
-  const lapses = burns.filter((b) => t.plan.burns.some((x) => x.account === b.account)).map((b) => b.expiresAt);
+export function jobOf(t: PlannedTransaction, burns: readonly ConsentedBurn[] = []): Job {
+  const lapses = burns.filter((b) => t.plan.burns.some((x) => x.account === b.approval.account)).map((b) => b.approval.expiresAt);
   return {
     ...(lapses.length > 0 ? { expiresAt: Math.min(...lapses) } : {}),
     purpose: t.purpose,
@@ -455,7 +455,7 @@ export function createExecutor(deps: ExecutorDeps) {
     return { stage, transactions, leftOut, explanation: stage === 'done' ? why : `${why} ${RUN_TEXT.signAgain}`, lapsed };
   };
 
-  async function run(viewed: ViewedWallet, burns: readonly GateApproved[], only: ReadonlySet<string> | null): Promise<RunReport> {
+  async function run(viewed: ViewedWallet, burns: readonly ConsentedBurn[], only: ReadonlySet<string> | null): Promise<RunReport> {
     const owner = viewed.address;
     const done: TransactionReport[] = [];
     const closedHere = new Set<string>();
@@ -523,7 +523,7 @@ export function createExecutor(deps: ExecutorDeps) {
       return () => void listeners.delete(listener);
     },
     /** The whole cleanup, wave by wave, from fresh reads. */
-    run: (viewed: ViewedWallet, options: { readonly burns?: readonly GateApproved[]; readonly only?: ReadonlySet<string> } = {}) => exclusive(() => run(viewed, options.burns ?? [], options.only ?? null)),
+    run: (viewed: ViewedWallet, options: { readonly burns?: readonly ConsentedBurn[]; readonly only?: ReadonlySet<string> } = {}) => exclusive(() => run(viewed, (options.burns ?? []).filter(madeByConsent), options.only ?? null)),
     /** The accounts an earlier transaction may still act on, after asking the chain again. */
     heldAccounts: async (owner: string): Promise<readonly string[]> => {
       await release(owner);

@@ -87,7 +87,7 @@ export const stateMap = (...states: (AccountState | [string, null])[]): Map<stri
 
 /** A burn the gate "approved", made with the factory the R3.4 evaluator will own (tests may use it; src may not). */
 export const approved = (facts: { account: string; mint: string; rawAmount: bigint; decimals: number; program?: 'token' | 'token-2022' }): GateApproved =>
-  createGateApproved({ program: 'token', expiresAt: Number.MAX_SAFE_INTEGER, ...facts } as GateApprovedFacts & { expiresAt: number });
+  createGateApproved({ program: 'token', expiresAt: Number.MAX_SAFE_INTEGER, ask: { typed: false, symbol: null }, ...facts } as GateApprovedFacts & { expiresAt: number; ask: { typed: boolean; symbol: null } });
 
 /** The four research transactions of the parity gate, rebuilt from the recorded accounts (same selection live and offline). */
 export function paritySelection(): { name: string; instructions: InstructionSpec[] }[] {

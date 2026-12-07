@@ -11,6 +11,8 @@ import { analyzeAccount } from '@core/closability';
 import { API, BATCH, PRIORITY_FEE_CAP_LAMPORTS, PROGRAM_IDS, WALLET_GUARD_UNITS } from '@core/constants';
 import type { TokenAccount, TokenProgramKind } from '@core/domain';
 import { createGateApproved } from '@core/gate/factory';
+
+import { consent, NO_TYPING } from './support/consent';
 import { accountStateFromRaw, assembleV0, base58Of32Bytes, clientTerms, closedAccountsOf, computeBudgetOf, decodeMintData, decodeTransaction, feeLamportsOf, fromBase64, toBase64, verifyClosePlan, writableAccountsOf, type StateMap } from '@core/solana';
 import { classifyTokenAccount, type WalletReading } from '@core/wallet-reading';
 
@@ -53,7 +55,7 @@ function account(n: number, spec: Spec = {}): TokenAccount {
   return classifyTokenAccount({ pubkey, program, chain: { owner, lamports, data }, wallet: USER, mintRead: () => ({ ok: true, mint: decoded.value }), nowMs: NOW });
 }
 
-const approve = (a: TokenAccount) => createGateApproved({ expiresAt: Number.MAX_SAFE_INTEGER, account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: a.amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program });
+const approve = (a: TokenAccount) => consent(createGateApproved({ ask: NO_TYPING, expiresAt: Number.MAX_SAFE_INTEGER, account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: a.amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program }));
 
 const reading = (accounts: readonly TokenAccount[], over: Partial<WalletReading> = {}): WalletReading => ({ owner: USER as WalletReading['owner'], ownerKind: 'wallet', solLamports: null, readAt: NOW, accounts, pages: [], consistent: true, duplicates: 0, counts: {} as WalletReading['counts'], notices: [], ...over });
 const plan = (accounts: readonly TokenAccount[], options: { burns?: readonly TokenAccount[]; estimate?: number | null } = {}) =>
@@ -239,7 +241,7 @@ describe('what is left out, and planning again', () => {
     const collectible = account(2, { amount: 1n, decimals: 0 });
     const unapproved = account(3, { amount: 5n });
     const moved = account(4, { amount: 5n });
-    const p = planBatches({ reading: reading([frozen, collectible, unapproved, moved, account(5)]), nowMs: 0, burns: [createGateApproved({ ...approve(moved), rawAmount: 4n as NonNullable<TokenAccount['amount']> })], priorityEstimate: 0 });
+    const p = planBatches({ reading: reading([frozen, collectible, unapproved, moved, account(5)]), nowMs: 0, burns: [consent(createGateApproved({ ...approve(moved).approval, rawAmount: 4n as NonNullable<TokenAccount['amount']> }))], priorityEstimate: 0 });
     expect(Object.fromEntries(p.excluded.map((e) => [e.account, e.reason]))).toEqual({ [frozen.address]: 'blocked', [collectible.address]: 'kept', [unapproved.address]: 'burn-not-approved', [moved.address]: 'burn-not-approved' });
     expect([p.totals.accounts, p.burns.length]).toEqual([1, 0]);
   });

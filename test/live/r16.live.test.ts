@@ -16,6 +16,8 @@ import { analyzeAccount } from '@core/closability';
 import { BATCH, LIGHTHOUSE } from '@core/constants';
 import type { TokenAccount } from '@core/domain';
 import { createGateApproved } from '@core/gate/factory';
+
+import { consent, NO_TYPING } from '../support/consent';
 import { blameOf } from '@core/simulation-failure';
 import { assembleV0, checkSignedAgainstPrepared, decodeTransaction, fromBase64, setComputeUnitLimit, toBase64, type InstructionSpec } from '@core/solana';
 import { createLimiter } from '@server/api/framework';
@@ -58,7 +60,7 @@ const PAYER_GUARD = hex('06040203000001000000000000000000');
 const PAYER_BALANCE_GUARD = hex('06040300bcad5600000000000403000001000000000000000000');
 const TOKEN_GUARD = hex('0a040402b0a6170000000000040300000600000000000000000508');
 
-const approve = (a: TokenAccount) => createGateApproved({ expiresAt: Number.MAX_SAFE_INTEGER, account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: a.amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program });
+const approve = (a: TokenAccount) => consent(createGateApproved({ ask: NO_TYPING, expiresAt: Number.MAX_SAFE_INTEGER, account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: a.amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program }));
 const assemble = (instructions: readonly InstructionSpec[], feePayer: string) => assembleV0({ feePayer, blockhash: BLOCKHASH, lastValidBlockHeight: 1n, instructions });
 
 describe('R1.6 live: the 900-byte plan, and a guarded transaction', { timeout: 300_000 }, () => {

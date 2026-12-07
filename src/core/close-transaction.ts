@@ -5,11 +5,12 @@
 import { analyzeAccount } from './closability';
 import { BATCH } from './constants';
 import type { TokenAccount } from './domain';
-import { usableApproval, type GateApproved } from './gate';
+import { madeByConsent, usableConsent, type ConsentedBurn } from './consent';
+import type { GateApproved } from './gate';
 import { assembleV0, burnChecked, closeAccount, harvestWithheldTokensToMint, setComputeUnitLimit, setComputeUnitPrice, setLoadedAccountsDataSizeLimit, type ClosePlan, type InstructionSpec } from './solana';
 
 export type CloseRefusal = 'empty' | 'too-many' | 'too-large' | 'duplicate' | 'not-the-users' | 'wrong-outcome' | 'burn-mismatch'
-  /** The approval is stale, or was not made by the burn gate. */
+  /** The approval is stale or was not made by the burn gate, or the person's consent was not stamped on it. */
   | 'burn-not-approved';
 
 /** A group of accounts that must not become a transaction: a fault in the caller, named by a fixed code. */
@@ -40,14 +41,15 @@ export interface CloseTransaction {
 
 /**
  * Without `burns`, every account must be one the analysis closes; with them, one it burns and closes, each with the burn the gate
- * approved for exactly its balance. The user is fee payer, authority and the destination of the rent.
+ * approved for exactly its balance and the person consented to. The user is fee payer, authority and the destination of the rent.
  */
-export function closeTransaction(user: string, accounts: readonly TokenAccount[], burns: readonly GateApproved[] = [], nowMs: number = Number.POSITIVE_INFINITY): CloseTransaction {
+export function closeTransaction(user: string, accounts: readonly TokenAccount[], burns: readonly ConsentedBurn[] = [], nowMs: number = Number.POSITIVE_INFINITY): CloseTransaction {
   const purpose = burns.length > 0 ? 'burn-close' : 'close';
   if (accounts.length === 0) throw new CloseTransactionError('empty');
   if (accounts.length > (purpose === 'close' ? BATCH.maxClosesPerTransaction : BATCH.maxBurnClosePairsPerTransaction)) throw new CloseTransactionError('too-many');
   if (new Set(accounts.map((a) => a.address)).size !== accounts.length) throw new CloseTransactionError('duplicate');
   if (purpose === 'burn-close' && burns.length !== accounts.length) throw new CloseTransactionError('burn-mismatch');
+  if (!burns.every(madeByConsent)) throw new CloseTransactionError('burn-not-approved');
 
   const approved: GateApproved[] = [];
   const harvestSources = new Map<string, string[]>();
@@ -56,9 +58,10 @@ export function closeTransaction(user: string, accounts: readonly TokenAccount[]
     const { closability } = analyzeAccount(account);
     if ((closability.kind !== 'close' && closability.kind !== 'burn-close') || closability.kind !== purpose) throw new CloseTransactionError('wrong-outcome');
     if (purpose === 'burn-close') {
-      const burn = burns.find((b) => b.account === account.address);
-      if (!burn || burn.mint !== account.mint || burn.rawAmount !== account.amount || burn.decimals !== account.decimals || burn.program !== account.program) throw new CloseTransactionError('burn-mismatch');
-      if (!usableApproval(burn, nowMs)) throw new CloseTransactionError('burn-not-approved');
+      const consented = burns.find((b) => b.approval.account === account.address);
+      const burn = consented?.approval;
+      if (!consented || !burn || burn.mint !== account.mint || burn.rawAmount !== account.amount || burn.decimals !== account.decimals || burn.program !== account.program) throw new CloseTransactionError('burn-mismatch');
+      if (!usableConsent(consented, nowMs)) throw new CloseTransactionError('burn-not-approved');
       approved.push(burn);
     }
     if (closability.harvest && account.mint !== null) harvestSources.set(account.mint, [...(harvestSources.get(account.mint) ?? []), account.address]);

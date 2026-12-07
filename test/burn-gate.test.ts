@@ -22,6 +22,7 @@ import { SOL_MINT } from '@core/sellable';
 import { E1, e1Verdict } from './support/e1-gate';
 import { loadFixture } from './support/fixtures';
 import { addressFrom } from './support/token-bytes';
+import { consent } from './support/consent';
 
 const DAY = 86_400;
 const d = parseDecimal;
@@ -265,19 +266,20 @@ describe('an approval', () => {
     return v.approvals[0]!;
   };
   const held = account();
-  const plan = (burns: GateApproved[], nowMs?: number) => planBatches({ reading: { owner: OWNER, ownerKind: 'wallet', accounts: [held] } as never, burns, ...(nowMs === undefined ? {} : { nowMs }), priorityEstimate: 0 }).burns.length;
+  // Each stamped with the consent it asks for: what is judged here is the approval.
+  const plan = (approvals: GateApproved[], nowMs?: number) => planBatches({ reading: { owner: OWNER, ownerKind: 'wallet', accounts: [held] } as never, burns: approvals.map(consent), ...(nowMs === undefined ? {} : { nowMs }), priorityEstimate: 0 }).burns.length;
 
   it('lapses 60 seconds after the older of its quote and its account reading', () => {
     const approval = approve();
     expect(approval.expiresAt).toBe(NOW - 20_000 + 60_000);
     expect([plan([approval], NOW), plan([approval], NOW + 39_999), plan([approval], NOW + 40_000)]).toEqual([1, 1, 0]);
-    expect(closeTransaction(OWNER, [held], [approval], NOW).purpose).toBe('burn-close');
-    expect(() => closeTransaction(OWNER, [held], [approval], NOW + 40_000)).toThrow('burn-not-approved');
+    expect(closeTransaction(OWNER, [held], [consent(approval)], NOW).purpose).toBe('burn-close');
+    expect(() => closeTransaction(OWNER, [held], [consent(approval)], NOW + 40_000)).toThrow('burn-not-approved');
   });
 
   it('is nothing without a clock', () => {
     expect(plan([approve()])).toBe(0);
-    expect(() => closeTransaction(OWNER, [held], [approve()])).toThrow('burn-not-approved');
+    expect(() => closeTransaction(OWNER, [held], [consent(approve())])).toThrow('burn-not-approved');
   });
 
   it('read back from storage, or sent from another tab, is not an approval', () => {

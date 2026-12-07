@@ -46,6 +46,7 @@ export interface SaleBuild {
 export async function buildSale(request: BuildRequest, deps: SaleBuildDeps): Promise<SaleBuild> {
   const outcome = await deps.build(request);
   if (outcome.kind === 'no_quote') throw new ApiError('no_quote');
+  if (outcome.kind === 'too_much') throw new ApiError('not_all_at_once');
   const { parts, tableAddresses } = outcome;
   if (tableAddresses.length > API.maxLookupTablesRead) throw new UpstreamError('jupiter-build', 'malformed_response');
 

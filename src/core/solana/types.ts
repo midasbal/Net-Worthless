@@ -117,6 +117,7 @@ export type ViolationCode =
   | 'temporary_account_not_closed'
   | 'route_amount_mismatch'
   | 'route_minimum_below_agreed'
+  | 'route_slippage_mismatch'
   | 'route_fee_not_neutral'
   | 'route_source_mint_mismatch'
   | 'route_destination_mint_mismatch'

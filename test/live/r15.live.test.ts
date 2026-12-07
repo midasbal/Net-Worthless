@@ -14,6 +14,8 @@ import { yieldToBrowser } from '@client/yield-to-browser';
 import { PROGRAM_IDS, RENT_SYSVAR } from '@core/constants';
 import { covers, walletRentMinimum } from '@core/funding';
 import { createGateApproved } from '@core/gate/factory';
+
+import { consent, NO_TYPING } from '../support/consent';
 import { planBatches } from '@core/batch-planner';
 import { classifyTokenAccount, countAccounts, type MintRead, type WalletReading } from '@core/wallet-reading';
 import { assembleV0, base58Of32Bytes, closeAccount, decodeMintData, fromBase64, tokenProgramOf, setComputeUnitLimit, setComputeUnitPrice, toBase64 } from '@core/solana';
@@ -131,7 +133,7 @@ describe('R1.5 live: the gate against the real chain', { timeout: 300_000 }, () 
       data[108] = 1;
     });
     const mint = (recordedOthers.get(toMint(FROZEN.pubkey)) as Recorded['account']).data[0];
-    const approval = createGateApproved({ expiresAt: Number.MAX_SAFE_INTEGER, account: FROZEN.pubkey as never, mint: toMint(FROZEN.pubkey) as never, rawAmount: amountOf(bytesOf(FROZEN.pubkey)) as never, decimals: fromBase64(mint)[44] as number, program: 'token' });
+    const approval = createGateApproved({ ask: NO_TYPING, expiresAt: Number.MAX_SAFE_INTEGER, account: FROZEN.pubkey as never, mint: toMint(FROZEN.pubkey) as never, rawAmount: amountOf(bytesOf(FROZEN.pubkey)) as never, decimals: fromBase64(mint)[44] as number, program: 'token' });
     // The re-read is answered from the recording too (the account as it really is: frozen), to spend no calls on the whole wallet.
     let reading = 0;
     const real = recordedAccounts.find((r) => r.pubkey === FROZEN.pubkey) as Recorded;
@@ -147,7 +149,7 @@ describe('R1.5 live: the gate against the real chain', { timeout: 300_000 }, () 
       if (body['method'] === 'simulateTransaction') errors.push((answer as { value: { err: unknown } }).value.err);
       return answer;
     };
-    const result = await gate(USER, rpc, { burns: [approval] });
+    const result = await gate(USER, rpc, { burns: [consent(approval)] });
     note(`frozen burn: simulation errors ${JSON.stringify(errors)}; ${summary(result)}; calls so far ${used()}`);
     expect(JSON.stringify(errors)).toContain('"Custom":17');
     expect(result).toMatchObject({ kind: 'nothing-to-do', rebuilds: 1 });

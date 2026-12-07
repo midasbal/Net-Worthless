@@ -6,6 +6,8 @@ import { closeTransaction, type CloseTransaction } from '@core/close-transaction
 import { BATCH, PROGRAM_IDS } from '@core/constants';
 import type { TokenAccount } from '@core/domain';
 import { createGateApproved } from '@core/gate/factory';
+
+import { consent, NO_TYPING } from './support/consent';
 import { accountStateFromRaw, assembleV0, base58Of32Bytes, clientTerms, decodeMintData, decodeTransaction, fromBase64, setComputeUnitLimit, setComputeUnitPrice, verifyClosePlan, verifyForRelay, type StateMap } from '@core/solana';
 import { classifyTokenAccount } from '@core/wallet-reading';
 import { sendInput } from '@server/api/inputs';
@@ -38,7 +40,7 @@ function account(n: number, spec: Spec = {}): TokenAccount {
 }
 
 const approve = (a: TokenAccount, amount = a.amount as bigint) =>
-  createGateApproved({ expiresAt: Number.MAX_SAFE_INTEGER, account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program });
+  consent(createGateApproved({ ask: NO_TYPING, expiresAt: Number.MAX_SAFE_INTEGER, account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program }));
 
 const assemble = (instructions: CloseTransaction['instructions']) => assembleV0({ feePayer: USER, blockhash: BLOCKHASH, lastValidBlockHeight: 1n, instructions });
 const verdict = (t: CloseTransaction) => verifyForRelay(decodeTransaction(assemble(t.instructions).bytes), { purpose: t.purpose, user: USER, plan: clientTerms(t.plan) });

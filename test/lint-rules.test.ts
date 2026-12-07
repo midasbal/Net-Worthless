@@ -40,13 +40,15 @@ describe('money and import lint rules', { timeout: 60_000 }, () => {
     expect(await messages('src/core/solana/seeded.ts', "import Big from 'big.js'; export const a = Big;")).not.toEqual([]);
   });
 
-  it('forbids type assertions into the GateApproved and ClientTerms brands outside their defining files', async () => {
+  it('forbids type assertions into the GateApproved, ClientTerms and ConsentedBurn brands outside their defining files', async () => {
     const gate = "import type { GateApproved } from '@core/gate'; export const a = (x: unknown) => x as GateApproved;";
     const terms = "import type { ClientTerms } from '@core/solana'; export const a = (x: { n: number }) => x as ClientTerms<{ n: number }>;";
     const angle = "import type { GateApproved } from '@core/gate'; export const a = (x: unknown) => <GateApproved>x;";
     for (const path of ['src/core/seeded.ts', 'src/server/seeded.ts', 'src/client/seeded.ts', 'src/ui/seeded.ts', 'test/seeded.ts']) {
       expect(await messages(path, gate), `${path} gate`).not.toEqual([]);
       expect(await messages(path, terms), `${path} terms`).not.toEqual([]);
+      const consented = "import type { ConsentedBurn } from '@core/consent'; export const a = (x: unknown) => x as ConsentedBurn;";
+      expect(await messages(path, consented), `${path} consent`).not.toEqual([]);
     }
     expect(await messages('src/core/seeded.ts', angle)).not.toEqual([]);
     expect(await messages('src/core/gate/factory.ts', gate)).toEqual([]);

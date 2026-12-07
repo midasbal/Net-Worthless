@@ -8,15 +8,15 @@ const RENT_BYTES = 17;
 /** Every account is charged for this many bytes besides its data. */
 const ACCOUNT_OVERHEAD = 128n;
 
-/** The rent-exempt minimum of an account with no data (a wallet), from the sysvar's bytes; null if they cannot be read. */
-export function walletRentMinimum(rentSysvar: Uint8Array): bigint | null {
+/** The rent-exempt minimum of an account of `dataBytes` (none: a wallet), from the sysvar's bytes; null if they cannot be read. */
+export function walletRentMinimum(rentSysvar: Uint8Array, dataBytes = 0n): bigint | null {
   if (rentSysvar.length !== RENT_BYTES) return null;
   const view = new DataView(rentSysvar.buffer, rentSysvar.byteOffset, rentSysvar.byteLength);
   const perByteYear = view.getBigUint64(0, true);
   const years = view.getFloat64(8, true);
   if (!Number.isFinite(years) || years <= 0 || perByteYear === 0n) return null;
   // The runtime's own rule: (128 x per byte-year) x threshold, cut to a whole lamport.
-  return BigInt(floorTo(mul(fromInteger(ACCOUNT_OVERHEAD * perByteYear), fromDoubleExact(years)), 0).toFixed());
+  return BigInt(floorTo(mul(fromInteger((ACCOUNT_OVERHEAD + dataBytes) * perByteYear), fromDoubleExact(years)), 0).toFixed());
 }
 
 /**

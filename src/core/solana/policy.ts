@@ -30,6 +30,23 @@ type KnownProgram = (typeof PROGRAM_IDS)[keyof typeof PROGRAM_IDS];
 const ROUTE_V2 = { discriminator: [209, 152, 83, 147, 124, 254, 216, 233], argumentsBytes: 8 + 1 + 8 + 8 + 2 + 2 + 2, planLengthBytes: 4, minAccounts: 12 } as const;
 const ROUTE_ACCOUNT = { user: 1, source: 2, destination: 5, sourceMint: 6, destinationMint: 7, sourceTokenProgram: 8, destinationTokenProgram: 9 } as const;
 
+/** What a route instruction itself says it will do. The screen shows these, from the checked bytes, never a server's report. */
+export interface RouteArguments {
+  readonly inAmount: bigint;
+  readonly quotedOutAmount: bigint;
+  readonly slippageBps: number;
+  /** Steps in the route plan. */
+  readonly steps: number;
+}
+
+/** The arguments of the one route instruction this app understands; null if there is not exactly one. */
+export function routeArgumentsOf(tx: DecodedTransaction): RouteArguments | null {
+  const routes = tx.instructions.filter((i) => i.programId === PROGRAM_IDS.jupiterV6);
+  const data = routes[0]?.data;
+  if (routes.length !== 1 || !data || !startsWith(data, ROUTE_V2.discriminator) || data.length < ROUTE_V2.argumentsBytes + ROUTE_V2.planLengthBytes) return null;
+  return { inAmount: u64(data, 9), quotedOutAmount: u64(data, 17), slippageBps: u16(data, 25), steps: new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(ROUTE_V2.argumentsBytes, true) };
+}
+
 export interface ClosePolicyOptions {
   readonly user: string;
   readonly purpose: 'close' | 'burn-close';

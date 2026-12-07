@@ -2,22 +2,22 @@
 // read the wallet, plan, see that the fees can be paid, simulate and verify each one. A failure is mapped to the accounts it means,
 // the wallet is read again and the plan built again without them, at most twice. Nothing it returns as `ready` has failed any
 // check; nothing here signs or sends. Sentences are provisional copy.
-import { planBatchesInSteps, type BatchPlan, type PlanProgress } from '@core/batch-planner';
+import { planBatchesInSteps, type BatchPlan, type PlannedTransaction, type PlanProgress } from '@core/batch-planner';
 import { analyzeAccount } from '@core/closability';
 import { BATCH, RENT_SYSVAR, UPSTREAM } from '@core/constants';
 import { backoffMs } from '@core/flow';
 import { covers, fundingFor, walletRentMinimum } from '@core/funding';
-import type { GateApproved } from '@core/gate';
+import { madeByConsent, type ConsentedBurn } from '@core/consent';
 import type { Clock, Random, Sleep } from '@core/io';
 import { fromBaseUnits, tryParseU64 } from '@core/money';
 import { blameOf, refusalSentence } from '@core/simulation-failure';
-import { fromBase64 } from '@core/solana';
+import { accountStateFromRaw, base58Of32Bytes, fromBase64 } from '@core/solana';
 import type { WalletReading } from '@core/wallet-reading';
 
 import { ReadError, readWallet, type RpcCall } from './account-reader';
-import { checkTransaction, priorityEstimate, readRows, writableOf, type CheckedTransaction } from './plan-check';
+import { checkTransaction, priorityEstimate, readRows, writableOf, type CheckedTransaction, type Rows } from './plan-check';
 import { RENT_STAYS } from '@core/copy/accounts';
-import { ALREADY_CLOSED, needsSol, PLAN_NOTICE, RUN_TEXT, STOPPED_TEXT } from '@core/copy/run';
+import { ALREADY_CLOSED, needsSol, PLAN_NOTICE, REFUSAL_TEXT, RUN_TEXT, STOPPED_TEXT } from '@core/copy/run';
 
 export interface LeftOut {
   readonly account: string;
@@ -49,7 +49,7 @@ export interface GateDeps {
 }
 
 export interface GateOptions {
-  readonly burns?: readonly GateApproved[];
+  readonly burns?: readonly ConsentedBurn[];
   /** The accounts that may be planned, chosen from each new reading (R4.1); all of them when absent. */
   readonly only?: (reading: WalletReading) => ReadonlySet<string>;
   readonly leftOut?: readonly LeftOut[];
@@ -97,6 +97,24 @@ function reasonFor(blamed: Blamed, reading: WalletReading | null): string {
   return analysis && (analysis.closability.kind === 'blocked' || analysis.closability.kind === 'keep') ? analysis.explanation : `${refusalSentence(blamed.code)} ${RENT_STAYS}`;
 }
 
+/**
+ * The newest look at what a wave writes, taken just before simulating: a planned account that has gone, or whose balance is not the
+ * one it was planned with, is left out before it goes any further (R4.3). Only what a balance shows; the rest is the simulation's.
+ */
+function movedSince(wave: readonly PlannedTransaction[], rows: Rows): { readonly account: string; readonly reason: string }[] {
+  return wave.flatMap((t) =>
+    t.accounts.flatMap((a) => {
+      const row = rows.get(a.address);
+      if (!row) return [{ account: a.address as string, reason: ALREADY_CLOSED }];
+      const token = accountStateFromRaw({ address: a.address, lamports: 0n, owner: row.owner, data: fromBase64(row.data[0]), decodeAddress: base58Of32Bytes }).token;
+      if (token && token.amount === a.amount) return [];
+      const said = a.amount === 0n && token && token.amount > 0n ? REFUSAL_TEXT.holdsTokens : REFUSAL_TEXT.changed;
+      // For a burn the approval no longer matches: it is gated again, as after a lapse.
+      return [{ account: a.address as string, reason: t.purpose === 'burn-close' ? RUN_TEXT.checkLapsed : `${said} ${RENT_STAYS}` }];
+    }),
+  );
+}
+
 export async function prepareNextWave(owner: string, deps: GateDeps, options: GateOptions = {}): Promise<GateResult> {
   const rpc = withRetries(deps.rpc, deps);
   const allowed = options.rebuildsAllowed ?? BATCH.maxReplansPerRun;
@@ -119,12 +137,18 @@ export async function prepareNextWave(owner: string, deps: GateDeps, options: Ga
         { pause: deps.pause, ...(options.onProgress ? { onProgress: options.onProgress } : {}) },
       );
       // A burn that was asked for and is not planned is said, never dropped in silence: the approval lapsed or the account moved.
-      const asked = new Set((options.burns ?? []).map((b) => b.account as string));
+      const asked = new Set((options.burns ?? []).filter(madeByConsent).map((b) => b.approval.account as string));
       for (const e of plan.excluded) if (e.reason === 'burn-not-approved' && asked.has(e.account)) leftOut.set(e.account, RUN_TEXT.checkLapsed);
       const wave = plan.waves[0];
       if (!wave) return { kind: 'nothing-to-do', plan, ...common() };
 
       const rows = await readRows(rpc, [...writableOf(wave), RENT_SYSVAR]);
+      const moved = movedSince(wave, rows);
+      if (moved.length > 0) {
+        // Planned again without them. Not counted as a re-plan: nothing was refused, and each pass leaves more out.
+        for (const m of moved) leftOut.set(m.account, m.reason);
+        continue;
+      }
       const sysvar = rows.get(RENT_SYSVAR);
       const rentMinimum = sysvar ? walletRentMinimum(fromBase64(sysvar.data[0])) : null;
       const walletRow = rows.get(owner);

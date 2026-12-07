@@ -1,6 +1,10 @@
 // R4.2: what has to be typed before a token is burned (SPEC 4.5, A15; planning/R42_DESIGN.md). Pure. Typing shows that the person
 // knows which token they are destroying, so the text is the token's symbol only when that symbol says which one it is.
+// R4.3: the one place a `ConsentedBurn` is made, and a transaction is planned from nothing else. The type shows that this check ran
+// on the gate's own facts; it cannot show who did the typing.
 import type { Mint } from './address';
+import type { Brand } from './brand';
+import { usableApproval, type GateApproved } from './gate';
 import type { UntrustedText } from './untrusted-text';
 
 export interface ConsentToken {
@@ -46,4 +50,39 @@ export function typedMatches(required: RequiredText, typed: string | undefined):
   if (required === null) return true;
   if (typed === undefined) return false;
   return required.kind === 'symbol' ? normalised(typed) === normalised(required.text) : typed.normalize('NFKC').trim() === required.text;
+}
+
+/** A burn the gate approved and for which the person's consent was checked. */
+export type ConsentedBurn = Brand<{ readonly approval: GateApproved }, 'ConsentedBurn'>;
+
+const stamped = new WeakSet<object>();
+
+/** Whether this very value was made here; anything else handed to a builder is not a burn at all. */
+export const madeByConsent = (burn: ConsentedBurn): boolean => stamped.has(burn);
+
+/** Made here, and its approval not yet stale at `nowMs`: a copy, or one read back from storage, is not. */
+export const usableConsent = (burn: ConsentedBurn, nowMs: number): boolean => stamped.has(burn) && usableApproval(burn.approval, nowMs);
+
+/**
+ * Stamps the approvals whose token was typed as asked; the others are named in `refused`. `ticked` is every token the person chose
+ * (two that end alike need more characters), `held` every token of the wallet with the symbol CoinGecko gives it.
+ */
+export function grantConsent(input: {
+  readonly approvals: readonly GateApproved[];
+  readonly ticked: readonly Mint[];
+  readonly held: readonly { readonly mint: Mint; readonly symbol: UntrustedText | null }[];
+  readonly typed: ReadonlyMap<Mint, string>;
+}): { readonly burns: readonly ConsentedBurn[]; readonly refused: readonly Mint[] } {
+  const asked = new Map(input.approvals.map((a) => [a.mint, { mint: a.mint, symbol: a.ask.symbol, typed: a.ask.typed }]));
+  const others = input.ticked.filter((mint) => !asked.has(mint)).map((mint) => ({ mint, symbol: null, typed: false }));
+  const required = requiredTexts([...asked.values(), ...others], input.held);
+  const refused = [...asked.keys()].filter((mint) => !typedMatches(required.get(mint) ?? null, input.typed.get(mint)));
+  const burns = input.approvals
+    .filter((a) => !refused.includes(a.mint))
+    .map((approval) => {
+      const burn = Object.freeze({ approval }) as ConsentedBurn;
+      stamped.add(burn);
+      return burn;
+    });
+  return { burns, refused };
 }

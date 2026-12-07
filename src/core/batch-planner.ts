@@ -7,7 +7,7 @@ import { analyzeAccount } from './closability';
 import { closeTransaction, CloseTransactionError, computeBudgetInstructions, PLACEHOLDER_BLOCKHASH, type CloseTransaction } from './close-transaction';
 import { API, BATCH, COMPUTE_UNIT_ALLOWANCE, PRIORITY_FEE_CAP_LAMPORTS, WALLET_GUARD_UNITS, WALLET_LIMIT_RAISE } from './constants';
 import type { EpochMs, TokenAccount } from './domain';
-import { usableApproval, type GateApproved } from './gate';
+import { madeByConsent, usableConsent, type ConsentedBurn } from './consent';
 import { assembleV0, decodeTransaction, feeLamportsOf, priorityFeeLamports, type ClosePlan, type InstructionSpec } from './solana';
 import { runPausing, runToEnd } from './steps';
 import type { WalletReading } from './wallet-reading';
@@ -103,7 +103,7 @@ const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const richestFirst = (a: TokenAccount, b: TokenAccount): number => ((a.lamports ?? 0n) === (b.lamports ?? 0n) ? byText(a.address, b.address) : (a.lamports ?? 0n) > (b.lamports ?? 0n) ? -1 : 1);
 
 /** The transaction of this group if it is one: within the count caps, the byte limit and what the simulate route can report on. */
-function transactionOf(user: string, group: readonly TokenAccount[], burns: ReadonlyMap<string, GateApproved>, nowMs: number): CloseTransaction | null {
+function transactionOf(user: string, group: readonly TokenAccount[], burns: ReadonlyMap<string, ConsentedBurn>, nowMs: number): CloseTransaction | null {
   const approvals = group.flatMap((a) => burns.get(a.address) ?? []);
   try {
     const t = closeTransaction(user, group, approvals, nowMs);
@@ -131,7 +131,7 @@ const ACCOUNTS_PER_STEP = 500;
  *
  * A generator: it gives `null` wherever the work may be interrupted, and a group of accounts once nothing more will join it.
  */
-function* pack(user: string, accounts: readonly TokenAccount[], burns: ReadonlyMap<string, GateApproved>, nowMs: number): Generator<TokenAccount[] | null, void, void> {
+function* pack(user: string, accounts: readonly TokenAccount[], burns: ReadonlyMap<string, ConsentedBurn>, nowMs: number): Generator<TokenAccount[] | null, void, void> {
   const feeGroups = new Map<string, TokenAccount[]>();
   const singles: TokenAccount[] = [];
   for (const [n, account] of [...accounts].sort(richestFirst).entries()) {
@@ -198,7 +198,7 @@ const chunks = <T>(list: readonly T[], size: number): T[][] => Array.from({ leng
 
 export interface PlanInput {
   readonly reading: WalletReading;
-  readonly burns?: readonly GateApproved[];
+  readonly burns?: readonly ConsentedBurn[];
   /** Now (epoch ms), against which approvals are judged. Without it every approval is stale and nothing is burned. */
   readonly nowMs?: number;
   readonly priorityEstimate: number | null;
@@ -212,11 +212,11 @@ function* planSteps(input: PlanInput): Generator<PlanProgress, BatchPlan, void> 
   const { reading, priorityEstimate } = input;
   const user = reading.owner;
   const nowMs = input.nowMs ?? Number.POSITIVE_INFINITY;
-  const approvals = new Map((input.burns ?? []).map((b) => [b.account as string, b]));
+  const approvals = new Map((input.burns ?? []).filter(madeByConsent).map((b) => [b.approval.account as string, b]));
   const excluded: { account: Address; reason: ExclusionReason }[] = [];
   const toClose: TokenAccount[] = [];
   const toBurn: TokenAccount[] = [];
-  const approved = new Map<string, GateApproved>();
+  const approved = new Map<string, ConsentedBurn>();
   for (const [n, account] of reading.accounts.entries()) {
     if (n % ACCOUNTS_PER_STEP === 0) yield { done: 0, total: reading.accounts.length };
     const { closability } = analyzeAccount(account);
@@ -227,18 +227,19 @@ function* planSteps(input: PlanInput): Generator<PlanProgress, BatchPlan, void> 
     else if (input.leaveOut?.has(account.address)) out('failed-simulation');
     else if (closability.kind === 'close') toClose.push(account);
     else if (closability.kind === 'burn-close') {
-      const burn = approvals.get(account.address);
+      const consented = approvals.get(account.address);
+      const burn = consented?.approval;
       // An approval is for one balance of one account: if either moved, it is not an approval any more.
-      if (burn && usableApproval(burn, nowMs) && burn.mint === account.mint && burn.rawAmount === account.amount && burn.decimals === account.decimals && burn.program === account.program) {
+      if (consented && burn && usableConsent(consented, nowMs) && burn.mint === account.mint && burn.rawAmount === account.amount && burn.decimals === account.decimals && burn.program === account.program) {
         toBurn.push(account);
-        approved.set(account.address, burn);
+        approved.set(account.address, consented);
       } else out('burn-not-approved');
     } else out(closability.kind === 'blocked' ? 'blocked' : 'kept');
   }
 
   const total = toClose.length + toBurn.length;
   let done = 0;
-  function* build(purpose: 'close' | 'burn-close', accounts: readonly TokenAccount[], burns: ReadonlyMap<string, GateApproved>): Generator<PlanProgress, PlannedTransaction[], void> {
+  function* build(purpose: 'close' | 'burn-close', accounts: readonly TokenAccount[], burns: ReadonlyMap<string, ConsentedBurn>): Generator<PlanProgress, PlannedTransaction[], void> {
     const built: PlannedTransaction[] = [];
     for (const group of pack(user, accounts, burns, nowMs)) {
       if (group !== null) {

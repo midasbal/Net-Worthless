@@ -14,6 +14,7 @@ import {
   getAddressEncoder,
   getBase64Decoder,
   getBase64Encoder,
+  getProgramDerivedAddress,
   getTransactionEncoder,
   pipe,
   setTransactionMessageFeePayer,
@@ -130,3 +131,10 @@ export const isSerializedSizeWithin = (assembled: AssembledTransaction, limit: n
 
 /** The 32 bytes behind an address string (test support and lookup-table writers). */
 export const bytesOfAddress = (value: string): Uint8Array => Uint8Array.from(getAddressEncoder().encode(address(value)));
+
+/** The wallet's associated token account for a mint: the one account Jupiter sells from and pays into. */
+export async function associatedTokenAddress(owner: string, mint: string, program: TokenProgramName): Promise<string> {
+  const encoder = getAddressEncoder();
+  const seeds = [owner, programIdOf(program), mint].map((value) => encoder.encode(address(value)));
+  return (await getProgramDerivedAddress({ programAddress: address(PROGRAM_IDS.associatedToken), seeds }))[0];
+}

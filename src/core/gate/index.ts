@@ -5,6 +5,7 @@ import type { Address, Mint } from '../address';
 import type { Brand } from '../brand';
 import type { MarketDataState, QuoteResult } from '../domain';
 import type { BaseUnits } from '../money';
+import type { UntrustedText } from '../untrusted-text';
 
 /** The facts of one burn. The relay sees these only: the server can neither run the gate nor make an approval. */
 export interface GateApprovedFacts {
@@ -16,7 +17,15 @@ export interface GateApprovedFacts {
   readonly program: 'token' | 'token-2022';
 }
 
-export type GateApproved = Brand<GateApprovedFacts & { /** Epoch ms from which it is stale. */ readonly expiresAt: number }, 'GateApproved'>;
+/** What the gate found about asking the person (SPEC 4.5): the consent stamp is judged against this, not against a caller's word. */
+export interface ConsentFacts {
+  /** Typing is required: worth $1 or more, or of unknown value. */
+  readonly typed: boolean;
+  /** CoinGecko's symbol; null when it has none, as for an unlisted token. */
+  readonly symbol: UntrustedText | null;
+}
+
+export type GateApproved = Brand<GateApprovedFacts & { /** Epoch ms from which it is stale. */ readonly expiresAt: number; readonly ask: ConsentFacts }, 'GateApproved'>;
 
 /**
  * The quote condition of the burn gate, for a token CoinGecko answered about (a row, or none): Jupiter's plain "no quote"

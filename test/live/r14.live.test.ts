@@ -14,6 +14,8 @@ import { analyzeAccount } from '@core/closability';
 import { BATCH } from '@core/constants';
 import type { TokenAccount } from '@core/domain';
 import { createGateApproved } from '@core/gate/factory';
+
+import { consent, NO_TYPING } from '../support/consent';
 import { fromBaseUnits } from '@core/money';
 import { createLimiter } from '@server/api/framework';
 import { createApiRoutes } from '@server/api/routes';
@@ -58,7 +60,7 @@ const routes = createApiRoutes({
 });
 const rpc = createRpcCall({ fetch: (_url, init) => routes.rpc(new Request('https://app.test/api/rpc', init)), origin: '' });
 
-const approve = (a: TokenAccount) => createGateApproved({ expiresAt: Number.MAX_SAFE_INTEGER, account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: a.amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program });
+const approve = (a: TokenAccount) => consent(createGateApproved({ ask: NO_TYPING, expiresAt: Number.MAX_SAFE_INTEGER, account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: a.amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program }));
 const sol = (lamports: bigint) => fromBaseUnits(lamports, 9).toFixed();
 const withheld = (a: TokenAccount) => a.accountExtensions.some((e) => e.kind === 'transferFeeAmount' && e.withheldAmount > 0n);
 const hooked = (a: TokenAccount) => a.accountExtensions.some((e) => e.kind === 'transferHookAccount');

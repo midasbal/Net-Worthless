@@ -30,6 +30,7 @@ export type ApiErrorCode =
   | 'rpc_error'
   | 'rejected'
   | 'no_quote'
+  | 'not_all_at_once'
   | 'simulation_failed'
   | 'internal';
 
@@ -51,6 +52,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   rpc_error: 502,
   rejected: 422,
   no_quote: 422,
+  not_all_at_once: 422,
   simulation_failed: 422,
   internal: 500,
 };

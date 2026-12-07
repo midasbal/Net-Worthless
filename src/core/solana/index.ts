@@ -1,6 +1,6 @@
 // The transaction toolkit (roadmap R0.6). The only module that imports Solana libraries (lint-enforced); nothing it
 // exports carries a library type.
-export { assembleV0, base58Of32Bytes, burnChecked, bytesOfAddress, closeAccount, fromBase64, harvestWithheldTokensToMint, isSerializedSizeWithin, setComputeUnitLimit, setComputeUnitPrice, setLoadedAccountsDataSizeLimit, toBase64 } from './builders';
+export { assembleV0, associatedTokenAddress, base58Of32Bytes, burnChecked, bytesOfAddress, closeAccount, fromBase64, harvestWithheldTokensToMint, isSerializedSizeWithin, setComputeUnitLimit, setComputeUnitPrice, setLoadedAccountsDataSizeLimit, toBase64 } from './builders';
 export type { AssembleInput } from './builders';
 export { ADDRESS_LOOKUP_TABLE_PROGRAM, DecodeError, decodeTransaction, LookupTableError, lookupTablesFromAccounts } from './decode';
 export { accountStateFromRaw } from './delta';
@@ -20,6 +20,8 @@ export { JupiterBuildError, jupiterBuildQuery, partsFromJupiterBuild } from './j
 export type { JupiterBuildParts } from './jupiter-build';
 export { BASE_FEE_LAMPORTS_PER_SIGNATURE, priorityFeeLamports } from './introspect';
 export { verifyClosePlan, verifyForRelay, verifySale } from './verify';
+export { routeArgumentsOf } from './policy';
+export type { RouteArguments } from './policy';
 export type {
   AccountRoleName,
   AccountSpec,

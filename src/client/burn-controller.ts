@@ -1,13 +1,14 @@
 // R4.2: burn and close (SPEC 4.5, 6, 8.4; planning/R42_DESIGN.md). Headless. A burn cannot be undone, so: the burn gate alone says
 // what may be ticked; one token is ticked at a time and nothing is ticked for the user; typed text is asked where a mistake could
-// cost; and after the empty accounts are closed the gate runs again, so that what is signed rests on answers given moments before.
-// A burn is made only of what was shown: the same accounts, the same amounts, and the same text typed.
+// cost; and the gate runs again before building, so that what is signed rests on answers given moments before. A burn is made only
+// of what was shown: the same accounts and amounts, with the consent stamped on the gate's own approval (R4.3).
+// Closing the empty accounts is a separate choice (R4.3): only when it is ticked too do they close first.
 import type { Mint } from '@core/address';
 import { planBatches } from '@core/batch-planner';
 import { classify } from '@core/classify';
 import { analyzeAccount } from '@core/closability';
 import { MARKET_RECORD, PRIORITY_FEE_CAP_LAMPORTS } from '@core/constants';
-import { requiredTexts, typedMatches, type RequiredText } from '@core/consent';
+import { grantConsent, requiredTexts, typedMatches, type ConsentedBurn, type RequiredText } from '@core/consent';
 import { BURN_TEXT } from '@core/copy/burn';
 import { CHECKED_ROW, KEEP_REASON } from '@core/copy/gate';
 import { RUN_TEXT } from '@core/copy/run';
@@ -74,7 +75,7 @@ export interface BurnReview {
   readonly owner: string;
   /** Exactly what will be burned. */
   readonly items: readonly BurnItem[];
-  /** Empty accounts closed before any burn; null when there are none. */
+  /** Empty accounts closed before any burn; null when closing them was not ticked, or there are none. */
   readonly closeFirst: { readonly accounts: readonly string[]; readonly rentLamports: bigint; readonly walletRequests: number } | null;
   /** The rent of the burned accounts. */
   readonly rentLamports: bigint;
@@ -97,6 +98,8 @@ export interface BurnResult {
 export interface BurnState {
   readonly phase: 'idle' | 'checking' | 'choosing' | 'review' | 'running' | 'finished';
   readonly rows: readonly BurnRow[];
+  /** Whether closing the empty accounts was chosen as well. */
+  readonly emptiesTicked: boolean;
   /** The gate's verdicts: `classifyChecked` turns them into the screen's statuses and totals. */
   readonly checks: ReadonlyMap<Mint, GateVerdict>;
   readonly stage: RunStage;
@@ -129,13 +132,15 @@ const consentOf = (verdict: GateVerdict, unlisted: boolean) => ({ mint: verdict.
 
 export function createBurnController(deps: BurnControllerDeps) {
   const listeners = new Set<(state: BurnState) => void>();
-  let state: BurnState = { phase: 'idle', rows: [], checks: new Map(), stage: 'idle', request: null, result: null };
+  let state: BurnState = { phase: 'idle', rows: [], emptiesTicked: false, checks: new Map(), stage: 'idle', request: null, result: null };
   const set = (next: Partial<BurnState>) => {
     state = { ...state, ...next };
     for (const listener of listeners) listener(state);
   };
   let open: { readonly viewed: ViewedWallet; readonly screen: BurnScreen; readonly check: ReturnType<typeof createBurnCheck> } | null = null;
   let latest: BurnReview | null = null;
+  /** The wallet's symbols as the latest review saw them: what its typed texts were derived from. */
+  let symbols: readonly { readonly mint: Mint; readonly symbol: UntrustedText | null }[] = [];
   /** Tokens an earlier run of this step already judged: they wait behind those it has not seen. */
   const judged = new Set<Mint>();
 
@@ -169,7 +174,7 @@ export function createBurnController(deps: BurnControllerDeps) {
         const token = symbolIn(screen.readings.get(h.mint));
         return { mint: h.mint, state: 'not-checked', ticked: false, unlisted: h.flags.unlisted, name: token?.name ?? null, symbol: token?.symbol ?? null, text: BURN_TEXT.notChecked };
       });
-    set({ phase: 'choosing', rows, checks: new Map(), stage: 'idle', request: null, result: null });
+    set({ phase: 'choosing', rows, emptiesTicked: false, checks: new Map(), stage: 'idle', request: null, result: null });
     return rows;
   }
 
@@ -198,6 +203,14 @@ export function createBurnController(deps: BurnControllerDeps) {
     latest = null;
     set({ phase: 'choosing', rows: state.rows.map((r) => (r.mint === mint ? { ...r, ticked } : r)) });
     return true;
+  }
+
+  /** The empty accounts are a choice of their own: a burn does not bring them with it. */
+  function tickEmpties(ticked: boolean): void {
+    idleOrThrow();
+    current();
+    latest = null;
+    set({ phase: 'choosing', emptiesTicked: ticked });
   }
 
   /** The confirmation screen: what will be destroyed, what comes back and what must be typed. Reads the wallet; signs nothing. */
@@ -229,11 +242,11 @@ export function createBurnController(deps: BurnControllerDeps) {
     }
     if (items.length === 0) return { kind: 'nothing', explanation: BURN_TEXT.nothingTicked };
 
-    const symbols = [...new Set(reading.accounts.flatMap((a) => (a.mint !== null && a.amount !== null && a.amount > 0n ? [a.mint] : [])))].map((mint) => ({ mint, symbol: symbolIn(screen.readings.get(mint))?.symbol ?? null }));
+    symbols = [...new Set(reading.accounts.flatMap((a) => (a.mint !== null && a.amount !== null && a.amount > 0n ? [a.mint] : [])))].map((mint) => ({ mint, symbol: symbolIn(screen.readings.get(mint))?.symbol ?? null }));
     const required = requiredTexts(items.map((i) => consentOf(state.checks.get(i.mint)!, i.unlisted)), symbols);
     const ask = (mint: Mint, r: RequiredText) => (r === null ? null : r.kind === 'symbol' ? BURN_TEXT.typeSymbol(r.text) : BURN_TEXT.typeMint(r.text === mint ? 'all' : r.text.length));
 
-    const empties = new Set(classify(reading.accounts, NOTHING, NOTHING).empty.filter((a) => analyzeAccount(a).closability.kind === 'close').map((a) => a.address as string));
+    const empties = new Set(state.emptiesTicked ? classify(reading.accounts, NOTHING, NOTHING).empty.filter((a) => analyzeAccount(a).closability.kind === 'close').map((a) => a.address as string) : []);
     const closes = planBatches({ reading, only: empties, priorityEstimate: null });
     const closeFirst = closes.totals.accounts === 0 ? null : { accounts: closes.closes.flatMap((t) => t.accounts.map((a) => a.address as string)), rentLamports: closes.totals.rentLamports, walletRequests: closes.waves.length };
     const rentLamports = items.reduce((n, i) => n + i.rentLamports, 0n);
@@ -253,14 +266,12 @@ export function createBurnController(deps: BurnControllerDeps) {
     return { kind: 'review', review: latest };
   }
 
-  /** The approvals, if what the gate says now covers exactly what was shown and agreed to; else why not. */
+  /** The gate's approvals, if what it says now is still about exactly what was shown; else why not. */
   function stillCovers(item: BurnItem, verdict: GateVerdict | undefined): { readonly approvals: readonly GateApproved[] } | { readonly reason: string } {
     if (!verdict) return { reason: BURN_TEXT.changed };
     if (verdict.kind === 'keep') return { reason: verdict.quote?.result.kind === 'ok' ? BURN_TEXT.sellsNow : (rowOf(state.rows.find((r) => r.mint === item.mint)!, verdict).text ?? BURN_TEXT.changed) };
     const same = verdict.approvals.length === item.accounts.size && verdict.approvals.every((a) => item.accounts.get(a.account) === a.rawAmount);
-    // A value that now calls for typing where none was asked, or another symbol, is not what was agreed to.
-    const agreed = (!verdict.consent.typed || item.required !== null) && (item.unlisted || verdict.consent.symbol === item.symbol);
-    return same && agreed ? { approvals: verdict.approvals } : { reason: BURN_TEXT.changed };
+    return same ? { approvals: verdict.approvals } : { reason: BURN_TEXT.changed };
   }
 
   /** Burns what `review` lists, or less: empty accounts first, then the gate again, then the burns at once. */
@@ -320,10 +331,14 @@ export function createBurnController(deps: BurnControllerDeps) {
             ready.push(item);
           }
         }
-        if (approvals.length === 0) break;
-        const report = await deps.executor.run(viewed, { burns: approvals, only: new Set(approvals.map((a) => a.account as string)) });
+        // The consent is judged against the new approvals: a value that now calls for typing, or another symbol, is refused here.
+        const consent = grantConsent({ approvals, ticked: review.items.map((i) => i.mint), held: symbols, typed });
+        for (const mint of consent.refused) kept.set(mint, BURN_TEXT.changed);
+        const burns: readonly ConsentedBurn[] = consent.burns;
+        if (burns.length === 0) break;
+        const report = await deps.executor.run(viewed, { burns, only: new Set(burns.map((b) => b.approval.account as string)) });
         record(report);
-        waiting = ready.filter((i) => !gone(i));
+        waiting = ready.filter((i) => !gone(i) && !consent.refused.includes(i.mint));
         if (waiting.length === 0) break;
         why = report.explanation;
         if (!report.lapsed || attempt === ATTEMPTS) {
@@ -356,6 +371,7 @@ export function createBurnController(deps: BurnControllerDeps) {
     open: start,
     check,
     tick,
+    tickEmpties,
     review,
     confirm,
   };

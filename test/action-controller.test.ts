@@ -8,6 +8,8 @@ import { CLOSE_TEXT } from '@core/copy/actions';
 import { RUN_TEXT, STOPPED_TEXT } from '@core/copy/run';
 import { MAY_NOT_ACT, SIGN_REFUSED } from '@core/copy/wallet';
 import { createGateApproved } from '@core/gate/factory';
+
+import { consent, NO_TYPING } from './support/consent';
 import type { BaseUnits } from '@core/money';
 import { decodeTransaction, fromBase64 } from '@core/solana';
 
@@ -160,7 +162,7 @@ describe('confirming', () => {
 
 // ---- a burn approval that has lapsed (R4.2 builds the burn step on this) ------------------------------------------
 
-const approval = (n: number, amount: bigint, expiresAt: number) => createGateApproved({ account: account(n) as Address, mint: PLAIN_MINT as Mint, rawAmount: amount as BaseUnits, decimals: 6, program: 'token', expiresAt });
+const approval = (n: number, amount: bigint, expiresAt: number) => consent(createGateApproved({ ask: NO_TYPING, account: account(n) as Address, mint: PLAIN_MINT as Mint, rawAmount: amount as BaseUnits, decimals: 6, program: 'token', expiresAt }));
 
 describe('a burn approval at build time', () => {
   const tokens = { 0: { amount: 5n } };
