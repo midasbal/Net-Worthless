@@ -5,7 +5,9 @@ import 'server-only';
 import { API, PROGRAM_IDS } from '@core/constants';
 import type { Clock } from '@core/io';
 import { parseU64 } from '@core/money';
+import { programErrorCategory } from '@core/simulation-failure';
 import { fromBase64, simulationProblems } from '@core/solana';
+import { UpstreamError } from '@core/upstream-error';
 import type { CoinGeckoClient } from '../clients/coingecko';
 import type { HeliusClient } from '../clients/helius';
 import type { JupiterBuildClient } from '../clients/jupiter-build';
@@ -76,8 +78,16 @@ export function createApiRoutes(deps: ApiDeps) {
     build: (request) => deps.jupiterBuild.build(request),
     readAccounts,
     simulate: async (base64) => {
-      const result = await simulate(base64);
-      return { failed: result.value.err !== null && result.value.err !== undefined, unitsConsumed: result.value.unitsConsumed };
+      let result: Awaited<ReturnType<typeof simulate>>;
+      try {
+        result = await simulate(base64);
+      } catch (error) {
+        // Which kind of failure and the RPC's number: never its message, which may repeat the URL with the key in it.
+        if (error instanceof UpstreamError && error.code !== 'rate_limited') throw new ApiError('simulation_unavailable', { category: error.code, ...(error.rpcCode === undefined ? {} : { rpcCode: error.rpcCode }) });
+        throw error;
+      }
+      const failed = result.value.err !== null && result.value.err !== undefined;
+      return { failed, ...(failed ? { category: programErrorCategory(result.value.err) } : {}), unitsConsumed: result.value.unitsConsumed };
     },
   };
   const relayDeps: RelayDeps = {

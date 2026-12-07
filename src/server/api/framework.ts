@@ -32,6 +32,7 @@ export type ApiErrorCode =
   | 'no_quote'
   | 'not_all_at_once'
   | 'simulation_failed'
+  | 'simulation_unavailable'
   | 'internal';
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -54,6 +55,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   no_quote: 422,
   not_all_at_once: 422,
   simulation_failed: 422,
+  simulation_unavailable: 502,
   internal: 500,
 };
 
@@ -109,6 +111,9 @@ export interface RouteLogLine {
   readonly code?: string;
   /** An unexpected failure: its class name, never its message or stack. */
   readonly errorClass?: string;
+  /** What kind of failure, in our own words or the network's error names (`programErrorCategory`), and the RPC's number. */
+  readonly category?: string;
+  readonly rpcCode?: number;
 }
 
 const SECURITY_RESPONSE_HEADERS = { 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin' } as const;
@@ -308,6 +313,7 @@ export function createRoute<Input>(deps: RouteDeps, spec: RouteSpec<Input>): (re
     let response: Response;
     let code: string | undefined;
     let errorClass: string | undefined;
+    let kept: Pick<RouteLogLine, 'category' | 'rpcCode'> = {};
     try {
       if (request.method !== spec.method) throw new ApiError('method_not_allowed', { allow: spec.method });
       const url = new URL(request.url);
@@ -331,10 +337,12 @@ export function createRoute<Input>(deps: RouteDeps, spec: RouteSpec<Input>): (re
     } catch (error) {
       const failure = apiErrorFrom(error);
       code = failure.code;
+      const { category, rpcCode } = failure.details;
+      kept = { ...(typeof category === 'string' ? { category } : {}), ...(typeof rpcCode === 'number' ? { rpcCode } : {}) };
       if (!(error instanceof ApiError) && !(error instanceof UpstreamError)) errorClass = className(error);
       response = errorResponse(failure);
     }
-    deps.log({ route: spec.name, status: response.status, ms: deps.clock.now() - started, ...(code === undefined ? {} : { code }), ...(errorClass === undefined ? {} : { errorClass }) });
+    deps.log({ route: spec.name, status: response.status, ms: deps.clock.now() - started, ...(code === undefined ? {} : { code }), ...(errorClass === undefined ? {} : { errorClass }), ...kept });
     return response;
   };
 }

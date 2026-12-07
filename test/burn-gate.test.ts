@@ -171,11 +171,13 @@ describe('the table', () => {
 // ---- the research sample ------------------------------------------------------------------------------------------
 
 describe('the research sample (E1), with Jupiter refusing every token (test-input)', () => {
-  it('accepts all twenty with no pool, and no token with more than six pools', () => {
-    for (const t of E1) {
-      if (t.pools.length === 0) expect(said(e1Verdict(t)), t.name).toBe('eligible no-pool');
-      if (t.pools.length > 6) expect(said(e1Verdict(t)), t.name).toContain('too-many-pools');
-    }
+  it('establishes "no pool" for all twenty, approves eight, and no token with more than six pools', () => {
+    const noPool = E1.filter((t) => t.pools.length === 0).map((t) => e1Verdict(t));
+    expect(noPool.every((v) => v.evidence.signal === 'no-pool')).toBe(true);
+    const tally = noPool.reduce<Record<string, number>>((n, v) => ((n[said(v)] = (n[said(v)] ?? 0) + 1), n), {});
+    // The other twelve have no decimals (a collectible) or a program that can still mint them.
+    expect(tally).toEqual({ 'eligible no-pool': 8, collectible: 5, 'program-minted': 6, 'collectible program-minted': 1 });
+    for (const t of E1.filter((x) => x.pools.length > 6)) expect(said(e1Verdict(t)), t.name).toContain('too-many-pools');
   });
 
   it('refuses every still-trading token and the false death on CoinGecko’s side alone', () => {
@@ -188,8 +190,9 @@ describe('the research sample (E1), with Jupiter refusing every token (test-inpu
   it('and which of the seven long-quiet ones pass', () => {
     const quietOnes = Object.fromEntries(E1.filter((t) => t.research === 'obituary').map((t) => [t.name, said(e1Verdict(t))]));
     expect(quietOnes).toEqual({
-      xWHALES: 'eligible quiet-pools',
-      sSTREAM: 'eligible quiet-pools',
+      // Both markets are quiet; a program can still mint both, so both are kept.
+      xWHALES: 'program-minted',
+      sSTREAM: 'program-minted',
       LDT: 'too-many-pools',
       '46B1ka': 'eligible quiet-pools',
       '6dSYvK': 'eligible quiet-pools',

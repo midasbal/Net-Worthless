@@ -13,6 +13,7 @@
 // first and stops on any policy violation; only a transaction that passed the policy goes on to the balance-delta check,
 // and the settlement (fee, expected closures, temporary rent, closed accounts) is derived from the verified transaction
 // and the plan, never supplied separately.
+import { THRESHOLDS } from '../constants';
 import type { GateApproved, GateApprovedFacts } from '../gate';
 import type { Brand } from '../brand';
 import type { TokenProgramName } from './types';
@@ -76,3 +77,12 @@ export function minimumReceivedFor(quotedOutAmount: bigint, slippageBps: bigint)
   if (quotedOutAmount < 0n || slippageBps < 0n || slippageBps > 10_000n) throw new RangeError('slippage must be between 0 and 10,000 basis points');
   return (quotedOutAmount * (10_000n - slippageBps)) / 10_000n;
 }
+
+/**
+ * The least a sale is held to (R4.3): the client's own fresh quote `q`, less the one point a built route may fall short of it, less
+ * the slippage setting `s`: floor(floor(q x (10,000 - 100) / 10,000) x (10,000 - s) / 10,000). A route must enforce at least this.
+ */
+export function agreedMinimumFor(ownQuoteOut: bigint, slippageBps: bigint): bigint {
+  return minimumReceivedFor((ownQuoteOut * BigInt(10_000 - THRESHOLDS.priceMovedBps)) / 10_000n, slippageBps);
+}
+

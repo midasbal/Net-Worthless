@@ -1,11 +1,11 @@
 // R1.8: the receipt data (planning/R18_DESIGN.md). Pure. Every figure comes from the chain's own record of a transaction
 // (`getTransaction`): a transaction without a readable record adds nothing to the totals and makes the receipt incomplete.
 // Gross returned is the lamports of the accounts that were closed; net change is the fee payer's balance change, fees included
-// (SPEC 4.4, A12). What a sale received is not computed here (R4.3). Sentences are provisional copy.
+// (SPEC 4.4, A12). A sale's proceeds are the route's output, not the wallet's change (R4.3). Sentences are provisional copy.
 import * as z from 'zod/mini';
 
 import { EXPLORER_TX_URL, WRAPPED_SOL_MINT } from './constants';
-import { tryParseU64 } from './money';
+import { fromBaseUnits, tryParseU64 } from './money';
 import type { Purpose } from './solana';
 import { RECEIPT_TEXT } from './copy/run';
 
@@ -97,7 +97,7 @@ export interface ReceiptTransaction extends TransactionReport {
    * What a sale's route paid, in lamports: the wallet's change with the fee put back and with what an existing wrapped-SOL account
    * already held taken off (the sale unwraps that too). Null for anything but a sale that went through.
    */
-  readonly received: { readonly lamports: bigint; readonly unwrappedLamports: bigint } | null;
+  readonly received: { readonly lamports: bigint; readonly unwrappedLamports: bigint; /** Said when the wallet's SOL grew by more than the route paid. */ readonly note: string | null } | null;
 }
 
 export interface Receipt {
@@ -149,14 +149,15 @@ function entry(owner: string, report: TransactionReport, record: TransactionReco
   };
 }
 
-function proceeds(record: TransactionRecord, walletChange: bigint): { lamports: bigint; unwrappedLamports: bigint } {
+function proceeds(record: TransactionRecord, walletChange: bigint): NonNullable<ReceiptTransaction['received']> {
   let unwrapped = 0n;
   for (const [account, holding] of record.tokensBefore) {
     const lamports = record.lamports.get(account);
     // A wrapped-SOL account that was there before and is gone after: its lamports came back, and are not what the sale paid.
     if (holding.mint === WRAPPED_SOL_MINT && lamports && lamports.after === 0n) unwrapped += lamports.before;
   }
-  return { lamports: walletChange + record.feeLamports - unwrapped, unwrappedLamports: unwrapped };
+  const note = unwrapped > 0n ? RECEIPT_TEXT.unwrapped(fromBaseUnits(unwrapped, 9).toFixed()) : null;
+  return { lamports: walletChange + record.feeLamports - unwrapped, unwrappedLamports: unwrapped, note };
 }
 
 export interface ReceiptInput {

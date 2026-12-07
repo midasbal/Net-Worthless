@@ -5,13 +5,13 @@ import { describe, expect, it } from 'vitest';
 
 import { API, BATCH, PRIORITY_FEE_CAP_LAMPORTS, PROGRAM_IDS, UPSTREAM } from '@core/constants';
 import { ADDRESS_LOOKUP_TABLE_PROGRAM, assembleV0, burnChecked, clientTerms, closeAccount, computeBudgetOf, decodeTransaction, fromBase64, type InstructionSpec, lookupTablesFromAccounts, minimumReceivedFor, setComputeUnitLimit, setComputeUnitPrice, toBase64, verifyForRelay } from '@core/solana';
-import { bucketOf } from '@server/api/framework';
+import { bucketOf, type RouteLogLine } from '@server/api/framework';
 import type { ApiDeps } from '@server/api/routes';
 import { swapKit } from './support/crafted';
 import { addressFrom, BLOCKHASH, encodeLookupTableAccount } from './support/solana';
 
 import { CG_KEY, chainAnswers, HELIUS_KEY, JUP_KEY, jsonOf, makeApi, request, type Upstreams } from './support/api';
-import { fixtureStep, START } from './support/upstream';
+import { fixtureStep, START, type Step } from './support/upstream';
 
 const WALLET = '4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW';
 const MINT = 'GFX1ZjR2P15tmrSwow6FjyDYcEkoFb4p4gJCpLBjaxHD';
@@ -348,6 +348,31 @@ describe('POST /api/jup/build: Jupiter builds, we assemble and simulate, the cli
     for (const simulation of [{ err: { InstructionError: [2, 'Custom'] }, unitsConsumed: 50_000 }, { err: null }]) {
       const got = await run(build(undefined, simulation));
       expect([got.status, got.json.error?.code, got.json.result]).toEqual([422, 'simulation_failed', undefined]);
+    }
+  });
+
+  it('records what kind of failure a simulation was, from names and numbers only: no key, URL or address reaches a log', async () => {
+    // What an upstream might send back, holding everything that must never be written down (test-input).
+    const hostile = `https://mainnet.helius-rpc.com/?api-key=${HELIUS_KEY} for ${WALLET}`;
+    const failing = (answer: Step) => makeApi({ jupiter: () => ({ status: 200, body }), helius: (rpc, call, n) => (rpc.method === 'simulateTransaction' ? answer : chainAnswers({ tables: body.addressesByLookupTableAddress })(rpc, call, n)) });
+    const ran = (err: unknown): Step => ({ status: 200, body: { jsonrpc: '2.0', id: 1, result: { context: { slot: 1 }, value: { logs: [hostile], err, unitsConsumed: 1 } } } });
+    const cases: [Step, string, Partial<RouteLogLine>][] = [
+      [{ status: 200, body: { jsonrpc: '2.0', id: 1, error: { code: -32602, message: hostile, data: hostile } } }, 'simulation_unavailable', { category: 'rpc_error', rpcCode: -32602 }],
+      [{ status: 503, body: { message: hostile } }, 'simulation_unavailable', { category: 'unavailable' }],
+      [ran({ InstructionError: [4, { Custom: 6001 }] }), 'simulation_failed', { category: 'InstructionError:4:Custom:6001' }],
+      [ran('BlockhashNotFound'), 'simulation_failed', { category: 'BlockhashNotFound' }],
+      [ran({ InstructionError: [1, { BorshIoError: hostile }] }), 'simulation_failed', { category: 'InstructionError:1:BorshIoError' }],
+      [ran(hostile), 'simulation_failed', { category: 'unrecognised' }],
+      [ran({ [hostile]: hostile }), 'simulation_failed', { category: 'unrecognised' }],
+      [ran(WALLET), 'simulation_failed', { category: 'unrecognised' }],
+    ];
+    for (const [answer, code, logged] of cases) {
+      const api = failing(answer);
+      const response = await api.routes.build(request('POST', '/api/jup/build', input));
+      const sent = await response.text();
+      expect((JSON.parse(sent) as { error: { code: string } }).error.code).toBe(code);
+      expect(api.routeLogs.at(-1)).toMatchObject({ route: 'jup-build', code, ...logged });
+      for (const secret of [HELIUS_KEY, JUP_KEY, 'api-key', 'https:', WALLET]) expect(`${api.logText()}${sent}`, `${logged.category} ${secret}`).not.toContain(secret);
     }
   });
 

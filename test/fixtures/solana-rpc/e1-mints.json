@@ -1,0 +1,142 @@
+{
+ "provenance": {
+  "upstream": "solana-rpc",
+  "kind": "recorded",
+  "origin": "https://solana-rpc.publicnode.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-07T16:56:23.661Z",
+  "script": ".raw-capture/r43c/mints.mjs",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "GuwRqNESB6rjuWJa8YsJzoc9WinvWiti7bz3gqUqpump",
+     "4uCRv65cB7gqt4uErxjYKmjbV3QLoGqHqTqJ7Ngkpump",
+     "CEyqpXcqxSYxJEZY91HurPKErPZsKK9ggJQrNmWLpump",
+     "46B1kaXRi7qmGYRHBYdcsr68oiULMJV52cubKHJzdnnb",
+     "6dSYvKc5uebgLdnRNpWSeMh8a1XfT2woR2sU6wLvGvXF",
+     "88AYm36yFCvhreYNKg3Wc9GXasCxd3paUCBHGB8ipjNQ",
+     "EBztaEGTzR44BDVUvTaJTbKova4wZbPS47mm8rXktLfk",
+     "4As2aHrXt6WyYimvSx8Lj1SLnyALUt6FZ6dpyua4pump"
+    ],
+    {
+     "encoding": "base64",
+     "commitment": "confirmed"
+    }
+   ]
+  },
+  "note": "The E1 mints that no recorded wallet reading holds: decimals and mint authority for the research sample."
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "access-control-max-age": "1728000",
+   "content-type": "application/json",
+   "vary": "Origin, accept-encoding"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "result": {
+    "context": {
+     "apiVersion": "4.5.0-rc.1",
+     "slot": 478662340
+    },
+    "value": [
+     {
+      "data": [
+       "AAAAAAbFwc5jjSVn0mRosF65UdGijcxuEjSCtcZ1FJdw5ivyeLqfb0aNAwAGAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 442763993,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "rentEpoch": 18446744073709552000,
+      "space": 82
+     },
+     {
+      "data": [
+       "AAAAAAbFwc5jjSVn0mRosF65UdGijcxuEjSCtcZ1FJdw5ivy2HL1qIKKAwAGAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 11027399567,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "rentEpoch": 18446744073709552000,
+      "space": 82
+     },
+     {
+      "data": [
+       "AAAAAAbFwc5jjSVn0mRosF65UdGijcxuEjSCtcZ1FJdw5ivyxTZphv6LAwAGAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 1461600,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "rentEpoch": 18446744073709552000,
+      "space": 82
+     },
+     {
+      "data": [
+       "AAAAAGbyVbmrxVSTxhePGgXDArG2d8fjMx85SGxFauBr5TrA9xne2+XP2Q0JAQAAAABm8lW5q8VUk8YXjxoFwwKxtnfH4zMfOUhsRWrga+U6wA==",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 1461600,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "rentEpoch": 18446744073709552000,
+      "space": 82
+     },
+     {
+      "data": [
+       "AAAAACKoxTbEPsOjJAREBrJHFbciJErUbgg5xM+Y2DC9zmJ4Lc5hzh0j2w0JAQAAAAAiqMU2xD7DoyQERAayRxW3IiRK1G4IOcTPmNgwvc5ieA==",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 1461600,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "rentEpoch": 18446744073709552000,
+      "space": 82
+     },
+     {
+      "data": [
+       "AAAAAOP6xckWFWAmFmyX+t9vyzqaYqTPafoppSPiW7GANfEOZEzo+zTTnwAGAQAAAADj+sXJFhVgJhZsl/rfb8s6mmKkz2n6KaUj4luxgDXxDg==",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 1461600,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "rentEpoch": 18446744073709552000,
+      "space": 82
+     },
+     {
+      "data": [
+       "AAAAAC2qLZeeufOyOm2mfCXCcwPPiQsCVyUtmhPojcrpsyhdi+z3hfZNvw0JAQAAAAAtqi2XnrnzsjptpnwlwnMDz4kLAlclLZoT6I3K6bMoXQ==",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 1461600,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "rentEpoch": 18446744073709552000,
+      "space": 82
+     },
+     {
+      "data": [
+       "AAAAAAbFwc5jjSVn0mRosF65UdGijcxuEjSCtcZ1FJdw5ivy+bgWMgiNAwAGAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+       "base64"
+      ],
+      "executable": false,
+      "lamports": 1461600,
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "rentEpoch": 18446744073709552000,
+      "space": 82
+     }
+    ]
+   },
+   "id": 1
+  }
+ }
+}

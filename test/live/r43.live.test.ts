@@ -8,7 +8,7 @@ import { appendFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { createRpcCall } from '@client/account-reader';
+import { createRpcCall, readWallet } from '@client/account-reader';
 import { createEnrichment } from '@client/enrichment';
 import { createExecutor } from '@client/executor';
 import { createJupiterOrderClient } from '@client/jupiter-order';
@@ -81,14 +81,14 @@ describe('one sale of BONK from 4mAeCB, up to the wallet’s request', () => {
     const session = createWalletSession(registryDouble([wallet.wallet]).registry);
     await session.connect('Phantom', owner);
     const executor = createExecutor({ rpc, send: async () => Promise.reject(new Error('nothing may be sent')), storage: memory(), session, clock, sleep, random: Math.random, pause: yieldToBrowser });
-    const controller = createSaleController({ rpc, build, order, node, solPrice: () => enrichment.solPrice(), executor, session, clock });
+    const controller = createSaleController({ rpc, build, order, node, wallet: (o) => readWallet(o, { rpc, clock }), solPrice: () => enrichment.solPrice(), executor, session, clock });
 
     const { reading } = await readRecorded('many');
     const recorded = holdingsOf(reading.accounts).find((h) => h.mint === BONK)!;
     const market = (await enrichment.read([BONK])).readings.get(BONK)!;
     const viewed = { address: owner, ownerKind: 'wallet' as const };
 
-    const result = await controller.review(viewed, { holding: valueHolding(recorded, market) });
+    const result = await controller.review(viewed, { holding: valueHolding(recorded, market), rowQuote: null });
     if (result.kind !== 'review') {
       note(`review: ${result.kind}: ${result.explanation}`);
       throw new Error(result.explanation);

@@ -11,7 +11,7 @@ import { div, fromBaseUnits, parseDecimal } from '@core/money';
 import { checkedRowText, classifyChecked, withCheckedQuotes, type CheckedHolding } from '@core/no-market';
 import { planQuotes } from '@core/sellable';
 
-import { burnableAccount, E1, E1_AT, e1Reading, e1Verdict, programMintedMints } from './support/e1-gate';
+import { burnableAccount, E1, E1_AT, e1Reading, e1Verdict, mintOf } from './support/e1-gate';
 import { loadFixture } from './support/fixtures';
 import { readRecorded } from './support/reader';
 import { addressFrom } from './support/token-bytes';
@@ -21,10 +21,9 @@ const refused = (at: number): QuoteResult => ({ kind: 'noQuote', scope: 'atAnySi
 const sells = (at: number): QuoteResult => ({ kind: 'ok', sellable: 1_000n as never, quotedOut: 1_000n as never, priceImpact: null, quotedAt: at as never, approximate: false });
 const shown = (h: CheckedHolding) => (h.why ? `${h.status} ${h.why}` : h.status);
 
-const PROGRAM_MINTED = await programMintedMints();
-
-describe('the research sample E1: final statuses', () => {
-  const accounts = E1.map((t, i) => burnableAccount(t.mint, i, 1_000_000n, 6, PROGRAM_MINTED.has(t.mint)));
+describe('the research sample E1: final statuses (each token with its real decimals and mint authority)', () => {
+  const accounts = E1.map((t, i) => burnableAccount(t.mint, i));
+  const noPool = E1.filter((t) => t.pools.length === 0);
   const readings = new Map(E1.map((t) => [t.mint, e1Reading(t)]));
   // The first screen asks Jupiter about what CoinGecko lists; an unlisted token waits for the burn step.
   const screen = new Map<string, QuoteResult>(E1.map((t) => [t.mint, t.pools.length === 0 ? { kind: 'skipped', reason: 'unlisted' } : refused(E1_AT)]));
@@ -34,19 +33,22 @@ describe('the research sample E1: final statuses', () => {
     return Object.fromEntries(E1.map((t) => [t.name, shown(result.holdings.find((h) => h.mint === (t.mint as Mint))!)]));
   };
 
-  it('before the burn step nothing is "No market"', () => {
-    const before = statuses(new Map());
-    expect(Object.values(before).filter((s) => s === 'CantSellNow no-quote')).toHaveLength(17);
-    expect(Object.values(before).filter((s) => s === 'CantSellNow unlisted')).toHaveLength(20);
+  it('before the burn step nothing is "No market": 17 refused, 14 unlisted still to be asked, 6 collectibles', () => {
+    const before = Object.values(statuses(new Map()));
+    const count = (status: string) => before.filter((s) => s === status).length;
+    expect([count('CantSellNow no-quote'), count('CantSellNow unlisted'), count('Collectible')]).toEqual([17, 14, 6]);
   });
 
-  it('after it, the unlisted and the long-quiet that no program can mint are "No market"; the rest stay', () => {
+  it('after it: 11 "No market", 20 "can\u2019t sell now", 6 collectibles', () => {
     const after = statuses(checks);
-    const noMarket = E1.filter((t) => after[t.name] === 'NoMarket');
-    expect([noMarket.filter((t) => t.pools.length === 0).length, noMarket.filter((t) => t.pools.length > 0).map((t) => t.name).sort()]).toEqual([13, ['46B1ka', '6dSYvK', '88AYm3']]);
-    expect(E1.filter((t) => after[t.name] === 'CantSellNow no-quote' && t.pools.length > 0).map((t) => t.name).sort()).toEqual(['4uCRv6', 'CEyqpX', 'EBztaE', 'EPCT', 'GOFX', 'GuwRqN', 'LDT', 'ORCA look-alike', 'RTX', 'SOBB', 'UST', 'VALOR', 'sSTREAM', 'xWHALES']);
-    // The seven with no pool that a program can still mint: quoted, refused and kept.
-    expect(E1.filter((t) => t.pools.length === 0 && after[t.name] !== 'NoMarket').map((t) => [after[t.name], PROGRAM_MINTED.has(t.mint)])).toEqual(Array.from({ length: 7 }, () => ['CantSellNow no-quote', true]));
+    const names = (status: string, pools: boolean) => E1.filter((t) => after[t.name] === status && t.pools.length > 0 === pools).map((t) => t.name).sort();
+    expect([names('NoMarket', false).length, names('NoMarket', true)]).toEqual([8, ['46B1ka', '6dSYvK', '88AYm3']]);
+    expect(names('CantSellNow no-quote', true)).toEqual(['4uCRv6', 'CEyqpX', 'EBztaE', 'EPCT', 'GOFX', 'GuwRqN', 'LDT', 'ORCA look-alike', 'RTX', 'SOBB', 'UST', 'VALOR', 'sSTREAM', 'xWHALES']);
+    // The six with no pool that a program can still mint are quoted, refused and kept; the six with no decimals are collectibles,
+    // never quoted (one of them is also program-minted).
+    expect(names('CantSellNow no-quote', false)).toHaveLength(6);
+    expect(noPool.filter((t) => after[t.name] === 'CantSellNow no-quote').every((t) => mintOf(t.mint).mintByProgram && mintOf(t.mint).decimals > 0)).toBe(true);
+    expect(noPool.filter((t) => after[t.name] === 'Collectible').map((t) => mintOf(t.mint).decimals)).toEqual([0, 0, 0, 0, 0, 0]);
   });
 });
 
@@ -96,7 +98,14 @@ describe('the research sample D10: final statuses', () => {
 
 const NOW = 1_800_000_000_000;
 const MINT = addressFrom(1) as Mint;
-const account = burnableAccount(MINT);
+/** A plain classic holding of this file's own mint (test-input). */
+const plain = (n = 0, amount = 1_000_000n): TokenAccount =>
+  ({
+    ...{ address: addressFrom(8_000 + n), program: 'token', mint: MINT, owner: addressFrom(900), amount, decimals: 6, lamports: 2_039_280n },
+    ...{ delegate: null, delegatedAmount: null, closeAuthority: null, frozen: false, isNative: false, condition: { kind: 'holding' }, explanation: '' },
+    ...{ flags: [], accountExtensions: [], mintExtensions: [], mintAuthorities: { mint: false, freeze: false, mintByProgram: false }, display: null },
+  }) as unknown as TokenAccount;
+const account = plain();
 const unlisted: MarketReading = { marketData: 'unlisted', fetchedAt: NOW };
 
 interface Check {
@@ -137,13 +146,13 @@ describe('"No market" only on the gate’s say', () => {
   it('not for a part-sale, a newer sale, a changed balance or a check ten minutes old', () => {
     expect(shown(row(check({ result: { kind: 'noQuote', scope: 'atFullSize', part: null, quotedAt: NOW as never } })))).toBe('CantSellNow not-at-once');
     expect(shown(row(check({ at: NOW - 5_000 }), { screen: sells(NOW) }))).toBe('Sellable');
-    expect(shown(row(check(), { screen: refused(NOW), held: burnableAccount(MINT, 0, 2_000_000n) }))).toBe('CantSellNow no-quote');
+    expect(shown(row(check(), { screen: refused(NOW), held: plain(0, 2_000_000n) }))).toBe('CantSellNow no-quote');
     expect([shown(row(check(), { now: NOW + 599_999 })), shown(row(check(), { now: NOW + 600_000 }))]).toEqual(['NoMarket', 'CantSellNow no-quote']);
   });
 
   it('a second account the gate did not see keeps the row as it was', () => {
     const verdict = check();
-    const two = [account, burnableAccount(MINT, 1)];
+    const two = [account, plain(1)];
     const result = classifyChecked(two, new Map([[MINT, unlisted]]), new Map([[MINT as string, refused(NOW)]]), new Map([[MINT, verdict]]), NOW);
     expect(shown(result.holdings[0]!)).toBe('CantSellNow no-quote');
   });

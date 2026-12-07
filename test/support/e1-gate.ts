@@ -1,15 +1,19 @@
-// The research sample E1 as the burn gate sees it: one burnable account per token, CoinGecko's recorded pools, candles and
-// last-trade time, and Jupiter refusing (test-input: the research did not ask it about most of them). Who can mint each token is
-// taken from the recorded wallets where `programMintedMints` is used; otherwise nobody's program (test-input).
+// The research sample E1 as the burn gate sees it: one account per token, CoinGecko's recorded pools, candles and last-trade time,
+// and Jupiter refusing (test-input: the research did not ask it about most of them). Each token's decimals, program and mint
+// authority are its real ones, decoded from its mint account (recorded wallet reads, and `e1-mints` for those in none). The amount
+// held is 1,000 whole tokens (test-input): large enough that no token reads as dust.
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { TokenAccount } from '@core/domain';
 import { evaluateBurn, type GateVerdict } from '@core/gate/evaluator';
 import { holdingsOf, valueHolding, type MarketReading } from '@core/market';
 import type { RecordReading } from '@core/market-analysis';
 import { marketFacts, type PoolRef } from '@core/market-record';
 import { fromJsonDouble, parseDecimal } from '@core/money';
+import { decodeMintData, fromBase64, tokenProgramOf, type TokenProgramName } from '@core/solana';
 
-import { loadFixture } from './fixtures';
-import { readRecorded } from './reader';
+import { FIXTURE_ROOT, loadFixture } from './fixtures';
 import { addressFrom } from './token-bytes';
 
 export interface Sample {
@@ -24,19 +28,49 @@ const fixture = loadFixture('coingecko', 'e1-markets');
 export const E1 = (fixture.response.body as { tokens: Sample[] }).tokens;
 export const E1_AT = Date.parse(fixture.provenance.capturedAt);
 
-/** The mints of the recorded wallets that a program can mint (29 of E1's 37 mints are in those recordings). */
-export async function programMintedMints(): Promise<ReadonlySet<string>> {
-  const found = new Set<string>();
-  for (const id of ['many', 'tidy', 't22'] as const) for (const a of (await readRecorded(id)).reading.accounts) if (a.mint && a.mintAuthorities?.mintByProgram) found.add(a.mint);
+export interface MintFacts {
+  readonly program: TokenProgramName;
+  readonly decimals: number;
+  readonly mintByProgram: boolean;
+}
+
+/** Every recorded mint account, decoded by the app's own decoder. */
+function recordedMints(): ReadonlyMap<string, MintFacts> {
+  const found = new Map<string, MintFacts>();
+  const sources = [
+    ...readdirSync(join(FIXTURE_ROOT, 'helius')).filter((f) => /^mints-(many|tidy|t22)-\d+\.json$/.test(f)).map((f) => ['helius', f] as const),
+    ['solana-rpc', 'e1-mints.json'] as const,
+  ];
+  for (const [upstream, file] of sources) {
+    const recorded = loadFixture(upstream, file.replace('.json', ''));
+    const addresses = (recorded.provenance.requestBody as { params: [string[]] }).params[0];
+    const body = (recorded.response.body ?? JSON.parse(String(recorded.response.bodyText))) as { result: { value: ({ owner: string; data: [string, string] } | null)[] } };
+    addresses.forEach((address, i) => {
+      const account = body.result.value[i];
+      const program = account ? tokenProgramOf(account.owner) : null;
+      const decoded = account && program ? decodeMintData(fromBase64(account.data[0]), program) : null;
+      if (program && decoded?.ok) found.set(address, { program, decimals: decoded.value.decimals, mintByProgram: decoded.value.mintByProgram });
+    });
+  }
   return found;
 }
 
-export const burnableAccount = (mint: string, n = 0, amount = 1_000_000n, decimals = 6, mintByProgram = false): TokenAccount =>
-  ({
-    ...{ address: addressFrom(5_000 + n), program: 'token', mint, owner: addressFrom(900), amount, decimals, lamports: 2_039_280n },
+const MINTS = recordedMints();
+export function mintOf(mint: string): MintFacts {
+  const facts = MINTS.get(mint);
+  if (!facts) throw new Error(`no recorded mint account for ${mint}`);
+  return facts;
+}
+
+/** An account holding this sample token, with its mint's real facts. */
+export function burnableAccount(mint: string, n = 0): TokenAccount {
+  const { program, decimals, mintByProgram } = mintOf(mint);
+  return {
+    ...{ address: addressFrom(5_000 + n), program, mint, owner: addressFrom(900), amount: 1_000n * 10n ** BigInt(decimals), decimals, lamports: 2_039_280n },
     ...{ delegate: null, delegatedAmount: null, closeAuthority: null, frozen: false, isNative: false, condition: { kind: 'holding' }, explanation: '' },
     ...{ flags: [], accountExtensions: [], mintExtensions: [], mintAuthorities: { mint: mintByProgram, freeze: false, mintByProgram }, display: null },
-  }) as unknown as TokenAccount;
+  } as unknown as TokenAccount;
+}
 
 /** CoinGecko's pricing answer for a sample token: no row for one with no pool, else an old price with its last-trade time. */
 export const e1Reading = (t: Sample, usd = '1'): MarketReading =>
@@ -45,7 +79,7 @@ export const e1Reading = (t: Sample, usd = '1'): MarketReading =>
     : {
         marketData: 'read',
         fetchedAt: E1_AT,
-        token: { name: t.name as never, symbol: t.name as never, imageUrl: null, decimals: 6, totalReserveUsd: parseDecimal('100'), volume24hUsd: parseDecimal('0'), topPools: [] },
+        token: { name: t.name as never, symbol: t.name as never, imageUrl: null, decimals: mintOf(t.mint).decimals, totalReserveUsd: parseDecimal('100'), volume24hUsd: parseDecimal('0'), topPools: [] },
         price: { usd: parseDecimal(usd), status: 'old', lastTradeAt: t.stamp },
       };
 

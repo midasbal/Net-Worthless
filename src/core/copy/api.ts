@@ -19,5 +19,6 @@ export const API_MESSAGE = {
   no_quote: 'There is no quote for this token.',
   not_all_at_once: 'Jupiter cannot take this much at once.',
   simulation_failed: 'The simulation of this transaction failed.',
+  simulation_unavailable: 'The simulation of this transaction failed.',
   internal: 'Something went wrong.',
 } as const;

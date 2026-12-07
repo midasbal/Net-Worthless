@@ -7,7 +7,7 @@ export { accountStateFromRaw } from './delta';
 export type { AccountState, StateMap, TokenState } from './delta';
 export { closedAccountsOf, computeBudgetOf, effectiveComputeUnits, feeLamportsOf, writableAccountsOf } from './introspect';
 export type { ComputeBudget } from './introspect';
-export { clientTerms, minimumReceivedFor } from './terms';
+export { agreedMinimumFor, clientTerms, minimumReceivedFor } from './terms';
 export type { ClientTerms, ClosePlan, InputMintInfo, RelayClosePlan, SaleTerms } from './terms';
 export { simulationProblems } from './simulation';
 export type { SimulationProblem } from './simulation';

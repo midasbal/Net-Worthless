@@ -5,18 +5,21 @@
 import * as z from 'zod/mini';
 
 import type { Mint } from '@core/address';
+import { planBatches } from '@core/batch-planner';
+import { classify } from '@core/classify';
 import { analyzeAccount } from '@core/closability';
-import { RENT_SYSVAR, SALE, SLIPPAGE_BPS, THRESHOLDS, WRAPPED_SOL_MINT } from '@core/constants';
+import { RENT_SYSVAR, SALE, SLIPPAGE_BPS, WRAPPED_SOL_MINT } from '@core/constants';
 import { RUN_TEXT } from '@core/copy/run';
 import { SALE_TEXT } from '@core/copy/sale';
-import { covers, walletRentMinimum } from '@core/funding';
+import { closingCovers, covers, walletRentMinimum } from '@core/funding';
 import type { Clock } from '@core/io';
 import type { ValuedHolding } from '@core/market';
 import { div, formatDecimal, formatUsd, fromBaseUnits, fromInteger, mul, tryParseU64, type Decimal } from '@core/money';
-import { lostToImpact, needsImpactConfirmation, priceLoss } from '@core/price-impact';
+import { lostToImpact, needsImpactConfirmation, priceLoss, priceMovedAgainst } from '@core/price-impact';
 import type { Receipt } from '@core/receipt';
 import {
   accountStateFromRaw,
+  agreedMinimumFor,
   associatedTokenAddress,
   base58Of32Bytes,
   BASE_FEE_LAMPORTS_PER_SIGNATURE,
@@ -31,7 +34,7 @@ import {
   type Verdict,
 } from '@core/solana';
 import { isUpstreamError } from '@core/upstream-error';
-import { classifyTokenAccount, type MintRead } from '@core/wallet-reading';
+import { classifyTokenAccount, type MintRead, type WalletReading } from '@core/wallet-reading';
 
 import { ReadError, type RpcCall } from './account-reader';
 import type { SolPrice } from './enrichment';
@@ -53,6 +56,8 @@ export interface SaleControllerDeps {
   readonly node: PublicNodeClient;
   /** CoinGecko's SOL price, for the figure in dollars. */
   readonly solPrice: () => Promise<SolPrice | null>;
+  /** The whole wallet as the chain has it now (`readWallet`): read only when a sale is short of SOL. */
+  readonly wallet: (owner: string) => Promise<WalletReading>;
   readonly executor: Pick<Executor, 'submit' | 'maySell' | 'receipt'>;
   readonly session: Pick<WalletSession, 'mayAct'>;
   readonly clock: Clock;
@@ -64,8 +69,9 @@ export interface SaleRequest {
   /** Raw units; the whole balance of the account when absent. */
   readonly amount?: bigint;
   readonly slippageBps?: (typeof SLIPPAGE_BPS.options)[number];
-  /** The quote the row showed, and the amount it was for: what "price moved" is measured against. */
-  readonly rowQuote?: { readonly amount: bigint; readonly outLamports: bigint } | null;
+  /** The quote the row showed (`QuoteResult.quotedOut`) and the amount it was for: what "price moved" is measured against. Null
+   * only when the row showed none. */
+  readonly rowQuote: { readonly amount: bigint; readonly outLamports: bigint } | null;
 }
 
 export interface SaleReview {
@@ -94,7 +100,14 @@ export interface SaleReview {
 export type SaleReviewResult =
   | { readonly kind: 'review'; readonly review: SaleReview }
   /** `not-offered`: this holding cannot be sold here. `not-sold`: it may be, but nothing was built that may be signed. */
-  | { readonly kind: 'not-offered' | 'not-sold'; readonly explanation: string };
+  | {
+      readonly kind: 'not-offered' | 'not-sold';
+      readonly explanation: string;
+      /** Why each attempt failed, as codes (ours, or a violation's): for a log or a support message, never shown as wording. */
+      readonly causes?: readonly string[];
+      /** Short of SOL, and closing these empty accounts first would cover it. Offered, never done by itself. */
+      readonly closeFirst?: { readonly accounts: readonly string[]; readonly rentLamports: bigint };
+    };
 
 export type SaleResult =
   | { readonly kind: 'review-again'; readonly explanation: string; readonly review: SaleReview }
@@ -107,6 +120,8 @@ export type SaleResult =
       readonly soldAmount: bigint | null;
       readonly lines: readonly string[];
       readonly receipt: Receipt | null;
+      /** A sale of everything the account held leaves it empty: it can be closed, as a transaction of its own. */
+      readonly closeOffer: { readonly account: string; readonly rentLamports: bigint } | null;
     };
 
 const builtAnswer = z.object({
@@ -123,6 +138,7 @@ interface Passed {
   readonly build: z.infer<typeof builtAnswer>;
 }
 
+const NOTHING = new Map<string, never>();
 const sol = (lamports: bigint): string => fromBaseUnits(lamports, 9).toFixed();
 const percentText = (value: Decimal): string => formatDecimal(value, { places: 2, rounding: 'half-up', trim: true });
 
@@ -132,6 +148,8 @@ interface Prepared {
   readonly inspected: InspectedSale;
   readonly terms: SaleTerms;
   readonly lastValidBlockHeight: number;
+  /** The lamports of the account sold from. */
+  readonly accountRent: bigint;
 }
 
 /** The account as the chain has it now, classified exactly as the wallet reading classifies it. */
@@ -183,11 +201,21 @@ export function createSaleController(deps: SaleControllerDeps) {
     if (walletMinimum === null || temporaryRent === null || balance === undefined) return refused('not-sold', RUN_TEXT.noNetwork);
     const wrappedRow = rows.get(wrapped);
     const wrappedHeld = wrappedRow ? (accountStateFromRaw({ address: wrapped, lamports: 0n, owner: wrappedRow.owner, data: fromBase64(wrappedRow.data[0]), decodeAddress: base58Of32Bytes }).token?.amount ?? 0n) : 0n;
-    const shortOfSol = (feeLamports: bigint): SaleReviewResult | null => {
+    const shortOfSol = async (feeLamports: bigint): Promise<SaleReviewResult | null> => {
       const needed = (wrappedRow ? 0n : temporaryRent) + feeLamports;
-      return covers(balance, needed, walletMinimum) ? null : refused('not-offered', SALE_TEXT.needsSol(sol(walletMinimum + needed - balance)));
+      if (covers(balance, needed, walletMinimum)) return null;
+      const shortfall = sol(walletMinimum + needed - balance);
+      // If the whole wallet cannot be read there is no offer, and the shortfall is still said.
+      const reading = await deps.wallet(owner).catch((error: unknown) => {
+        if (error instanceof ReadError) return null;
+        throw error;
+      });
+      const empty = new Set(reading ? classify(reading.accounts, NOTHING, NOTHING).empty.filter((a) => analyzeAccount(a).closability.kind === 'close').map((a) => a.address as string) : []);
+      const closeFirst = reading ? closingCovers(planBatches({ reading, only: empty, priorityEstimate: null }).closes, balance, needed, walletMinimum) : null;
+      if (!closeFirst) return refused('not-offered', SALE_TEXT.needsSol(shortfall));
+      return { kind: 'not-offered', explanation: SALE_TEXT.needsSolOrClose(shortfall, closeFirst.accounts.length, sol(closeFirst.rentLamports)), closeFirst };
     };
-    const early = shortOfSol(BASE_FEE_LAMPORTS_PER_SIGNATURE);
+    const early = await shortOfSol(BASE_FEE_LAMPORTS_PER_SIGNATURE);
     if (early) return early;
 
     // ---- quote, build, check: twice at most, each from new answers -------------------------------------------------------
@@ -205,8 +233,7 @@ export function createSaleController(deps: SaleControllerDeps) {
         quoteDown = false;
         if (own.kind !== 'ok') throw new SaleRefused(own.tooMuch ? 'not-all-at-once' : 'no-quote');
         // The least this client will accept: its own quote, less the one point a route may fall short, less the slippage setting.
-        const floor = (own.outAmount * BigInt(10_000 - THRESHOLDS.priceMovedBps)) / 10_000n;
-        const terms: SaleTerms = { user: owner, inputAccount: account, inputMint, requestedAmount: amount, minimumReceived: minimumReceivedFor(floor, BigInt(slippageBps)) };
+        const terms: SaleTerms = { user: owner, inputAccount: account, inputMint, requestedAmount: amount, minimumReceived: agreedMinimumFor(own.outAmount, BigInt(slippageBps)) };
         let build: z.infer<typeof builtAnswer>;
         try {
           const answer = z.safeParse(builtAnswer, await deps.build({ inputMint: mint, outputMint: WRAPPED_SOL_MINT, amount: amount.toString(), taker: owner, slippageBps }));
@@ -220,7 +247,8 @@ export function createSaleController(deps: SaleControllerDeps) {
         const route = routeArgumentsOf(inspected.tx);
         if (route && route.slippageBps !== slippageBps) return { ok: false, violations: [{ code: 'route_slippage_mismatch', message: 'the route does not carry the slippage setting' }] };
         if (!inspected.verdict.ok) {
-          if (route && route.quotedOutAmount < floor && inspected.verdict.violations.every((v) => v.code === 'route_minimum_below_agreed')) attempts.short += 1;
+          // The route itself would pay less than the point allowed under the quote: that is the price, not a fault in the bytes.
+          if (route && minimumReceivedFor(route.quotedOutAmount, BigInt(slippageBps)) < terms.minimumReceived && inspected.verdict.violations.every((v) => v.code === 'route_minimum_below_agreed')) attempts.short += 1;
           return inspected.verdict;
         }
         attempts.passed = { inspected, terms, own, build };
@@ -230,22 +258,26 @@ export function createSaleController(deps: SaleControllerDeps) {
       if (!(error instanceof SaleRefused)) throw error;
       return refused('not-sold', error.reason === 'no-quote' ? SALE_TEXT.noQuote : SALE_TEXT.notAllAtOnce);
     }
-    if (check.kind === 'blocked') return refused('not-sold', quoteDown ? SALE_TEXT.quoteFailed : attempts.short === check.attempts.length ? SALE_TEXT.routeShort : check.message);
+    if (check.kind === 'blocked') {
+      const explanation = quoteDown ? SALE_TEXT.quoteFailed : attempts.short === check.attempts.length ? SALE_TEXT.routeShort : check.message;
+      return { kind: 'not-sold', explanation, causes: check.attempts.flatMap((a) => a.codes) };
+    }
 
     // ---- what the checked transaction says -----------------------------------------------------------------------------
     const { inspected, terms, own, build } = attempts.passed!;
     const route = routeArgumentsOf(inspected.tx)!;
     const feeLamports = feeLamportsOf(inspected.tx);
-    const short = shortOfSol(feeLamports);
+    const short = await shortOfSol(feeLamports);
     if (short) return short;
     const expected = route.quotedOutAmount;
     const minimum = minimumReceivedFor(expected, BigInt(route.slippageBps));
     const loss = priceLoss(own.priceImpact, build.reported.priceImpactPct);
     const percent = loss === null ? null : percentText(mul(loss, fromInteger(100n)));
     const confirmImpact = !needsImpactConfirmation(loss) ? null : loss === null ? SALE_TEXT.confirmImpactUnknown : SALE_TEXT.confirmImpact(percent!, sol(lostToImpact(expected, loss)));
-    const row = request.rowQuote ?? null;
-    const moved = row !== null && row.amount === amount && own.outAmount < (row.outLamports * BigInt(10_000 - THRESHOLDS.priceMovedBps)) / 10_000n;
-    const confirmMoved = moved ? SALE_TEXT.priceMoved(sol(row.outLamports), sol(own.outAmount)) : null;
+    // The fresh figure is the worse of the quote and what the built route pays; what the user saw is scaled to this amount.
+    const fresh = expected < own.outAmount ? expected : own.outAmount;
+    const seen = request.rowQuote;
+    const confirmMoved = seen && priceMovedAgainst(seen, { amount, outLamports: fresh }) ? SALE_TEXT.priceMoved(sol((seen.outLamports * amount) / seen.amount), sol(fresh)) : null;
     const solUsd = (await deps.solPrice())?.usd ?? null;
     const share = (value: Decimal) => formatUsd(div(mul(value, fromInteger(amount)), fromInteger(holding.raw)), 'down');
     const token = holding.reading.marketData === 'read' ? holding.reading.token : null;
@@ -265,7 +297,7 @@ export function createSaleController(deps: SaleControllerDeps) {
       ...{ expectedLamports: expected, minimumLamports: minimum, slippageBps: route.slippageBps, feeLamports },
       ...{ priceLoss: loss, confirmImpact, confirmMoved, quotedAt: own.quotedAt, permission: deps.session.mayAct(viewed), lines },
     });
-    latest = { review, request, inspected, terms, lastValidBlockHeight: parseInt(build.lastValidBlockHeight, 10) };
+    latest = { review, request, inspected, terms, lastValidBlockHeight: parseInt(build.lastValidBlockHeight, 10), accountRent: held.lamports ?? 0n };
     return { kind: 'review', review };
   }
 
@@ -281,7 +313,7 @@ export function createSaleController(deps: SaleControllerDeps) {
 
   /** Signs exactly what was reviewed, if the second confirmations it calls for are given and it is still young enough. */
   async function confirm(viewed: ViewedWallet, reviewed: SaleReview, accepted: { readonly impact?: boolean; readonly moved?: boolean } = {}): Promise<SaleResult> {
-    const nothing = (explanation: string): SaleResult => ({ kind: 'not-signed', explanation, receivedLamports: null, soldAmount: null, lines: [], receipt: null });
+    const nothing = (explanation: string): SaleResult => ({ kind: 'not-signed', explanation, receivedLamports: null, soldAmount: null, lines: [], receipt: null, closeOffer: null });
     if (!latest || latest.review !== reviewed || viewed.address !== reviewed.owner) return nothing(SALE_TEXT.reviewAgain);
     const prepared = latest;
     const permission = deps.session.mayAct(viewed);
@@ -297,7 +329,8 @@ export function createSaleController(deps: SaleControllerDeps) {
     }
     latest = null; // once
     if (typeof height !== 'number' || deps.clock.now() - reviewed.quotedAt >= SALE.reviewMaxAgeMs || height + SALE.minBlocksLeft > prepared.lastValidBlockHeight) {
-      const again = await review(viewed, prepared.request);
+      // What the user saw last is now this review's figure, not the row's: the new one is measured against it.
+      const again = await review(viewed, { ...prepared.request, rowQuote: { amount: reviewed.amount, outLamports: reviewed.expectedLamports } });
       return again.kind === 'review' ? { kind: 'review-again', explanation: SALE_TEXT.outOfDate, review: again.review } : nothing(again.explanation);
     }
 
@@ -320,12 +353,10 @@ export function createSaleController(deps: SaleControllerDeps) {
     const received = entry?.received ?? null;
     const sold = entry?.sold.find((s) => s.account === reviewed.account)?.rawAmount ?? null;
     const kind = outcome === 'confirmed' ? 'sold' : outcome === 'failed' ? 'failed' : 'unknown';
-    const lines =
-      kind === 'sold'
-        ? [...(received && received.unwrappedLamports > 0n ? [SALE_TEXT.unwrapped(sol(received.unwrappedLamports))] : []), ...(reviewed.emptiesAccount ? [SALE_TEXT.emptied] : [])]
-        : [];
+    const closeOffer = kind === 'sold' && reviewed.emptiesAccount ? { account: reviewed.account, rentLamports: prepared.accountRent } : null;
+    const lines = [...(received?.note ? [received.note] : []), ...(closeOffer ? [SALE_TEXT.emptied(sol(closeOffer.rentLamports))] : [])];
     const explanation = kind !== 'sold' ? (entry?.explanation ?? report.explanation) : received ? SALE_TEXT.sold(sol(received.lamports)) : SALE_TEXT.soldUnread;
-    return { kind, explanation, receivedLamports: received?.lamports ?? null, soldAmount: sold, lines, receipt };
+    return { kind, explanation, receivedLamports: received?.lamports ?? null, soldAmount: sold, lines, receipt, closeOffer };
   }
 
   return { review, confirm };

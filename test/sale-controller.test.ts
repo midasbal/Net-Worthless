@@ -6,11 +6,11 @@ import { SALE_BLOCKED_MESSAGE } from '@client/sale-check';
 import type { SaleReview, SaleReviewResult } from '@client/sale-controller';
 import type { TabLocks } from '@client/executor';
 import { SALE_NOT_HERE } from '@core/copy/accounts';
-import { RUN_TEXT } from '@core/copy/run';
+import { RECEIPT_TEXT, RUN_TEXT } from '@core/copy/run';
 import { SALE_TEXT } from '@core/copy/sale';
 import { parseDecimal } from '@core/money';
 import { lostToImpact, needsImpactConfirmation, priceLoss } from '@core/price-impact';
-import { decodeTransaction, fromBase64, minimumReceivedFor, routeArgumentsOf } from '@core/solana';
+import { agreedMinimumFor, decodeTransaction, fromBase64, minimumReceivedFor, routeArgumentsOf } from '@core/solana';
 
 import { saleWorld } from './support/sale-world';
 import { addressFrom, EXT } from './support/token-bytes';
@@ -54,7 +54,8 @@ describe('what is reviewed', () => {
       SALE_TEXT.atLeast('0.00099', '1'),
       SALE_TEXT.impact('0.5'),
       expect.stringMatching(/^Network fee: [\d.]+ SOL\.$/),
-      SALE_TEXT.route(1),
+      // From the attribution constants (src/core/constants.ts).
+      'Route: 1 step. Swap routing by Metis \u00b7 Powered by Jupiter.',
       expect.stringMatching(/^Quoted at \d\d:\d\d:\d\d UTC\. Quotes move\./),
     ]);
     expect([review.confirmImpact, review.confirmMoved, w.wallet.calls.length]).toEqual([null, null, 0]);
@@ -78,13 +79,54 @@ describe('what is reviewed', () => {
     expect(review.lines).toContain(SALE_TEXT.impactUnknown);
   });
 
-  it('a price more than 1 point under the row\u2019s quote needs a second click', async () => {
-    const w = await saleWorld({ outOrder: 980_000n });
-    const row = { amount: 5_000_000n, outLamports: 1_000_000n };
+});
+
+describe('the one-point rules', () => {
+  const row = { amount: 5_000_000n, outLamports: 1_000_000n };
+
+  it('the agreed minimum: the own quote less 1 point, less the slippage setting', () => {
+    // The live BONK sale: the route quoted 10,307,911,558 at 1 % slippage and enforced 10,204,832,442.
+    expect(minimumReceivedFor(10_307_911_558n, 100n)).toBe(10_204_832_442n);
+    expect([agreedMinimumFor(10_307_911_558n, 100n), agreedMinimumFor(1_000_000n, 100n)]).toEqual([10_102_784_117n, 980_100n]);
+  });
+
+  it('price moved against the seller by more than 1 point needs a second click', async () => {
+    const w = await saleWorld({ outOrder: 989_999n });
     const review = reviewed(await w.review({ rowQuote: row }));
-    expect(review.confirmMoved).toBe(SALE_TEXT.priceMoved('0.001', '0.00098'));
+    expect(review.confirmMoved).toBe(SALE_TEXT.priceMoved('0.001', '0.000989999'));
     expect(await w.controller.confirm(w.viewed, review)).toMatchObject({ explanation: SALE_TEXT.confirmFirst });
-    expect(reviewed(await (await saleWorld({ outOrder: 990_000n })).review({ rowQuote: row })).confirmMoved).toBeNull();
+    expect(await w.controller.confirm(w.viewed, review, { moved: true })).toMatchObject({ kind: 'sold' });
+  });
+
+  it('exactly 1 point, or a better price, asks nothing', async () => {
+    for (const outOrder of [990_000n, 1_200_000n]) expect(reviewed(await (await saleWorld({ outOrder })).review({ rowQuote: row })).confirmMoved, String(outOrder)).toBeNull();
+  });
+
+  it('measures what the built route pays as well as the quote', async () => {
+    // The quote is 0.5 points down; the route pays a further 0.7 under it: 1.2 points under what was seen.
+    const review = reviewed(await (await saleWorld({ outOrder: 995_000n, outBuild: 988_000n })).review({ rowQuote: row }));
+    expect(review.confirmMoved).toBe(SALE_TEXT.priceMoved('0.001', '0.000988'));
+  });
+
+  it('is measured per unit for a part of the row\u2019s amount', async () => {
+    const part = { rowQuote: row, amount: 2_000_000n };
+    expect(reviewed(await (await saleWorld({ outOrder: 400_000n })).review(part)).confirmMoved).toBeNull();
+    expect(reviewed(await (await saleWorld({ outOrder: 390_000n })).review(part)).confirmMoved).toBe(SALE_TEXT.priceMoved('0.0004', '0.00039'));
+  });
+
+  it('a review made again is measured against what was last shown, not against the row', async () => {
+    const w = await saleWorld({ outOrder: 995_000n });
+    const first = reviewed(await w.review({ rowQuote: row }));
+    expect(first.confirmMoved).toBeNull();
+    w.knobs.outOrder = 984_000n; // 1.6 points under the row, 1.1 under what was last shown
+    w.knobs.outBuild = 984_000n;
+    w.pass(45_000);
+    expect(await w.controller.confirm(w.viewed, first)).toMatchObject({ kind: 'review-again', review: { confirmMoved: SALE_TEXT.priceMoved('0.000995', '0.000984') } });
+  });
+
+  it('a route paying more than 1 point under the quote is not offered; exactly 1 point is', async () => {
+    expect(said(await (await saleWorld({ outOrder: 1_000_000n, outBuild: 989_999n })).review())).toBe(`not-sold: ${SALE_TEXT.routeShort}`);
+    expect(reviewed(await (await saleWorld({ outOrder: 1_000_000n, outBuild: 990_000n })).review()).minimumLamports).toBe(980_100n);
   });
 });
 
@@ -141,11 +183,6 @@ describe('a build that is not what was asked is refused before the wallet', () =
     expect([w.asked.order, w.asked.build, w.wallet.calls.length]).toEqual([2, 2, 0]);
   });
 
-  it('a route that pays more than 1 point less than the quote', async () => {
-    const w = await saleWorld({ outOrder: 1_000_000n, outBuild: 970_000n });
-    expect(said(await w.review())).toBe(`not-sold: ${SALE_TEXT.routeShort}`);
-  });
-
   it('a lookup table that on the chain holds something else', async () => {
     const w = await saleWorld();
     w.knobs.table = (list) => [...list.slice(0, 4), addressFrom(999)];
@@ -174,6 +211,26 @@ describe('not offered here, and never built', () => {
   });
 });
 
+describe('a wallet short of SOL', () => {
+  const short = { balance: 2_000_000n };
+
+  it('is told that closing its empty accounts would cover it, and offered that; nothing is closed', async () => {
+    const w = await saleWorld({ ...short, empties: 3 });
+    const result = await w.review();
+    expect(result).toMatchObject({ kind: 'not-offered', closeFirst: { rentLamports: 6_117_840n } });
+    if (result.kind === 'review') return;
+    expect(result.closeFirst?.accounts).toHaveLength(3);
+    expect(result.explanation).toBe(SALE_TEXT.needsSolOrClose('0.00093516', 3, '0.00611784'));
+    expect([w.asked.build, w.wallet.calls.length, w.sent.length]).toEqual([0, 0, 0]);
+    // Without empty accounts, with too few, or with too little to pay for a close: only "add SOL".
+    for (const options of [short, { balance: 100_000n, empties: 1 }, { balance: 4_000n, empties: 3 }]) {
+      const plain = await (await saleWorld(options)).review();
+      expect(plain, JSON.stringify(options, (_, v: unknown) => (typeof v === 'bigint' ? String(v) : v))).toMatchObject({ kind: 'not-offered', explanation: expect.stringMatching(/^Add at least [\d.]+ SOL to this wallet first/) });
+      expect(plain).not.toHaveProperty('closeFirst');
+    }
+  });
+});
+
 describe('selling', () => {
   it('signs the reviewed bytes, the relay accepts them, and the receipt is the chain\u2019s account of it', async () => {
     const w = await saleWorld({ wrapped: 7_000n });
@@ -183,7 +240,11 @@ describe('selling', () => {
     // The wallet also got back the 7,000 wrapped lamports and that account's rent: not what the sale paid.
     expect(result).toMatchObject({ kind: 'sold', receivedLamports: 1_000_000n, soldAmount: 5_000_000n, explanation: SALE_TEXT.sold('0.001') });
     if (result.kind !== 'sold') return;
-    expect(result.lines).toEqual([SALE_TEXT.unwrapped('0.00204628'), SALE_TEXT.emptied]);
+    // The note is on the receipt itself, so it is still there when the receipt is read after a reload.
+    expect(result.receipt?.transactions[0]?.received?.note).toBe(RECEIPT_TEXT.unwrapped('0.00204628'));
+    expect(result.lines).toEqual([RECEIPT_TEXT.unwrapped('0.00204628'), SALE_TEXT.emptied('0.00203928')]);
+    // The close is offered, not made: it is the close step's own transaction, for this account alone.
+    expect(result.closeOffer).toEqual({ account: w.account, rentLamports: 2_039_280n });
     const body = w.sent[0]!.body;
     const asSent = routeArgumentsOf(decodeTransaction(fromBase64(String(body['prepared'])), undefined));
     expect(asSent?.inAmount).toBe(5_000_000n);
@@ -196,7 +257,8 @@ describe('selling', () => {
   it('a part of the balance leaves the account, and says nothing of closing it', async () => {
     const w = await saleWorld();
     const result = await w.controller.confirm(w.viewed, reviewed(await w.review({ amount: 2_000_000n })));
-    expect(result).toMatchObject({ kind: 'sold', soldAmount: 2_000_000n, lines: [] });
+    // No note either: the route's output and the wallet's change differ only by the fee.
+    expect(result).toMatchObject({ kind: 'sold', soldAmount: 2_000_000n, lines: [], closeOffer: null });
   });
 
   it('a second sale from another tab is refused by the lock, before its wallet opens', async () => {

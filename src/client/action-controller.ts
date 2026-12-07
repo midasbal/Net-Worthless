@@ -136,7 +136,8 @@ export function createCloseController(deps: ControllerDeps) {
   };
   const nothingSent = (explanation: string, run: RunReport | null = null): ActionResult => ({ kind: 'nothing-sent', explanation, run, receipt: null });
 
-  async function prepare(viewed: ViewedWallet): Promise<ReviewResult> {
+  /** `only`: the accounts asked for (the one a sale emptied, those that would pay for a sale); every empty account when absent. */
+  async function prepare(viewed: ViewedWallet, options: { readonly only?: readonly string[] } = {}): Promise<ReviewResult> {
     idleOrThrow();
     latest = null;
     set({ phase: 'preparing', stage: 'planning', request: null, result: null });
@@ -144,11 +145,14 @@ export function createCloseController(deps: ControllerDeps) {
       const held = await deps.executor.heldAccounts(viewed.address);
       let classification: Classification | null = null;
       const gate = await prepareNextWave(viewed.address, deps, {
-        only: (reading) => empties((classification = classify(reading.accounts, EMPTY, EMPTY))),
+        only: (reading) => {
+          const offered = empties((classification = classify(reading.accounts, EMPTY, EMPTY)));
+          return options.only ? new Set(options.only.filter((a) => offered.has(a))) : offered;
+        },
         leftOut: held.map((account) => ({ account, reason: RUN_TEXT.heldReason })),
         onStage: (stage) => set({ stage }),
       });
-      const leftOut = leftOutOf(classification, gate);
+      const leftOut = leftOutOf(classification, gate).filter((l) => !options.only || options.only.includes(l.account));
       if (gate.kind === 'ready') {
         latest = { review: reviewOf(viewed.address, gate, leftOut, deps.session.mayAct(viewed)), viewed };
         set({ phase: 'review', stage: 'idle' });

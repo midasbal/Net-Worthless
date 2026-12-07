@@ -1,9 +1,11 @@
 // R1.5: the simulation gate, over the chain model of test/support/chain-model.ts.
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { ReadError, type RpcCall } from '@client/account-reader';
+import { planBatches } from '@core/batch-planner';
 import { prepareNextWave, type GateOptions, type GateResult } from '@client/simulation-gate';
-import { covers, walletRentMinimum } from '@core/funding';
+import { covers, fundingFor, walletRentMinimum } from '@core/funding';
 import { RUN_TEXT } from '@core/copy/run';
 import { createGateApproved } from '@core/gate/factory';
 
@@ -11,7 +13,7 @@ import { consent, NO_TYPING } from './support/consent';
 import { blameOf } from '@core/simulation-failure';
 import { closeAccount, harvestWithheldTokensToMint, setComputeUnitLimit } from '@core/solana';
 
-import { account, chain, FEE_MINT, MINIMUM, OWNER, PLAIN_MINT, SYSVAR, type Token } from './support/chain-model';
+import { account, chain, FEE_MINT, MINIMUM, OWNER, PLAIN_MINT, RENT, SYSVAR, type Token } from './support/chain-model';
 
 const gate = (c: { rpc: RpcCall }, options: GateOptions = {}, sleeps: number[] = []) =>
   prepareNextWave(OWNER, { rpc: c.rpc, clock: { now: () => 1_800_000_000_000 }, sleep: async (ms) => void sleeps.push(ms), random: () => 0.5, pause: async () => {} }, options);
@@ -214,3 +216,25 @@ describe('which account an error means', () => {
     expect(blameOf(err, instructions)).toEqual(expected);
   });
 });
+
+describe('why closing first can never rescue a burn (R4.3)', () => {
+  it('at every balance and price, a wallet that cannot pay for a burn cannot pay for a close either', () => {
+    const held = (amount: bigint) => ({ address: account(1), program: 'token', mint: PLAIN_MINT, owner: OWNER, amount, decimals: 6, lamports: RENT, closeAuthority: null, frozen: false, isNative: false, condition: { kind: amount === 0n ? 'closable-empty' : 'holding' }, flags: [], accountExtensions: [], mintExtensions: [], delegate: null }) as never;
+    const burn = consent(createGateApproved({ account: account(1) as never, mint: PLAIN_MINT as never, rawAmount: 5n as never, decimals: 6, program: 'token', expiresAt: Number.MAX_SAFE_INTEGER, ask: NO_TYPING }));
+    const reading = (amount: bigint) => ({ owner: OWNER, ownerKind: 'wallet', accounts: [held(amount)] }) as never;
+    // Planned once per price (none, low, ordinary, over the cap); the balance is what varies.
+    const plans = [null, 1_000, 100_000, 50_000_000].map((price) => ({ burns: planBatches({ reading: reading(5n), burns: [burn], nowMs: 0, priorityEstimate: price }).burns, closes: planBatches({ reading: reading(0n), priorityEstimate: price }).closes }));
+    expect(plans.map((p) => [p.burns.length, p.closes.length])).toEqual([[1, 1], [1, 1], [1, 1], [1, 1]]);
+    let short = 0;
+    fc.assert(
+      fc.property(fc.oneof(fc.bigInt({ min: 0n, max: 100_000n }), fc.bigInt({ min: MINIMUM - 100_000n, max: MINIMUM + 100_000n })), fc.constantFrom(...plans), (balance, { burns, closes }) => {
+        if (fundingFor(burns, balance, MINIMUM).kind !== 'needs-sol') return;
+        short += 1;
+        expect(fundingFor(closes, balance, MINIMUM).kind).toBe('needs-sol');
+      }),
+      { numRuns: 600, seed: 43 },
+    );
+    expect(short).toBeGreaterThan(0);
+  });
+});
+

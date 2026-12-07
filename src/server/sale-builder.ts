@@ -28,8 +28,11 @@ import type { BuildOutcome, BuildRequest } from './clients/jupiter-build';
 export interface SaleBuildDeps {
   readonly build: (request: BuildRequest) => Promise<BuildOutcome>;
   readonly readAccounts: (addresses: readonly string[]) => Promise<readonly ({ readonly owner: string; readonly data: Uint8Array } | null)[]>;
-  /** Simulates with `sigVerify:false` and a replaced blockhash; returns whether it failed and the units it used. */
-  readonly simulate: (base64: string) => Promise<{ readonly failed: boolean; readonly unitsConsumed: number | undefined }>;
+  /**
+   * Simulates with `sigVerify:false` and a replaced blockhash; returns whether it failed, what it failed with (a category) and the
+   * units it used. Throws `ApiError('simulation_unavailable')` when it could not be run.
+   */
+  readonly simulate: (base64: string) => Promise<{ readonly failed: boolean; readonly category?: string; readonly unitsConsumed: number | undefined }>;
 }
 
 export interface SaleBuild {
@@ -74,7 +77,7 @@ export async function buildSale(request: BuildRequest, deps: SaleBuildDeps): Pro
 
   const draft = assemble([setComputeUnitLimit(BATCH.maxSwapComputeUnits), ...rest]);
   const simulated = await deps.simulate(draft.base64);
-  if (simulated.failed || simulated.unitsConsumed === undefined) throw new ApiError('simulation_failed');
+  if (simulated.failed || simulated.unitsConsumed === undefined) throw new ApiError('simulation_failed', { category: simulated.category ?? 'no-units' });
   const { numerator, denominator } = BATCH.computeLimitRatio;
   const limit = Math.min(BATCH.maxSwapComputeUnits, Math.ceil((simulated.unitsConsumed * numerator) / denominator));
 

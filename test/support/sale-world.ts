@@ -1,7 +1,7 @@
 // The world the sale tests run in: the real server build route (over a scripted Jupiter and Helius), the real order client, the real
 // browser check through a modelled independent RPC, and the real executor and wallet session. The chain is a small model of one
 // holding; the wallet signs with the RFC 8032 vectors, and "send" only records what it was given and marks it landed.
-import { createRpcCall, type RpcCall } from '@client/account-reader';
+import { createRpcCall, readWallet, type RpcCall } from '@client/account-reader';
 import { createExecutor, type ExecutorDeps, type TabLocks } from '@client/executor';
 import { createJupiterOrderClient } from '@client/jupiter-order';
 import { createPublicNodeClient } from '@client/publicnode';
@@ -29,7 +29,7 @@ import {
 } from '@core/solana';
 
 import { makeApi, request as apiRequest, jsonOf } from './api';
-import { SYSVAR } from './chain-model';
+import { chain, SYSVAR } from './chain-model';
 import { memory } from './execution-world';
 import { signerAddress } from './signing';
 import { encodeLookupTableAccount } from './solana';
@@ -44,6 +44,8 @@ const HEIGHT = 1_000;
 const TOKEN_ACCOUNT_RENT = 2_039_280n;
 
 export interface SaleWorldOptions {
+  /** Empty accounts the wallet also has, each holding 2,039,280 lamports. */
+  readonly empties?: number;
   /** Raw units held (6 decimals). */
   readonly amount?: bigint;
   readonly balance?: bigint;
@@ -270,7 +272,10 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
   };
   const executor = createExecutor(deps);
   const build = createRpcCall({ fetch: (_url, init) => api.routes.build(new Request('https://app.test/api/jup/build', { ...init, headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' } })), path: '/api/jup/build' });
-  const controller = createSaleController({ rpc, build, order, node, solPrice: async () => ({ usd: parseDecimal('100'), fetchedAt: now }), executor, session, clock: deps.clock });
+  // The whole wallet, read only when a sale is short of SOL: these empty accounts and the holding (test-input).
+  const empties = chain(Object.fromEntries(Array.from({ length: options.empties ?? 0 }, (_, i) => [i, {}])), { owner: OWNER, balance });
+  const whole = (owner: string) => readWallet(owner, { rpc: empties.rpc, clock: deps.clock });
+  const controller = createSaleController({ rpc, build, order, node, wallet: whole, solPrice: async () => ({ usd: parseDecimal('100'), fetchedAt: now }), executor, session, clock: deps.clock });
 
   const holding = (usd: string | null = '2') => {
     const chain = { address: account, program, mint: MINT, owner: OWNER, amount: held, decimals: 6, frozen: options.frozen ?? false, isNative: false, mintExtensions: [], display: null, condition: { kind: 'holding' } } as unknown as TokenAccount;
@@ -278,7 +283,7 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
     return valueHolding(holdingsOf([chain])[0]!, reading);
   };
   const viewed = { address: OWNER, ownerKind: 'wallet' as const };
-  const review = (over: Partial<SaleRequest> = {}) => controller.review(viewed, { holding: holding(), ...over });
+  const review = (over: Partial<SaleRequest> = {}) => controller.review(viewed, { holding: holding(), rowQuote: null, ...over });
   /** The relay's own judgement of what was sent: the real `/api/send` route. */
   const relayed = async (body: Record<string, unknown>) => jsonOf(await api.routes.send(apiRequest('POST', '/api/send', body)));
 

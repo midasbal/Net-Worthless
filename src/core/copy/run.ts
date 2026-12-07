@@ -62,6 +62,7 @@ export const RECEIPT_TEXT = {
   overruledConfirmed: "The network's record shows it did go through.",
   overruledFailed: "The network's record shows it ran and failed. Nothing in it happened, and its fee was charged.",
   notReached: 'The run stopped before it got to this one.',
+  unwrapped: (sol: string) => `Your wallet's SOL grew by more than this sale paid: ${sol} SOL that was already wrapped came back with it.`,
 } as const;
 
 export const SALE_BLOCKED_MESSAGE = "Couldn't verify this sale right now. Please try again later.";

@@ -46,6 +46,13 @@ describe('what is reviewed', () => {
     expect([w.wallet.calls.length, w.sent.length]).toEqual([0, 0]);
   });
 
+  it('closes only the account asked for, as its own transaction (the one a sale emptied)', async () => {
+    const w = await setup({ 0: {}, 1: {}, 2: {} });
+    const review = offered(await w.controller.prepare(viewed, { only: [account(1)] }));
+    expect([review.accounts, review.transactions, review.leftOut]).toEqual([[account(1)], 1, []]);
+    expect(await w.controller.confirm(review)).toMatchObject({ kind: 'done', receipt: { closedAccounts: 1, grossReturnedLamports: RENT } });
+  });
+
   it('says there is nothing, or what is missing, and asks the wallet for neither', async () => {
     const none = await setup({ 0: { amount: 1n } });
     expect(await none.controller.prepare(viewed)).toMatchObject({ kind: 'nothing', explanation: RUN_TEXT.nothingToDo });

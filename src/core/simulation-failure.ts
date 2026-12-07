@@ -76,3 +76,26 @@ export function refusalSentence(code: number | string): string {
       return typeof code === 'number' ? REFUSAL_TEXT.refusedClose : REFUSAL_TEXT.changed;
   }
 }
+
+/** Solana's own error names are words in PascalCase; nothing else found in an error is ever repeated. */
+const ERROR_NAME = /^(?:[A-Z][a-z]+)+$/;
+const named = (value: unknown): value is string => typeof value === 'string' && value.length <= 48 && ERROR_NAME.test(value);
+const small = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffff_ffff;
+
+/**
+ * What a simulation's `err` was, for a log line: the error's name, and for an instruction error its index and name or custom
+ * number. Built only from those, so no text an upstream wrote (a URL, a key, an address) can pass through it.
+ */
+export function programErrorCategory(error: unknown): string {
+  if (named(error)) return error;
+  if (typeof error !== 'object' || error === null) return 'unrecognised';
+  const [key, value] = Object.entries(error)[0] ?? [];
+  if (key !== 'InstructionError') return named(key) ? key : 'unrecognised';
+  const [index, why] = Array.isArray(value) ? (value as unknown[]) : [];
+  if (!small(index)) return 'unrecognised';
+  if (named(why)) return `InstructionError:${index}:${why}`;
+  const [name, code] = typeof why === 'object' && why !== null ? (Object.entries(why)[0] ?? []) : [];
+  if (name === 'Custom' && small(code)) return `InstructionError:${index}:Custom:${code}`;
+  return `InstructionError:${index}:${named(name) ? name : 'unrecognised'}`;
+}
+

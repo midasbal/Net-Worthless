@@ -8,6 +8,8 @@ export const SALE_TEXT = {
   nothingToSell: 'There is nothing of this token to sell.',
   lessHeld: 'The wallet holds less of this token than that.',
   needsSol: (sol: string) => `Add at least ${sol} SOL to this wallet first: the sale needs it for the network fee and for a temporary account that is returned at once.`,
+  needsSolOrClose: (sol: string, accounts: number, returns: string) =>
+    `Add at least ${sol} SOL to this wallet, or close ${accounts === 1 ? 'its empty account' : `its ${accounts} empty accounts`} first: that returns ${returns} SOL, which covers it. Nothing is closed unless you choose to.`,
   noQuote: 'Jupiter has no quote for this amount now, so nothing was built.',
   notAllAtOnce: 'Jupiter cannot take this much at once, so nothing was built.',
   quoteFailed: 'Jupiter could not be asked, so nothing was built. Try again.',
@@ -21,7 +23,7 @@ export const SALE_TEXT = {
   impactUnknown: 'Jupiter price impact could not be measured.',
   confirmImpact: (percent: string, sol: string) => `Jupiter puts the price impact at ${percent}%: about ${sol} SOL less than the same amount at the mid price. Confirm to sell anyway.`,
   confirmImpactUnknown: 'The price impact of this sale could not be measured. Confirm to sell anyway.',
-  priceMoved: (was: string, now: string) => `Price moved: the row showed ${was} SOL and Jupiter now quotes ${now} SOL. Confirm to sell at the new price.`,
+  priceMoved: (was: string, now: string) => `Price moved: you were shown ${was} SOL and Jupiter now offers ${now} SOL. Confirm to sell at the new price.`,
   fee: (sol: string) => `Network fee: ${sol} SOL.`,
   route: (steps: number) => `Route: ${steps} ${steps === 1 ? 'step' : 'steps'}. Swap routing by ${ATTRIBUTION.jupiter.apiLabel} · ${ATTRIBUTION.jupiter.text}.`,
   wrapped: (sol: string) => `This sale also closes your wrapped SOL account: its ${sol} SOL comes back as plain SOL.`,
@@ -31,6 +33,5 @@ export const SALE_TEXT = {
   reviewAgain: 'This sale is out of date. Review it again before confirming.',
   sold: (sol: string) => `Sold. ${sol} SOL received.`,
   soldUnread: 'Sold. The amount received could not be read from the network yet.',
-  unwrapped: (sol: string) => `Your wallet's SOL also grew by the ${sol} SOL that was already wrapped.`,
-  emptied: 'The emptied account is offered for closing the next time the wallet is read.',
+  emptied: (sol: string) => `The sold account is now empty. You can close it, as a transaction of its own, to get its ${sol} SOL back.`,
 } as const;

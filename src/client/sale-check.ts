@@ -23,6 +23,7 @@ import {
 } from '@core/solana';
 import { isUpstreamError } from '@core/upstream-error';
 
+import { ReadError } from './account-reader';
 import type { PublicNodeClient, RawAccount } from './publicnode';
 
 export { SALE_BLOCKED_MESSAGE };
@@ -91,7 +92,7 @@ export async function checkSaleTwice(attempt: () => Promise<Verdict>): Promise<S
       failures.push({ reason: 'violation', codes: verdict.violations.map((v: Violation) => v.code) });
     } catch (error) {
       if (error instanceof SaleRefused) throw error;
-      failures.push({ reason: 'error', codes: [isUpstreamError(error) ? error.code : error instanceof Error ? error.name : 'unknown'] });
+      failures.push({ reason: 'error', codes: [error instanceof ReadError ? (error.apiCode ?? error.code) : isUpstreamError(error) ? error.code : error instanceof Error ? error.name : 'unknown'] });
     }
   }
   return { kind: 'blocked', message: SALE_BLOCKED_MESSAGE, attempts: failures };
