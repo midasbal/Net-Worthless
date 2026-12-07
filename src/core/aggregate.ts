@@ -6,7 +6,7 @@ import { PRICE_IMPACT_CONFIRM_BPS, THRESHOLDS } from './constants';
 import type { QuoteResult } from './domain';
 import { holdingsOf, valueHolding, UNCHECKED, type MarketReading, type ValuedHolding } from './market';
 import { add, div, floorTo, fromBaseUnits, fromInteger, isZero, lt, mul, parseDecimal, roundHalfUp, sub, sum, ZERO, type Decimal } from './money';
-import { effectiveQuote, lamportsUsd, movableAccounts, saleNotHere } from './sellable';
+import { effectiveQuote, lamportsUsd, movableAccounts, notQuotable, saleNotHere } from './sellable';
 import type { UntrustedText } from './untrusted-text';
 import type { WalletReading } from './wallet-reading';
 
@@ -87,6 +87,8 @@ export interface Valuation {
   readonly oldPrices: {
     readonly usd: Decimal;
     readonly count: number;
+    /** Every old-priced holding, largest first. */
+    readonly ranked: readonly Mint[];
     readonly largest: (Named & { readonly usd: Decimal; readonly lastTradeAt: number | null; readonly reserveUsd: Decimal | null }) | null;
   };
   readonly notCounted: {
@@ -94,7 +96,10 @@ export interface Valuation {
     readonly emptyPool: Counted;
     readonly pending: Counted;
     readonly errors: Counted;
+    /** Unlisted tokens other than collectibles. */
     readonly unlisted: number;
+    /** Unlisted collectibles: nothing was asked about them. */
+    readonly collectibles: number;
     readonly unreadable: number;
     readonly unchecked: number;
     readonly noPrice: number;
@@ -144,8 +149,8 @@ const NOTHING: Valuation = {
   couldSell: { usd: null, lamports: 0n, count: 0, beyondListedUsd: null, notOfferedHere: { count: 0, usd: null }, approximate: 0, quotedBetween: null, complete: false, why: WHY.rpc },
   cannotSell: { usd: null, count: 0, complete: false },
   smallerSales: { count: 0, listedUsd: ZERO },
-  oldPrices: { usd: ZERO, count: 0, largest: null },
-  notCounted: { dust: { count: 0, listedUsd: ZERO }, emptyPool: { count: 0, listedUsd: ZERO }, pending: { count: 0, listedUsd: ZERO }, errors: { count: 0, listedUsd: ZERO }, unlisted: 0, unreadable: 0, unchecked: 0, noPrice: 0, unreadableAccounts: 0 },
+  oldPrices: { usd: ZERO, count: 0, ranked: [], largest: null },
+  notCounted: { dust: { count: 0, listedUsd: ZERO }, emptyPool: { count: 0, listedUsd: ZERO }, pending: { count: 0, listedUsd: ZERO }, errors: { count: 0, listedUsd: ZERO }, unlisted: 0, collectibles: 0, unreadable: 0, unchecked: 0, noPrice: 0, unreadableAccounts: 0 },
   rent: { lamports: 0n, accounts: 0, usd: null },
   progress: { asked: 0, done: 0, complete: false },
   health: { coingecko: 'ok', jupiter: 'ok', rpc: 'failed' },
@@ -185,10 +190,12 @@ export function aggregate(input: AggregateInput): Valuation {
   const rows: GapRow[] = [];
   const old: { holding: ValuedHolding; usd: Decimal }[] = [];
   const marketCounts = { unlisted: 0, unreadable: 0, unchecked: 0, noPrice: 0 };
+  let collectibles = 0;
 
   for (const holding of holdings) {
     const { reading } = holding;
-    if (reading.marketData !== 'read') marketCounts[reading.marketData] += 1;
+    if (notQuotable(holding) === 'collectible') collectibles += 1;
+    else if (reading.marketData !== 'read') marketCounts[reading.marketData] += 1;
     else if (!reading.price || holding.decimals === null) marketCounts.noPrice += 1;
     if (holding.oldValueUsd) old.push({ holding, usd: holding.oldValueUsd });
 
@@ -237,7 +244,7 @@ export function aggregate(input: AggregateInput): Valuation {
         unknown = add(unknown, movableListed);
         break;
       case 'skipped':
-        if (quote.reason === 'cannot-move') outcome = 'cannot-move';
+        if (quote.reason === 'cannot-move' || quote.reason === 'non-transferable') outcome = 'cannot-move';
         else {
           if (quote.reason === 'dust') note(dust, movableListed);
           if (quote.reason === 'zero-reserve') note(emptyPool, movableListed);
@@ -294,9 +301,10 @@ export function aggregate(input: AggregateInput): Valuation {
     oldPrices: {
       usd: sum(old.map((o) => o.usd)),
       count: old.length,
+      ranked: old.map((o) => o.holding.mint),
       largest: largest && largest.holding.reading.marketData === 'read' ? { ...named(largest.holding), usd: largest.usd, lastTradeAt: largest.holding.reading.price?.lastTradeAt ?? null, reserveUsd: largest.holding.reading.token.totalReserveUsd } : null,
     },
-    notCounted: { dust, emptyPool, pending, errors, ...marketCounts, unreadableAccounts: accounts.filter((a) => a.condition.kind === 'unreadable').length },
+    notCounted: { dust, emptyPool, pending, errors, ...marketCounts, collectibles, unreadableAccounts: accounts.filter((a) => a.condition.kind === 'unreadable').length },
     rent: { lamports: rent, accounts: closable.length, usd: inSol(rent) },
     progress: { asked, done, complete },
     health: { coingecko, jupiter: pending.count > 0 ? 'checking' : errors.count > 0 ? 'errors' : 'ok', rpc: wholeWallet ? 'ok' : 'truncated' },

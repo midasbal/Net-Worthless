@@ -7,7 +7,7 @@ import { createEnrichment } from '@client/enrichment';
 import { aggregate, type Valuation } from '@core/aggregate';
 import type { QuoteResult } from '@core/domain';
 import { holdingsOf, valueHolding, type MarketReading, type ValuedHolding } from '@core/market';
-import { parseDecimal } from '@core/money';
+import { parseDecimal, type Decimal } from '@core/money';
 import { planQuotes } from '@core/sellable';
 
 import { makeApi } from './api';
@@ -48,20 +48,28 @@ interface Quoted {
   kind: 'ok' | 'notAtOnce';
   sellableLamports?: string;
   priceImpact?: string;
+  partAmount?: string;
+  partLamports?: string;
 }
 
 /**
- * The totals of a recorded wallet once its quoting is over: the R2.2 answers, and an error for every holding that run did not
- * reach (so no gap row is invented for them).
+ * A recorded wallet's quotes once quoting is over: the R2.2 answers, and an error for every holding that run did not reach (so
+ * no gap row is invented for them).
  */
-export function finishedValuation(wallet: Awaited<ReturnType<typeof pricedWallets>>['wallets'][WalletId], id: WalletId, nowMs: number): Valuation {
+export function finishedQuotes(wallet: Awaited<ReturnType<typeof pricedWallets>>['wallets'][WalletId], id: WalletId, nowMs: number): { readonly quotes: Map<string, QuoteResult>; readonly solUsd: Decimal } {
   const recorded = loadFixture('jupiter', 'r22-quoted-wallets').response.body as { solUsd: string; wallets: Record<WalletId, Quoted[]> };
   const plan = planQuotes(wallet.valued);
   const quotes = new Map<string, QuoteResult>(plan.skipped);
   for (const job of plan.jobs) quotes.set(job.mint, { kind: 'error', transient: true, code: 'timeout' });
   for (const q of recorded.wallets[id]) {
     const lamports = BigInt(q.sellableLamports ?? '0') as never;
-    quotes.set(q.mint, q.kind === 'ok' ? { kind: 'ok', sellable: lamports, quotedOut: lamports, priceImpact: q.priceImpact ? parseDecimal(q.priceImpact) : null, quotedAt: nowMs as never, approximate: false } : { kind: 'noQuote', scope: 'atFullSize', part: null, quotedAt: nowMs as never });
+    quotes.set(q.mint, q.kind === 'ok' ? { kind: 'ok', sellable: lamports, quotedOut: lamports, priceImpact: q.priceImpact ? parseDecimal(q.priceImpact) : null, quotedAt: nowMs as never, approximate: false } : { kind: 'noQuote', scope: 'atFullSize', part: q.partAmount ? { amount: BigInt(q.partAmount) as never, sellable: BigInt(q.partLamports!) as never } : null, quotedAt: nowMs as never });
   }
-  return aggregate({ reading: wallet.reading, readings: new Map(wallet.valued.map((h) => [h.mint, h.reading])), quotes, solUsd: parseDecimal(recorded.solUsd), coingeckoUnavailable: false, nowMs });
+  return { quotes, solUsd: parseDecimal(recorded.solUsd) };
+}
+
+/** The totals of a recorded wallet at that point. */
+export function finishedValuation(wallet: Awaited<ReturnType<typeof pricedWallets>>['wallets'][WalletId], id: WalletId, nowMs: number): Valuation {
+  const { quotes, solUsd } = finishedQuotes(wallet, id, nowMs);
+  return aggregate({ reading: wallet.reading, readings: new Map(wallet.valued.map((h) => [h.mint, h.reading])), quotes, solUsd, coingeckoUnavailable: false, nowMs });
 }

@@ -15,8 +15,6 @@ export type StatusReason =
   | 'not-at-once'
   /** CoinGecko does not list it; it is quoted when the burn step asks. */
   | 'unlisted'
-  /** An unlisted token with no decimals: not valued here (`COLLECTIBLE_ROW`). */
-  | 'collectible'
   /** CoinGecko reports no reserve in any pool; Jupiter was not asked. */
   | 'empty-pool'
   | 'waiting'
@@ -39,6 +37,8 @@ export interface HoldingFlags {
 export interface ClassifiedHolding extends ValuedHolding {
   readonly status: Exclude<Status, 'NoMarket' | 'Empty'>;
   readonly why: StatusReason | null;
+  /** Burning, apart from the status: possible if the burn gate allows it (R3.4), or never (R1.2). */
+  readonly burn: 'if-gate-allows' | 'never';
   /** What stops some or all of the tokens from moving. */
   readonly transferBlocks: readonly TransferBlock[];
   /** Account notes: rent that cannot be recovered, in plain words. */
@@ -71,11 +71,12 @@ function verdict(quote: QuoteResult): Verdict {
     case 'skipped':
       switch (quote.reason) {
         case 'cannot-move':
+        case 'non-transferable':
           return { status: 'Blocked', why: null };
         case 'dust':
           return { status: 'Dust', why: null };
         case 'collectible':
-          return { status: 'CantSellNow', why: 'collectible' };
+          return { status: 'Collectible', why: null };
         case 'unlisted':
           return { status: 'CantSellNow', why: 'unlisted' };
         case 'zero-reserve':
@@ -91,6 +92,7 @@ export function classify(accounts: readonly TokenAccount[], readings: ReadonlyMa
     return {
       ...holding,
       ...verdict(quote),
+      burn: holding.accounts.some((a) => analyzeAccount(a).closability.kind === 'burn-close') ? 'if-gate-allows' : 'never',
       transferBlocks: [...new Set(holding.accounts.flatMap(transferBlocks))],
       rentNotes: [...new Set(holding.accounts.flatMap((a) => rentNote(a) ?? []))],
       flags: {

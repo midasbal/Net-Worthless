@@ -1,0 +1,56 @@
+// PROVISIONAL COPY (SPEC 4.2, 8.1; planning/R26_DESIGN.md): every sentence an evidence line can say. check:copy reads this folder,
+// so a forbidden word here fails the build. A template gets formatted numbers and fixed values, never text from a token. Each
+// says one measurement and no cause.
+
+const ago = (days: number): string => (days < 1 ? 'less than a day ago' : days === 1 ? '1 day ago' : `${days} days ago`);
+const counted = (days: number | null): string => (days === null || days < 1 ? '' : ` (counted ${ago(days)})`);
+
+export const EVIDENCE = {
+  poolLiquidity: (usd: string) => `Pool liquidity ${usd}`,
+  volume24h: (usd: string) => `${usd} traded in 24 h`,
+  lastTrade: (days: number) => `Last trade ${ago(days)}`,
+  oldPrice: (usd: string, days: number | null) => (days === null ? `${usd} at an old price` : `${usd} at an old price, last trade ${ago(days)}`),
+  notListed: 'Not listed on CoinGecko',
+  unreadable: "CoinGecko's answer for this token could not be read",
+  unchecked: 'CoinGecko was not reached for this token',
+  noQuote: 'Jupiter: no quote',
+  notAtOnce: 'Jupiter: not this much at once',
+  notAtOncePart: (percent: string, usd: string | null) => `Jupiter: not this much at once; it quotes ${percent} % of it${usd === null ? '' : ` for about ${usd}`}`,
+  priceImpact: (percent: string) => `Jupiter price impact ${percent} %`,
+  transferFee: "Approximate: the token takes its own fee from a transfer",
+  emptyPool: 'CoinGecko reports no reserve in any pool; Jupiter was not asked',
+  notAskedUnlisted: 'Jupiter not asked yet',
+  dust: 'Under $0.05: not quoted',
+  waiting: 'Asking Jupiter',
+  quoteError: 'Jupiter could not be asked',
+  frozen: "Frozen by the token's issuer",
+  paused: "Paused by the token's issuer",
+  nonTransferable: 'This token cannot be transferred',
+  permanentDelegate: "The issuer can move or burn anyone's tokens of this mint at any time",
+  top10: (percent: string, days: number | null) => `Top-10 holders own ${percent} %${counted(days)}`,
+  holders: (count: string, days: number | null) => `${count} holders${counted(days)}`,
+  gtScore: (score: string) => `GT score ${score} of 100`,
+  noTokenInfo: 'CoinGecko has no token information for it',
+  authority: {
+    mint: 'Mint authority',
+    freeze: 'Freeze authority',
+    plain: (name: string, value: string) => `${name}: ${value}`,
+    fromChain: (name: string, value: string) => `${name}: ${value} (from the chain; CoinGecko didn't report it)`,
+    disagrees: (name: string, value: string, reported: string) => `${name}: ${value} (from the chain; CoinGecko says ${reported})`,
+    fromCoinGecko: (name: string, value: string) => `${name}: ${value} (from CoinGecko)`,
+    unknown: (name: string) => `${name}: unknown`,
+  },
+} as const;
+
+/** The label over authority and holder facts (SPEC 8.1). */
+export const RISK_LABEL = 'Risk facts';
+
+/** The row of an unlisted collectible, and the name of its group. */
+export const COLLECTIBLE_ROW = 'Collectible: not valued here (this app checks token markets, not NFT marketplaces) and never burned';
+export const COLLECTIBLE_GROUP = 'Collectibles, not valued here';
+
+/** On a Blocked row: what can still be done. */
+export const BLOCKED_NOTE = {
+  burnPossible: 'It cannot be sold or moved. Burning it is possible if the burn check finds no market for it.',
+  burnNever: 'It cannot be sold or moved, and this app does not burn it.',
+} as const;

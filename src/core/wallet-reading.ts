@@ -44,6 +44,7 @@ function unreadable(account: Partial<TokenAccount> & { address: Address; program
     isNative: false,
     accountExtensions: [],
     mintExtensions: [],
+    mintAuthorities: null,
     display: null,
     flags: [],
     ...account,
@@ -108,6 +109,7 @@ export function classifyTokenAccount(input: {
     isNative: raw.nativeReserve !== null,
     accountExtensions: raw.extensions,
     mintExtensions,
+    mintAuthorities: mintData === null ? null : { mint: mintData.mintAuthority !== null, freeze: mintData.freezeAuthority !== null },
     flags: flagsOf(raw.extensions, mintExtensions),
   };
   const display: DisplayAmount | null = mintData === null ? null : displayAmount(raw.amount, mintData.decimals, mintExtensions, nowMs);

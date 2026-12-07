@@ -1,0 +1,208 @@
+// R2.6: the evidence line of a holding (planning/R26_DESIGN.md). A catalogue of named facts with typed inputs from CoinGecko,
+// Jupiter and the chain; the words come only from `copy/evidence`, the numbers only through `money`. Facts, never causes.
+import { ordinaryGap } from './aggregate';
+import type { ClassifiedHolding } from './classify';
+import type { TransferBlock } from './closability';
+import { BLOCKED_NOTE, COLLECTIBLE_ROW, EVIDENCE } from './copy/evidence';
+import { div, formatDecimal, formatUsd, fromBaseUnits, fromInteger, isZero, lt, mul, parseDecimal, sub, ZERO, type Decimal } from './money';
+import { lamportsUsd, movableAccounts } from './sellable';
+import type { Authority, InfoReading } from './token-info';
+
+export type AuthorityFrom = 'agreed' | 'chain-unreported' | 'chain-disagrees' | 'coingecko' | 'nobody';
+
+export type FactInput =
+  | { readonly id: 'pool-liquidity'; readonly usd: Decimal }
+  | { readonly id: 'volume-24h'; readonly usd: Decimal }
+  | { readonly id: 'last-trade'; readonly days: number }
+  | { readonly id: 'old-price'; readonly usd: Decimal; readonly days: number | null }
+  | { readonly id: 'not-listed' | 'unreadable' | 'unchecked' | 'no-quote' | 'transfer-fee' | 'empty-pool' | 'not-asked' | 'dust' | 'collectible' | 'waiting' | 'quote-error' | 'permanent-delegate' | 'no-token-info' }
+  | { readonly id: 'not-at-once'; readonly part: { readonly percent: Decimal; readonly usd: Decimal | null } | null }
+  /** Jupiter's signed fraction: negative is less than market value. */
+  | { readonly id: 'price-impact'; readonly fraction: Decimal }
+  /** The sentence is ours (`SALE_NOT_HERE`). */
+  | { readonly id: 'not-offered'; readonly sentence: string }
+  | { readonly id: 'blocked'; readonly block: TransferBlock }
+  | { readonly id: 'top-10'; readonly percent: Decimal; readonly days: number | null }
+  | { readonly id: 'holders'; readonly count: number; readonly days: number | null }
+  | { readonly id: 'gt-score'; readonly score: number }
+  | { readonly id: 'authority'; readonly which: 'mint' | 'freeze'; readonly value: Authority; readonly from: AuthorityFrom; readonly reported?: 'yes' | 'no' };
+
+export type FactId = FactInput['id'];
+export type FactSource = 'coingecko' | 'jupiter' | 'chain' | 'app';
+
+export interface Fact {
+  readonly id: FactId;
+  readonly source: FactSource;
+  readonly text: string;
+}
+
+const percent = (value: Decimal, places = 1) => formatDecimal(value, { places, rounding: 'half-up', trim: true });
+const HUNDRED = fromInteger(100n);
+
+function worded(f: FactInput): [FactSource, string] {
+  switch (f.id) {
+    case 'pool-liquidity':
+      return ['coingecko', EVIDENCE.poolLiquidity(formatUsd(f.usd, 'half-up'))];
+    case 'volume-24h':
+      return ['coingecko', EVIDENCE.volume24h(formatUsd(f.usd, 'half-up'))];
+    case 'last-trade':
+      return ['coingecko', EVIDENCE.lastTrade(f.days)];
+    case 'old-price':
+      return ['coingecko', EVIDENCE.oldPrice(formatUsd(f.usd, 'half-up'), f.days)];
+    case 'not-listed':
+      return ['coingecko', EVIDENCE.notListed];
+    case 'unreadable':
+      return ['coingecko', EVIDENCE.unreadable];
+    case 'unchecked':
+      return ['coingecko', EVIDENCE.unchecked];
+    case 'empty-pool':
+      return ['coingecko', EVIDENCE.emptyPool];
+    case 'no-quote':
+      return ['jupiter', EVIDENCE.noQuote];
+    case 'not-at-once':
+      // What could be had is rounded down.
+      return ['jupiter', f.part ? EVIDENCE.notAtOncePart(formatDecimal(f.part.percent, { places: 0, rounding: 'down' }), f.part.usd && formatUsd(f.part.usd, 'down')) : EVIDENCE.notAtOnce];
+    case 'price-impact':
+      return ['jupiter', EVIDENCE.priceImpact(percent(mul(sub(ZERO, f.fraction), HUNDRED)))];
+    case 'waiting':
+      return ['jupiter', EVIDENCE.waiting];
+    case 'quote-error':
+      return ['jupiter', EVIDENCE.quoteError];
+    case 'transfer-fee':
+      return ['chain', EVIDENCE.transferFee];
+    case 'blocked':
+      return ['chain', f.block === 'frozen' ? EVIDENCE.frozen : f.block === 'paused' ? EVIDENCE.paused : EVIDENCE.nonTransferable];
+    case 'permanent-delegate':
+      return ['chain', EVIDENCE.permanentDelegate];
+    case 'not-offered':
+      return ['app', f.sentence];
+    case 'not-asked':
+      return ['app', EVIDENCE.notAskedUnlisted];
+    case 'dust':
+      return ['app', EVIDENCE.dust];
+    case 'collectible':
+      return ['app', COLLECTIBLE_ROW];
+    case 'top-10':
+      return ['coingecko', EVIDENCE.top10(percent(f.percent), f.days)];
+    case 'holders':
+      return ['coingecko', EVIDENCE.holders(formatDecimal(fromInteger(BigInt(f.count)), { places: 0, rounding: 'down' }), f.days)];
+    case 'gt-score':
+      return ['coingecko', EVIDENCE.gtScore(f.score.toFixed(0))];
+    case 'no-token-info':
+      return ['coingecko', EVIDENCE.noTokenInfo];
+    case 'authority': {
+      const words = EVIDENCE.authority;
+      const name = words[f.which];
+      if (f.from === 'agreed') return ['coingecko', words.plain(name, f.value)];
+      if (f.from === 'chain-unreported') return ['chain', words.fromChain(name, f.value)];
+      if (f.from === 'chain-disagrees') return ['chain', words.disagrees(name, f.value, f.reported ?? 'unknown')];
+      if (f.from === 'coingecko') return ['coingecko', words.fromCoinGecko(name, f.value)];
+      return ['app', words.unknown(name)];
+    }
+  }
+}
+
+export function renderFact(input: FactInput): Fact {
+  const [source, text] = worded(input);
+  return { id: input.id, source, text };
+}
+
+/**
+ * One authority, from the chain and from CoinGecko's token information. The chain's answer wins; what CoinGecko did not report is
+ * said to be so; with neither, it is unknown, never "no".
+ */
+export function authorityFact(which: 'mint' | 'freeze', chain: boolean | null, reported: Authority): FactInput {
+  if (chain === null) return { id: 'authority', which, value: reported, from: reported === 'unknown' ? 'nobody' : 'coingecko' };
+  const value = chain ? 'yes' : 'no';
+  if (reported === 'unknown') return { id: 'authority', which, value, from: 'chain-unreported' };
+  return reported === value ? { id: 'authority', which, value, from: 'agreed' } : { id: 'authority', which, value, from: 'chain-disagrees', reported };
+}
+
+export interface Evidence {
+  /** What was measured. Empty only for a holding that sells within 3 % of what CoinGecko lists. */
+  readonly line: readonly Fact[];
+  /** Shown under `RISK_LABEL`; never a reason for anything (SPEC 4.2). */
+  readonly risk: readonly Fact[];
+  /** About the account: rent that cannot come back; on a Blocked row, whether burning is possible. */
+  readonly notes: readonly string[];
+}
+
+export interface EvidenceInput {
+  readonly holding: ClassifiedHolding;
+  readonly solUsd: Decimal | null;
+  /** The token information asked for this holding; undefined when it was not asked about. */
+  readonly info: InfoReading | undefined;
+  readonly nowMs: number;
+}
+
+const DAY_MS = 86_400_000;
+const daysSince = (thenMs: number, nowMs: number) => Math.max(0, Math.floor((nowMs - thenMs) / DAY_MS));
+const IMPACT_FROM = parseDecimal('-0.01');
+
+/** Sells, and within 3 % of what CoinGecko lists: the one kind of row that owes no line. */
+function isPlain({ holding, solUsd }: EvidenceInput): boolean {
+  const { status, quote, listedValueUsd } = holding;
+  if (status !== 'Sellable' || quote.kind !== 'ok' || !listedValueUsd || !solUsd) return false;
+  return ordinaryGap({ outcome: 'sells', gapUsd: sub(listedValueUsd, lamportsUsd(quote.sellable, solUsd)), listedUsd: listedValueUsd });
+}
+
+function marketFacts({ holding, nowMs }: EvidenceInput): FactInput[] {
+  const { reading } = holding;
+  if (reading.marketData !== 'read') return [{ id: reading.marketData === 'unlisted' ? 'not-listed' : reading.marketData }];
+  const { token, price } = reading;
+  const facts: FactInput[] = [];
+  const days = price && price.lastTradeAt !== null ? daysSince(price.lastTradeAt * 1000, nowMs) : null;
+  if (holding.oldValueUsd) facts.push({ id: 'old-price', usd: holding.oldValueUsd, days });
+  // The empty-pool sentence already says there is no reserve.
+  if (token.totalReserveUsd && holding.why !== 'empty-pool') facts.push({ id: 'pool-liquidity', usd: token.totalReserveUsd });
+  if (token.volume24hUsd) facts.push({ id: 'volume-24h', usd: token.volume24hUsd });
+  if (!holding.oldValueUsd && days !== null) facts.push({ id: 'last-trade', days });
+  return facts;
+}
+
+function quoteFacts({ holding, solUsd }: EvidenceInput): FactInput[] {
+  const { quote, why, status } = holding;
+  if (status === 'Dust') return [{ id: 'dust' }];
+  if (why === 'unlisted') return [{ id: 'not-asked' }];
+  if (why === 'empty-pool') return [{ id: 'empty-pool' }];
+  if (quote.kind === 'pending') return [{ id: 'waiting' }];
+  if (quote.kind === 'error') return [{ id: 'quote-error' }];
+  if (quote.kind === 'ok') return quote.priceImpact && !lt(IMPACT_FROM, quote.priceImpact) ? [{ id: 'price-impact', fraction: quote.priceImpact }] : [];
+  if (quote.kind !== 'noQuote') return [];
+  if (quote.scope === 'atAnySize') return [{ id: 'no-quote' }];
+  const movable = movableAccounts(holding).reduce((total, a) => total + (a.amount ?? 0n), 0n);
+  const decimals = holding.decimals ?? 0;
+  const whole = fromBaseUnits(movable, decimals);
+  if (!quote.part || isZero(whole)) return [{ id: 'not-at-once', part: null }];
+  const share = mul(div(fromBaseUnits(quote.part.amount, decimals), whole), HUNDRED);
+  return [{ id: 'not-at-once', part: { percent: share, usd: solUsd ? lamportsUsd(quote.part.sellable, solUsd) : null } }];
+}
+
+function riskFacts({ holding, info, nowMs }: EvidenceInput): FactInput[] {
+  const first = holding.accounts[0];
+  const facts: FactInput[] = first.mintExtensions.some((e) => e.kind === 'permanentDelegate' && e.delegate !== null) ? [{ id: 'permanent-delegate' }] : [];
+  // Not asked about: nothing may be said about what CoinGecko reports.
+  if (!info) return facts;
+  const reported = info.state === 'read' ? info.facts : null;
+  if (info.state === 'none') facts.push({ id: 'no-token-info' });
+  facts.push(authorityFact('mint', first.mintAuthorities?.mint ?? null, reported?.mintAuthority ?? 'unknown'));
+  facts.push(authorityFact('freeze', first.mintAuthorities?.freeze ?? null, reported?.freezeAuthority ?? 'unknown'));
+  if (!reported) return facts;
+  const days = reported.holdersAsOf === null ? null : daysSince(reported.holdersAsOf, nowMs);
+  if (reported.top10SharePercent) facts.push({ id: 'top-10', percent: reported.top10SharePercent, days });
+  if (reported.holderCount !== null) facts.push({ id: 'holders', count: reported.holderCount, days });
+  if (reported.gtScore !== null) facts.push({ id: 'gt-score', score: reported.gtScore });
+  return facts;
+}
+
+export function evidenceFor(input: EvidenceInput): Evidence {
+  const { holding } = input;
+  const beside: FactInput[] = [
+    ...holding.transferBlocks.map((block): FactInput => ({ id: 'blocked', block })),
+    ...(holding.flags.approximate ? [{ id: 'transfer-fee' } as const] : []),
+    ...(holding.flags.saleNotHere ? [{ id: 'not-offered' as const, sentence: holding.flags.saleNotHere }] : []),
+  ];
+  const line = holding.status === 'Collectible' ? [{ id: 'collectible' } as const] : isPlain(input) ? beside : [...marketFacts(input), ...(holding.status === 'Blocked' ? [] : quoteFacts(input)), ...beside];
+  const notes = holding.status === 'Blocked' ? [holding.burn === 'if-gate-allows' ? BLOCKED_NOTE.burnPossible : BLOCKED_NOTE.burnNever] : [];
+  return { line: line.map(renderFact), risk: riskFacts(input).map(renderFact), notes: [...notes, ...holding.rentNotes] };
+}

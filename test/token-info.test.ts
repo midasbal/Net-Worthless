@@ -49,7 +49,7 @@ const state = (readings: ReadonlyMap<string, InfoReading>, m: string) => reading
 
 describe('which rows are asked about', () => {
   const row = (n: number, gap: string, listed: string, outcome: GapRow['outcome'] = 'sells') => ({ mint: `m${n}` as Mint, gapUsd: parseDecimal(gap), listedUsd: parseDecimal(listed), outcome }) as GapRow;
-  const valuation = (rows: GapRow[], done = 3, asked = 3) => ({ progress: { asked, done, complete: done === asked }, gap: { rows } }) as unknown as Valuation;
+  const valuation = (rows: GapRow[], done = 3, asked = 3, old: number[] = []) => ({ progress: { asked, done, complete: done === asked }, gap: { rows }, oldPrices: { ranked: old.map((n) => `old${n}` as Mint) } }) as unknown as Valuation;
 
   it('the first eight gap rows, those that owe an evidence line before ordinary ones', () => {
     // m1 is the largest gap but ordinary (1 % under); m2 to m10 owe a line.
@@ -60,17 +60,28 @@ describe('which rows are asked about', () => {
 
   it('nothing while quotes are still arriving, or without a gap to speak of', () => {
     expect(infoTargets(valuation([row(1, '9', '10')], 2, 3))).toEqual([]);
-    expect(infoTargets({ progress: { asked: 0, done: 0, complete: true }, gap: null })).toEqual([]);
+    expect(infoTargets(valuation([], 3, 3))).toEqual([]);
+  });
+
+  it('keeps two of the eight for the largest old-price holdings, and gives them what the gap rows leave', () => {
+    const rows = Array.from({ length: 9 }, (_, i) => row(i + 1, String(20 - i), '100'));
+    expect(infoTargets(valuation(rows, 3, 3, [1, 2, 3, 4]))).toEqual(['old1', 'old2', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6']);
+    expect(infoTargets(valuation(rows.slice(0, 3), 3, 3, [1, 2, 3, 4]))).toEqual(['old1', 'old2', 'm1', 'm2', 'm3', 'old3', 'old4']);
+    expect(infoTargets(valuation(rows, 3, 3, [1]))).toEqual(['old1', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7']);
+    // No gap to speak of (no SOL price): the old-price holdings are still asked about.
+    expect(infoTargets({ ...valuation([], 3, 3, [1, 2, 3]), gap: null })).toEqual(['old1', 'old2', 'old3']);
   });
 
   it('the recorded wallets', async () => {
     const { at, wallets } = await pricedWallets();
     const targets = Object.fromEntries((['many', 'tidy', 't22'] as const).map((id) => [id, infoTargets(finishedValuation(wallets[id], id, at)).map((m) => m.slice(0, 6))]));
     expect(targets).toEqual({
-      many: ['CvB1zt', '9vMJfx', 'CRMaDA', 'CKfats', 'J8PSdN', 'HnnGv3', 'DezXAZ', 'hy1opf'],
+      // The two largest old prices first ($21,216 of it is the first one).
+      many: ['BBHxdV', 'LDTqtA', 'CvB1zt', '9vMJfx', 'CRMaDA', 'CKfats', 'J8PSdN', 'HnnGv3'],
       tidy: ['4CxjZy', '5UUH9R', 'Ai66LH', '7vfCXT', 'AUuCEH'],
-      t22: ['XsDoVf', '763wwG', 'J1toso', 'pSo1f9'],
+      t22: expect.any(Array) as unknown,
     });
+    expect(targets['t22']).toMatchSnapshot();
   });
 });
 

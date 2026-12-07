@@ -27,11 +27,15 @@ export type InfoReading =
   | { readonly state: 'unchecked' };
 
 /**
- * The mints to ask about: the first eight gap rows, those that owe an evidence line first. Nothing until every quote asked has
- * answered, because the rows reshuffle while quotes arrive.
+ * The mints to ask about, eight in all: the two largest old-price holdings, then gap rows (those that owe an evidence line before
+ * ordinary ones, each by size of gap); slots the gap rows do not fill go to the next old-price holdings. Nothing until every quote
+ * asked has answered, because the rows reshuffle while quotes arrive.
  */
-export function infoTargets(valuation: Pick<Valuation, 'progress' | 'gap'>): Mint[] {
-  const { progress, gap } = valuation;
-  if (!gap || progress.done < progress.asked) return [];
-  return [...gap.rows.filter((row) => !ordinaryGap(row)), ...gap.rows.filter(ordinaryGap)].slice(0, PRICING.infoRows).map((row) => row.mint);
+export function infoTargets(valuation: Pick<Valuation, 'progress' | 'gap' | 'oldPrices'>): Mint[] {
+  const { progress, gap, oldPrices } = valuation;
+  if (progress.done < progress.asked) return [];
+  const rows = gap?.rows ?? [];
+  const reserved = oldPrices.ranked.slice(0, PRICING.infoOldRows);
+  const gaps = [...rows.filter((row) => !ordinaryGap(row)), ...rows.filter(ordinaryGap)].slice(0, PRICING.infoRows - reserved.length).map((row) => row.mint);
+  return [...reserved, ...gaps, ...oldPrices.ranked.slice(reserved.length, PRICING.infoRows - gaps.length)];
 }

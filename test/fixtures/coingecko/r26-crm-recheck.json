@@ -1,0 +1,78 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/onchain/networks/solana/tokens/CRMaDAzKCWYbhUfsKYA8448vaA1qUzCETd7gNBDzQ1ks/info",
+  "query": {},
+  "capturedAt": "2026-12-07T12:45:13.718Z",
+  "script": "test/live/r26.live.test.ts"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "access-control-allow-headers": "Origin, X-Requested-With, Content-Type, Accept, Authorization",
+   "access-control-allow-methods": "POST, PUT, DELETE, GET, OPTIONS",
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "link, per-page, total",
+   "cache-control": "max-age=30, public, must-revalidate, s-maxage=60",
+   "content-type": "application/json; charset=utf-8",
+   "vary": "Accept-Encoding, Origin"
+  },
+  "body": {
+   "data": {
+    "id": "solana_CRMaDAzKCWYbhUfsKYA8448vaA1qUzCETd7gNBDzQ1ks",
+    "type": "token",
+    "attributes": {
+     "address": "CRMaDAzKCWYbhUfsKYA8448vaA1qUzCETd7gNBDzQ1ks",
+     "name": "Crema",
+     "symbol": "CRM",
+     "decimals": 9,
+     "image_url": null,
+     "image": {
+      "thumb": null,
+      "small": null,
+      "large": null
+     },
+     "banner_image_url": null,
+     "coingecko_coin_id": null,
+     "websites": [],
+     "discord_url": null,
+     "farcaster_url": null,
+     "zora_url": null,
+     "telegram_handle": null,
+     "twitter_handle": null,
+     "description": null,
+     "gt_score": 15.79220779220779,
+     "gt_score_details": {
+      "pool": 0,
+      "transaction": 0,
+      "creation": 100,
+      "info": 0,
+      "holders": 47.5
+     },
+     "gt_verified": false,
+     "categories": [],
+     "gt_category_ids": [],
+     "holders": {
+      "count": 2338,
+      "distribution_percentage": {
+       "top_10": "98.339",
+       "11_20": "0.3474",
+       "21_40": "0.2966",
+       "rest": "1.017"
+      },
+      "last_updated": "2026-12-07T12:22:55Z"
+     },
+     "mint_authority": null,
+     "freeze_authority": null,
+     "is_honeypot": "unknown",
+     "is_nsfw": false,
+     "developer_address": null,
+     "developer_holding_percentage": null
+    }
+   }
+  }
+ }
+}

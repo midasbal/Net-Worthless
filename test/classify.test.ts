@@ -6,6 +6,7 @@ import type { Mint } from '@core/address';
 import { aggregate } from '@core/aggregate';
 import { classify, type Classification, type ClassifiedHolding } from '@core/classify';
 import { analyzeAccount } from '@core/closability';
+import { quoteAllowsBurn } from '@core/gate';
 import type { QuoteResult, TokenAccount } from '@core/domain';
 import { holdingsOf, valueHolding, type MarketReading } from '@core/market';
 import { div, fromBaseUnits, parseDecimal } from '@core/money';
@@ -67,7 +68,7 @@ const account = (n: number, patch: Record<string, unknown> = {}): TokenAccount =
   ({
     ...{ address: mint(100 + n), program: 'token', mint: mint(n), owner: OWNER, amount: 1_000_000n, decimals: 6, lamports: 2_000_000n },
     ...{ delegate: null, delegatedAmount: null, closeAuthority: null, frozen: false, isNative: false, condition: { kind: 'holding' }, explanation: '' },
-    ...{ flags: [], accountExtensions: [], mintExtensions: [], display: null },
+    ...{ flags: [], accountExtensions: [], mintExtensions: [], mintAuthorities: null, display: null },
     ...patch,
   }) as unknown as TokenAccount;
 
@@ -126,7 +127,7 @@ const CASES: Record<string, Case> = {
   'not this much at once': { quote: notAtOnce, expect: 'CantSellNow not-at-once' },
   'unlisted, not asked yet': { reading: unlisted, quote: skippedUnlisted, expect: 'CantSellNow unlisted', flag: { unlisted: true } },
   'unlisted, quoted at the burn step': { reading: unlisted, expect: 'Sellable', flag: { unlisted: true } },
-  'an unlisted collectible is not valued here': { accounts: [nft], reading: unlisted, expect: 'CantSellNow collectible', flag: { collectible: true, unlisted: true } },
+  'an unlisted collectible is not valued here, in a group of its own': { accounts: [nft], reading: unlisted, expect: 'Collectible', flag: { collectible: true, unlisted: true } },
   'a listed token with no decimals is quoted like any other': { accounts: [{ decimals: 0, amount: 3n }], expect: 'Sellable', flag: { collectible: true } },
   'no reserve anywhere, not asked': { quote: { kind: 'skipped', reason: 'zero-reserve' }, expect: 'CantSellNow empty-pool' },
   'still waiting': { quote: 'none', expect: 'Unquoted waiting' },
@@ -154,6 +155,23 @@ describe('one rule per row', () => {
     const plan = planQuotes(holdingsOf(accounts).map((h, i) => valueHolding(h, readings[i]!)), { unlisted: true });
     expect(plan.jobs.map((j) => j.mint)).toEqual([mint(3), mint(2)]);
     expect(plan.skipped.get(mint(1) as Mint)).toEqual({ kind: 'skipped', reason: 'collectible' });
+  });
+
+  it('Blocked for selling is not "nothing can be done": a non-transferable token can still be burned, if the gate allows it', () => {
+    const of = (patch: Record<string, unknown>[], reading: MarketReading = unlisted) => {
+      const holding = one({ accounts: patch, reading, quote: 'none', expect: '' });
+      return [holding.status, holding.burn, quoteAllowsBurn(holding.quote, holding.marketData), analyzeAccount(holding.accounts[0]).closability.kind];
+    };
+    expect(of([nonTransferable])).toEqual(['Blocked', 'if-gate-allows', true, 'burn-close']);
+    expect(of([nonTransferable], priced('10'))).toEqual(['Blocked', 'if-gate-allows', true, 'burn-close']);
+    // CoinGecko not reached: the gate's other half is unknown, so no.
+    expect(of([nonTransferable], { marketData: 'unchecked' })).toEqual(['Blocked', 'if-gate-allows', false, 'burn-close']);
+    // Frozen, also when non-transferable too: neither sold nor burned.
+    expect(of([frozen])).toEqual(['Blocked', 'never', false, 'blocked']);
+    expect(of([{ ...nonTransferable, frozen: true }])).toEqual(['Blocked', 'never', false, 'blocked']);
+    // A collectible is never burned, transferable or not.
+    expect(of([{ ...nonTransferable, ...nft }]).slice(0, 2)).toEqual(['Blocked', 'never']);
+    expect(planQuotes([valueHolding(holdingsOf([account(1, nonTransferable)])[0]!, unlisted)]).skipped.get(mint(1) as Mint)).toEqual({ kind: 'skipped', reason: 'non-transferable' });
   });
 
   it('a collectible and wrapped SOL are never in a burn plan', () => {

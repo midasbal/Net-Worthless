@@ -1,7 +1,7 @@
 // R2.2: which holdings to quote, in what order, for what amount, and what a quote is worth (planning/R22_DESIGN.md). Pure.
 // The rule throughout: what a user could get is never overstated.
 import type { Mint } from './address';
-import { analyzeAccount } from './closability';
+import { analyzeAccount, transferBlocks } from './closability';
 import { THRESHOLDS } from './constants';
 import type { QuoteResult, SkipReason, TokenAccount } from './domain';
 import type { HeldToken, ValuedHolding } from './market';
@@ -71,15 +71,13 @@ export interface QuotePlan {
 /** An unlisted token with no decimals: a collectible, which this app does not value (it checks token markets). Never quoted. */
 export const isUnlistedCollectible = (holding: Pick<ValuedHolding, 'marketData' | 'decimals'>): boolean => holding.marketData === 'unlisted' && holding.decimals === 0;
 
-/** PROVISIONAL COPY (SPEC 4.2): the row of an unlisted collectible. */
-export const COLLECTIBLE_ROW = 'Collectible: not valued here (this app checks token markets, not NFT marketplaces) and never burned';
-
 /**
  * Why a holding's quote does not count, from what is known of the holding itself; null if it does. The planner, the totals (R2.3)
  * and the statuses (R2.4) all ask here, so a status and "could sell" cannot disagree.
  */
-export function notQuotable(holding: ValuedHolding): 'cannot-move' | 'dust' | 'collectible' | null {
-  if (movableAccounts(holding).length === 0) return 'cannot-move';
+export function notQuotable(holding: ValuedHolding): 'cannot-move' | 'non-transferable' | 'dust' | 'collectible' | null {
+  // Non-transferable and nothing else in the way: no sale can ever exist, unlike a freeze or a pause.
+  if (movableAccounts(holding).length === 0) return holding.accounts.some((a) => transferBlocks(a).join() === 'non-transferable') ? 'non-transferable' : 'cannot-move';
   if (isDust(holding)) return 'dust';
   return isUnlistedCollectible(holding) ? 'collectible' : null;
 }

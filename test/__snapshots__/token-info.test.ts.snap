@@ -1,0 +1,13 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`which rows are asked about > the recorded wallets 1`] = `
+[
+  "6B1Bj5",
+  "GRbsDi",
+  "XsDoVf",
+  "763wwG",
+  "J1toso",
+  "pSo1f9",
+  "E1ACvs",
+]
+`;

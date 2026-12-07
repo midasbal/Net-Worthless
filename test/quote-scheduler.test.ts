@@ -84,7 +84,7 @@ describe('what is asked, and in what order', () => {
       holding(6, { state: 'unlisted' }),
     ]);
     expect(plan.jobs.map((j) => [j.mint, j.amount])).toEqual([[mint(4), 2_000_000n]]);
-    expect([1, 2, 3, 5, 6].map((n) => (plan.skipped.get(mint(n) as never) as { reason: string }).reason)).toEqual(['dust', 'zero-reserve', 'cannot-move', 'cannot-move', 'unlisted']);
+    expect([1, 2, 3, 5, 6].map((n) => (plan.skipped.get(mint(n) as never) as { reason: string }).reason)).toEqual(['dust', 'zero-reserve', 'cannot-move', 'non-transferable', 'unlisted']);
   });
 });
 
@@ -216,19 +216,20 @@ describe('what may count towards a burn (SPEC 6)', () => {
   // Every kind of result there is: a new one does not compile until it is placed here.
   const EVERY: Record<QuoteResult['kind'], readonly QuoteResult[]> = {
     pending: [{ kind: 'pending' }],
-    skipped: (['dust', 'unlisted', 'zero-reserve', 'cannot-move'] as const).map((reason) => ({ kind: 'skipped', reason })),
+    skipped: (['dust', 'unlisted', 'collectible', 'zero-reserve', 'cannot-move', 'non-transferable'] as const).map((reason) => ({ kind: 'skipped', reason })),
     ok: [{ kind: 'ok', sellable: 0n as never, quotedOut: 0n as never, priceImpact: null, quotedAt: T0, approximate: false }],
     noQuote: [noQuote('atFullSize'), noQuote('atAnySize')],
     error: [{ kind: 'error', transient: true, code: 'validation' }, { kind: 'error', transient: false, code: 'forbidden' }],
   };
   const STATES: Record<MarketDataState, boolean> = { read: true, unlisted: true, unreadable: false, unchecked: false };
 
-  it('only a plain "no quote", for a token CoinGecko answered about', () => {
+  it('only a plain "no quote" or a token that can never be transferred, for a token CoinGecko answered about', () => {
     const allowed: string[] = [];
     for (const state of Object.keys(STATES) as MarketDataState[]) {
       for (const quote of Object.values(EVERY).flat()) if (quoteAllowsBurn(quote, state)) allowed.push(`${state} ${JSON.stringify(quote, (_, v) => (typeof v === 'bigint' ? String(v) : (v as unknown)))}`);
     }
-    expect(allowed).toEqual((['read', 'unlisted'] as const).map((state) => `${state} ${JSON.stringify(noQuote('atAnySize'))}`));
+    const may = [{ kind: 'skipped', reason: 'non-transferable' }, noQuote('atAnySize')];
+    expect(allowed).toEqual((['read', 'unlisted'] as const).flatMap((state) => may.map((quote) => `${state} ${JSON.stringify(quote, (_, v) => (typeof v === 'bigint' ? String(v) : (v as unknown)))}`)));
   });
 
   it('through the real client: an unknown refusal and "Insufficient liquidity", with or without a usable part, never qualify', async () => {

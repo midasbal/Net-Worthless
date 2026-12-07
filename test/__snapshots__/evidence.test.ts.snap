@@ -1,0 +1,56 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the three example wallets, as recorded > the largest gaps read like this 1`] = `
+{
+  "CRM": {
+    "line": "Pool liquidity $0.13 · $0.00 traded in 24 h · Last trade 6 days ago",
+    "risk": [
+      "Mint authority: yes (from the chain; CoinGecko didn't report it)",
+      "Freeze authority: yes (from the chain; CoinGecko didn't report it)",
+      "Top-10 holders own 98.3 % (counted 2 days ago)",
+      "2,337 holders (counted 2 days ago)",
+      "GT score 16 of 100",
+    ],
+    "status": "Sellable",
+  },
+  "EPCT": {
+    "line": "Pool liquidity $762.79 · $2.18 traded in 24 h · Last trade less than a day ago · Jupiter: not this much at once; it quotes 43 % of it for about $13.76",
+    "risk": [
+      "Mint authority: yes",
+      "Freeze authority: no",
+      "Top-10 holders own 97.1 %",
+      "1,942 holders",
+      "GT score 42 of 100",
+    ],
+    "status": "CantSellNow not-at-once",
+  },
+  "TSLAx": {
+    "line": "Pool liquidity $1,806,915.95 · $1,986,644.46 traded in 24 h · Last trade less than a day ago · Jupiter price impact 59.6 %",
+    "risk": [
+      "The issuer can move or burn anyone's tokens of this mint at any time",
+      "Mint authority: yes",
+      "Freeze authority: yes",
+      "Top-10 holders own 66.7 %",
+      "70,626 holders",
+      "GT score 79 of 100",
+    ],
+    "status": "Sellable",
+  },
+  "mihao": {
+    "line": "Pool liquidity $246,995.05 · $852,017.45 traded in 24 h · Last trade less than a day ago",
+    "risk": [
+      "Mint authority: no",
+      "Freeze authority: no",
+      "Top-10 holders own 25.7 %",
+      "49,062 holders",
+      "GT score 86 of 100",
+    ],
+    "status": "Sellable",
+  },
+  "oldORCA": {
+    "line": "$21,216.17 at an old price, last trade 49 days ago · Pool liquidity $2.00 · $0.00 traded in 24 h · Jupiter could not be asked",
+    "risk": [],
+    "status": "Unquoted error",
+  },
+}
+`;

@@ -88,11 +88,16 @@ export interface TokenAccount {
   readonly flags: readonly AccountFlag[];
   readonly accountExtensions: readonly AccountExtensionData[];
   readonly mintExtensions: readonly MintExtensionData[];
+  /** Whether the mint has these authorities, as read from the chain; null when the mint was not read. */
+  readonly mintAuthorities: { readonly mint: boolean; readonly freeze: boolean } | null;
   readonly display: DisplayAmount | null;
 }
 
-export const STATUSES = ['Blocked', 'Empty', 'Dust', 'Sellable', 'CantSellNow', 'NoMarket', 'Unquoted'] as const;
-/** Mutually exclusive, evaluated in this order (SPEC 4.2). */
+export const STATUSES = ['Blocked', 'Empty', 'Dust', 'Collectible', 'Sellable', 'CantSellNow', 'NoMarket', 'Unquoted'] as const;
+/**
+ * Mutually exclusive, evaluated in this order (SPEC 4.2). A status is about SELLING: `Blocked` means the tokens cannot be sold or
+ * moved, not that nothing can be done with the account. Whether it may be burned is a separate matter (R1.2's closability).
+ */
 export type Status = (typeof STATUSES)[number];
 
 /** Why an account can be neither closed nor burned (R1.2). */
@@ -107,7 +112,15 @@ export type MarketDataState = 'read' | 'unlisted' | 'unreadable' | 'unchecked';
 
 // ---- quotes ---------------------------------------------------------------------------------------------------
 
-export type SkipReason = 'dust' | 'unlisted' | 'collectible' | 'zero-reserve' | 'cannot-move';
+export type SkipReason =
+  | 'dust'
+  | 'unlisted'
+  | 'collectible'
+  | 'zero-reserve'
+  /** Frozen or paused: it cannot be moved now, and cannot be burned either. */
+  | 'cannot-move'
+  /** The token can never be transferred, so no sale can exist. It can still be burned (R1.2). */
+  | 'non-transferable';
 
 export type QuoteResult =
   | { readonly kind: 'pending' }

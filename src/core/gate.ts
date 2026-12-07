@@ -18,9 +18,10 @@ export interface GateApprovedFacts {
 export type GateApproved = Brand<GateApprovedFacts, 'GateApproved'>;
 
 /**
- * The only quote result that may count towards a burn: Jupiter's plain "no quote" (`atAnySize`), for a token CoinGecko answered
- * about (a row, or none). An error, a refusal we do not know, "not at once", a pending or skipped holding, an unreadable or
- * unchecked row: never. This is one of the gate's conditions, not the gate (SPEC 6; R3.4).
+ * The quote condition of the burn gate, for a token CoinGecko answered about (a row, or none): Jupiter's plain "no quote"
+ * (`atAnySize`), or a token that can never be transferred, so that no sale can exist. An error, a refusal we do not know, "not at
+ * once", a pending or otherwise skipped holding, an unreadable or unchecked row: never. This is one condition, not the gate
+ * (SPEC 6; R3.4): the account must also be one R1.2 says can be burned.
  */
 export const quoteAllowsBurn = (quote: QuoteResult, marketData: MarketDataState): boolean =>
-  (marketData === 'read' || marketData === 'unlisted') && quote.kind === 'noQuote' && quote.scope === 'atAnySize';
+  (marketData === 'read' || marketData === 'unlisted') && ((quote.kind === 'noQuote' && quote.scope === 'atAnySize') || (quote.kind === 'skipped' && quote.reason === 'non-transferable'));

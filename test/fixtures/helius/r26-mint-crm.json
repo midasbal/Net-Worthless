@@ -1,0 +1,55 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-07T12:45:13.793Z",
+  "script": "test/live/r26.live.test.ts",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "CRMaDAzKCWYbhUfsKYA8448vaA1qUzCETd7gNBDzQ1ks"
+    ],
+    {
+     "encoding": "base64",
+     "commitment": "confirmed"
+    }
+   ]
+  }
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "result": {
+    "context": {
+     "slot": 478591555,
+     "apiVersion": "4.5.0-rc.1"
+    },
+    "value": [
+     {
+      "lamports": 1461600,
+      "data": [
+       "AQAAADTUhqZ/tUi+v7mtPA4GbKfWvEWDk25/fc1jWrQN5yfhvTOfaucESAIJAQEAAAA01Iamf7VIvr+5rTwOBmyn1rxFg5Nuf33NY1q0Decn4Q==",
+       "base64"
+      ],
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "executable": false,
+      "rentEpoch": 18446744073709552000,
+      "space": 82
+     }
+    ]
+   },
+   "id": 1
+  }
+ }
+}
