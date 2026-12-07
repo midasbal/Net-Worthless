@@ -98,7 +98,8 @@ describe('the recorded GOFX, UST and RTX histories', () => {
       last: new Date(facts.lastTrade! * 1000).toISOString().slice(0, 10),
       days: facts.tradingDays,
       recent: [facts.recent.volumeUsd.toFixed(0), facts.recent.days],
-      peak: [facts.peak!.closeUsd.toPrecision(3), new Date(facts.peak!.day * 1000).toISOString().slice(0, 10)],
+      peak: [facts.peak!.closeUsd.toPrecision(3), new Date(facts.peak!.to * 1000).toISOString().slice(0, 10), facts.peak!.days],
+      highestClose: [facts.highestClose!.closeUsd.toPrecision(3), new Date(facts.highestClose!.day * 1000).toISOString().slice(0, 10)],
       below: facts.sincePeak!.belowPercent.toFixed(1),
     }).toMatchSnapshot();
   });
@@ -165,17 +166,39 @@ describe('the facts', () => {
     expect(factsOf(history(1, [candle(ago(30))])).recent.days).toBe(0);
   });
 
-  it('the peak is the highest close of a $10 day; since then, the newest such day (the busier pool of that day)', () => {
-    const facts = factsOf(a, b);
-    expect([facts.peak!.closeUsd.toString(), facts.peak!.day]).toEqual(['8', ago(200)]); // the 90 traded only $9.99
-    expect([facts.sincePeak!.closeUsd.toString(), facts.sincePeak!.day, facts.sincePeak!.belowPercent.toString()]).toEqual(['2.5', ago(29), '68.75']);
-    const quiet = factsOf(history(1, [candle(ago(3), '4', '9')]));
-    expect([quiet.peak, quiet.sincePeak, quiet.lastMeaningfulDay, quiet.lastTrade]).toEqual([null, null, null, ago(3)]);
+  // A week of $1 days, then one day at $9 among $2 days, then $1.60.
+  const week = (end: number, closes: string[], volume = '50') => closes.map((close, i) => candle(ago(end + closes.length - 1 - i), close, volume));
+  const spiked = history(1, [...week(60, ['1', '1', '1', '1', '1']), ...week(30, ['2', '2', '9', '2', '2', '2', '2'], '100'), ...week(2, ['1.6'])]);
+
+  it('the peak is the highest seven-day median of $10 days: one day cannot set it', () => {
+    const { peak, highestClose } = factsOf(spiked);
+    expect([peak!.closeUsd.toString(), peak!.volumeUsd.toString()]).toEqual(['2', '700']);
+    expect([highestClose!.closeUsd.toString(), highestClose!.day]).toEqual(['9', ago(34)]);
   });
 
-  it('a dead pool has a history and nothing recent', () => {
-    const dead = factsOf(history(1, [candle(ago(700), '5', '1000'), candle(ago(650), '1', '40')]));
-    expect([dead.lastTrade, dead.recent.days, dead.recent.volumeUsd.toString(), dead.partial, dead.sincePeak!.belowPercent.toString()]).toEqual([ago(650), 0, '0', false, '80']);
+  it('days under $10 do not count, and a week with fewer than three $10 days names no peak', () => {
+    // A hundred dust days at $50 and two real days: nothing to call a peak.
+    const dust = Array.from({ length: 100 }, (_, i) => candle(ago(200 - i), '50', '9.99'));
+    expect(factsOf(history(1, [...dust, candle(ago(10), '3'), candle(ago(9), '8')])).peak).toBeNull();
+    // Three days spread over more than a week are not "a week" either.
+    expect(factsOf(history(1, [candle(ago(30)), candle(ago(20)), candle(ago(10))])).peak).toBeNull();
+    const three = factsOf(history(1, [...dust, candle(ago(10), '3'), candle(ago(7), '8'), candle(ago(4), '4')])).peak!;
+    expect([three.closeUsd.toString(), three.days, three.from, three.to]).toEqual(['4', 3, ago(10), ago(4)]);
+    // An even number of days takes the middle of the two middle closes.
+    expect(factsOf(history(1, week(5, ['1', '2', '3', '10']))).peak!.closeUsd.toString()).toBe('2.5');
+  });
+
+  it('a day\u2019s close is the busiest pool\u2019s', () => {
+    const thin = history(2, week(5, ['7', '7', '7'], '11'));
+    expect(factsOf(history(1, week(5, ['1', '1', '1'], '1000')), thin).peak!.closeUsd.toString()).toBe('1');
+  });
+
+  it('since the peak: the newest $10 day against it, above it too', () => {
+    const { sincePeak } = factsOf(spiked);
+    expect([sincePeak!.closeUsd.toString(), sincePeak!.day, sincePeak!.belowPercent.toString()]).toEqual(['1.6', ago(2), '20']);
+    expect(factsOf(history(1, [...week(9, ['1', '1', '1']), candle(ago(1), '2')])).sincePeak!.belowPercent.toString()).toBe('-100');
+    const quiet = factsOf(history(1, [candle(ago(3), '4', '9')]));
+    expect([quiet.peak, quiet.sincePeak, quiet.lastMeaningfulDay, quiet.lastTrade]).toEqual([null, null, null, ago(3)]);
   });
 
   it('"or earlier": history not whole, an older pool not read, or more pools than listed', () => {

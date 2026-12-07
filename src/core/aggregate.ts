@@ -4,7 +4,7 @@ import { decodeBase58, type Mint } from './address';
 import { analyzeAccount } from './closability';
 import { PRICE_IMPACT_CONFIRM_BPS, THRESHOLDS } from './constants';
 import type { QuoteResult } from './domain';
-import { holdingsOf, valueHolding, UNCHECKED, type MarketReading, type ValuedHolding } from './market';
+import { holdingsOf, valueHolding, UNCHECKED, type MarketReading, type ValuedHolding, reserveOf } from './market';
 import { add, div, floorTo, fromBaseUnits, fromInteger, isZero, lt, mul, parseDecimal, roundHalfUp, sub, sum, ZERO, type Decimal } from './money';
 import { effectiveQuote, lamportsUsd, movableAccounts, notQuotable, saleNotHere } from './sellable';
 import type { UntrustedText } from './untrusted-text';
@@ -39,6 +39,8 @@ export interface GapRow extends Named {
   readonly facts: {
     /** CoinGecko. */
     readonly reserveUsd: Decimal | null;
+    /** A second CoinGecko figure that contradicts it (`reserveOf`). */
+    readonly otherReserveUsd: Decimal | null;
     readonly volume24hUsd: Decimal | null;
     readonly lastTradeAt: number | null;
     /** Jupiter. */
@@ -90,7 +92,7 @@ export interface Valuation {
     readonly count: number;
     /** Every old-priced holding, largest first. */
     readonly ranked: readonly Mint[];
-    readonly largest: (Named & { readonly usd: Decimal; readonly lastTradeAt: number | null; readonly reserveUsd: Decimal | null }) | null;
+    readonly largest: (Named & { readonly usd: Decimal; readonly lastTradeAt: number | null; readonly reserveUsd: Decimal | null; readonly otherReserveUsd: Decimal | null }) | null;
   };
   readonly notCounted: {
     readonly dust: Counted;
@@ -252,7 +254,8 @@ export function aggregate(input: AggregateInput): Valuation {
     if (current && outcome && sellableUsd && holding.listedValueUsd && reading.marketData === 'read') {
       const gapUsd = sub(holding.listedValueUsd, sellableUsd);
       if (gapUsd.gt(GAP_FLOOR)) {
-        const facts = { reserveUsd: reading.token.totalReserveUsd, volume24hUsd: reading.token.volume24hUsd, lastTradeAt: reading.price?.lastTradeAt ?? null, priceImpact: quote.kind === 'ok' ? quote.priceImpact : null };
+        const reserve = reserveOf(reading.token);
+        const facts = { reserveUsd: reserve.usd, otherReserveUsd: reserve.otherUsd, volume24hUsd: reading.token.volume24hUsd, lastTradeAt: reading.price?.lastTradeAt ?? null, priceImpact: quote.kind === 'ok' ? quote.priceImpact : null };
         rows.push({ ...named(holding), listedUsd: holding.listedValueUsd, sellableUsd, gapUsd, outcome, facts, marks: ordinaryGap({ outcome, gapUsd, listedUsd: holding.listedValueUsd }) ? [] : marksOf(facts, holding.listedValueUsd, input.nowMs) });
       }
     }
@@ -296,7 +299,7 @@ export function aggregate(input: AggregateInput): Valuation {
       usd: sum(old.map((o) => o.usd)),
       count: old.length,
       ranked: old.map((o) => o.holding.mint),
-      largest: largest && largest.holding.reading.marketData === 'read' ? { ...named(largest.holding), usd: largest.usd, lastTradeAt: largest.holding.reading.price?.lastTradeAt ?? null, reserveUsd: largest.holding.reading.token.totalReserveUsd } : null,
+      largest: largest && largest.holding.reading.marketData === 'read' ? { ...named(largest.holding), usd: largest.usd, lastTradeAt: largest.holding.reading.price?.lastTradeAt ?? null, reserveUsd: reserveOf(largest.holding.reading.token).usd, otherReserveUsd: reserveOf(largest.holding.reading.token).otherUsd } : null,
     },
     notCounted: { dust, emptyPool, pending, errors, ...marketCounts, collectibles, unreadableAccounts: accounts.filter((a) => a.condition.kind === 'unreadable').length },
     rent: { lamports: rent, accounts: closable.length, usd: inSol(rent) },

@@ -27,6 +27,13 @@ export const THRESHOLDS = {
   meaningfulDayUsd: '10',
   /** Length of the "recent trading" window and of "last trade is old". */
   windowDays: 30,
+  /** A token whose last $10 day is longer ago than this is dormant; before that it is fading (R3.2). */
+  dormantAfterDays: 90,
+  /** The peak is the highest median of daily closes over this many days, of which at least `peakMinDays` traded $10. */
+  peakWindowDays: 7,
+  peakMinDays: 3,
+  /** A pool listed with more than this many times its token's total reserve contradicts it. */
+  reserveDisputeFactor: 10,
   /** An evidence line is mandatory unless the row is Sellable with a gap below this (basis points of the listed value). */
   evidenceGapBps: 300,
   /** A re-quote that moved by more than this since the row loaded requires a second click. */

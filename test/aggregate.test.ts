@@ -89,6 +89,8 @@ describe('the three example wallets, as recorded', () => {
     expect(usd(value.oldPrices.usd)).toBe('21267.76');
     const largest = value.oldPrices.largest!;
     expect(largest.mint.startsWith('BBHxdVbZ')).toBe(true);
+    // Its pool is listed with billions beside the $2 total: both are carried, and the total is the figure used.
+    expect(largest.otherReserveUsd!.toString()).toBe('4866717783.3752');
     expect([usd(largest.usd), usd(largest.reserveUsd), Math.floor((input.nowMs / 1000 - largest.lastTradeAt!) / 86_400)]).toMatchSnapshot();
     // X1 on that figure (CP-2a): half-up for a listed or old value, down for what could be had.
     expect([shownUsd(largest.usd, 'listed-or-gap'), shownUsd(largest.usd, 'could-get')]).toMatchSnapshot();

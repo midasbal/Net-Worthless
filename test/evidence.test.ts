@@ -35,6 +35,7 @@ const NOW = 1_800_000_000_000;
 // Every fact there is: a new id does not compile until it has a sample here.
 const CATALOGUE: Record<FactId, readonly (readonly [FactInput, string])[]> = {
   'pool-liquidity': [[{ id: 'pool-liquidity', usd: d('755.4') }, 'Pool liquidity $755.40']],
+  'reserve-disagrees': [[{ id: 'reserve-disagrees', usd: d('4866717783.3752') }, 'CoinGecko also lists $4,866,717,783.38 for one of its pools; the two figures disagree']],
   'volume-24h': [[{ id: 'volume-24h', usd: d('0') }, '$0.00 traded in 24 h']],
   'last-trade': [[{ id: 'last-trade', days: 0 }, 'Last trade less than a day ago'], [{ id: 'last-trade', days: 1 }, 'Last trade 1 day ago'], [{ id: 'last-trade', days: 20 }, 'Last trade 20 days ago']],
   'old-price': [[{ id: 'old-price', usd: d('21216.165'), days: 49 }, '$21,216.17 at an old price, last trade 49 days ago'], [{ id: 'old-price', usd: d('2'), days: null }, '$2.00 at an old price']],

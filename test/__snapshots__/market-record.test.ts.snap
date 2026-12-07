@@ -5,10 +5,15 @@ exports[`the recorded GOFX, UST and RTX histories > gofx pages to its creation, 
   "below": "99.9",
   "days": 1071,
   "first": "2023-07-05",
-  "last": "2026-12-06",
-  "peak": [
+  "highestClose": [
     "0.0880",
     "2023-11-26",
+  ],
+  "last": "2026-12-06",
+  "peak": [
+    "0.0740",
+    "2023-11-30",
+    7,
   ],
   "recent": [
     "9",
@@ -19,13 +24,18 @@ exports[`the recorded GOFX, UST and RTX histories > gofx pages to its creation, 
 
 exports[`the recorded GOFX, UST and RTX histories > rtx pages to its creation, one repeated candle removed at every boundary 1`] = `
 {
-  "below": "85.4",
+  "below": "84.0",
   "days": 310,
   "first": "2025-12-19",
-  "last": "2026-11-15",
-  "peak": [
+  "highestClose": [
     "3.68",
     "2025-12-24",
+  ],
+  "last": "2026-11-15",
+  "peak": [
+    "3.36",
+    "2025-12-24",
+    6,
   ],
   "recent": [
     "26",
@@ -36,13 +46,18 @@ exports[`the recorded GOFX, UST and RTX histories > rtx pages to its creation, o
 
 exports[`the recorded GOFX, UST and RTX histories > ust pages to its creation, one repeated candle removed at every boundary 1`] = `
 {
-  "below": "88.7",
+  "below": "88.3",
   "days": 850,
   "first": "2024-08-06",
-  "last": "2026-12-06",
-  "peak": [
+  "highestClose": [
     "0.0298",
     "2024-12-04",
+  ],
+  "last": "2026-12-06",
+  "peak": [
+    "0.0290",
+    "2024-12-08",
+    7,
   ],
   "recent": [
     "2063",

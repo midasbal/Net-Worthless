@@ -7,6 +7,7 @@ const counted = (days: number | null): string => (days === null || days < 1 ? ''
 
 export const EVIDENCE = {
   poolLiquidity: (usd: string) => `Pool liquidity ${usd}`,
+  reserveDisagrees: (usd: string) => `CoinGecko also lists ${usd} for one of its pools; the two figures disagree`,
   volume24h: (usd: string) => `${usd} traded in 24 h`,
   lastTrade: (days: number) => `Last trade ${ago(days)}`,
   oldPrice: (usd: string, days: number | null) => (days === null ? `${usd} at an old price` : `${usd} at an old price, last trade ${ago(days)}`),

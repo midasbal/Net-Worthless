@@ -34,7 +34,7 @@ function holding(n: number, o: Holding = {}): ValuedHolding {
     (amount, i) => ({ mint: id, amount, decimals: 6, frozen: o.frozen?.[i] ?? false, isNative: id === SOL_MINT, display: null, condition: { kind: 'holding' }, flags: [], accountExtensions: [], mintExtensions: o.extensions ?? [], closeAuthority: null }) as unknown as TokenAccount,
   );
   const price = o.value === null ? null : { usd: parseDecimal(o.value ?? '1'), status: o.old ? ('old' as const) : ('current' as const), lastTradeAt: null };
-  const reading: MarketReading = o.state && o.state !== 'read' ? { marketData: o.state, fetchedAt: T0 } : { marketData: 'read', fetchedAt: T0, price, token: { decimals: 6, totalReserveUsd: parseDecimal(o.reserve ?? '100') } as never };
+  const reading: MarketReading = o.state && o.state !== 'read' ? { marketData: o.state, fetchedAt: T0 } : { marketData: 'read', fetchedAt: T0, price, token: { decimals: 6, totalReserveUsd: parseDecimal(o.reserve ?? '100'), topPools: [] } as never };
   return valueHolding(holdingsOf(accounts)[0]!, reading);
 }
 

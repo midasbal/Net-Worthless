@@ -48,7 +48,7 @@ exports[`the three example wallets, as recorded > the largest gaps read like thi
     "status": "Sellable",
   },
   "oldORCA": {
-    "line": "$21,216.17 at an old price, last trade 49 days ago · Pool liquidity $2.00 · $0.00 traded in 24 h · Jupiter could not be asked",
+    "line": "$21,216.17 at an old price, last trade 49 days ago · Pool liquidity $2.00 · CoinGecko also lists $4,866,717,783.38 for one of its pools; the two figures disagree · $0.00 traded in 24 h · Jupiter could not be asked",
     "risk": [],
     "status": "Unquoted error",
   },

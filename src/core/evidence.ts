@@ -4,6 +4,7 @@ import { ordinaryGap } from './aggregate';
 import type { ClassifiedHolding } from './classify';
 import type { TransferBlock } from './closability';
 import { KEEP_TEXT } from './copy/accounts';
+import { reserveOf } from './market';
 import { BLOCKED_NOTE, COLLECTIBLE_ROW, EVIDENCE } from './copy/evidence';
 import { div, formatDecimal, formatUsd, fromBaseUnits, fromInteger, isZero, lt, mul, parseDecimal, sub, ZERO, type Decimal } from './money';
 import { lamportsUsd, movableAccounts } from './sellable';
@@ -13,6 +14,8 @@ export type AuthorityFrom = 'agreed' | 'chain-unreported' | 'chain-disagrees' | 
 
 export type FactInput =
   | { readonly id: 'pool-liquidity'; readonly usd: Decimal }
+  /** The other of two CoinGecko figures that cannot both be true (`reserveOf`). */
+  | { readonly id: 'reserve-disagrees'; readonly usd: Decimal }
   | { readonly id: 'volume-24h'; readonly usd: Decimal }
   | { readonly id: 'last-trade'; readonly days: number }
   | { readonly id: 'old-price'; readonly usd: Decimal; readonly days: number | null }
@@ -44,6 +47,8 @@ function worded(f: FactInput): [FactSource, string] {
   switch (f.id) {
     case 'pool-liquidity':
       return ['coingecko', EVIDENCE.poolLiquidity(formatUsd(f.usd, 'half-up'))];
+    case 'reserve-disagrees':
+      return ['coingecko', EVIDENCE.reserveDisagrees(formatUsd(f.usd, 'half-up'))];
     case 'volume-24h':
       return ['coingecko', EVIDENCE.volume24h(formatUsd(f.usd, 'half-up'))];
     case 'last-trade':
@@ -155,7 +160,9 @@ function marketFacts({ holding, nowMs }: EvidenceInput): FactInput[] {
   const days = price && price.lastTradeAt !== null ? daysSince(price.lastTradeAt * 1000, nowMs) : null;
   if (holding.oldValueUsd) facts.push({ id: 'old-price', usd: holding.oldValueUsd, days });
   // The empty-pool sentence already says there is no reserve.
-  if (token.totalReserveUsd && holding.why !== 'empty-pool') facts.push({ id: 'pool-liquidity', usd: token.totalReserveUsd });
+  const reserve = reserveOf(token);
+  if (reserve.usd && holding.why !== 'empty-pool') facts.push({ id: 'pool-liquidity', usd: reserve.usd });
+  if (reserve.otherUsd) facts.push({ id: 'reserve-disagrees', usd: reserve.otherUsd });
   if (token.volume24hUsd) facts.push({ id: 'volume-24h', usd: token.volume24hUsd });
   if (!holding.oldValueUsd && days !== null) facts.push({ id: 'last-trade', days });
   return facts;

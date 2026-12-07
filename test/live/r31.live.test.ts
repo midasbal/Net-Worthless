@@ -74,7 +74,7 @@ describe('R3.1 live: market records', { timeout: 250_000 }, () => {
       const f = r.facts;
       note(`${name} ${holding.mint}: pools ${r.pools.checked} of ${r.pools.listed}${r.pools.more ? '+' : ''}, pages ${r.pages.join('+')}, ${r.calls} calls, ${took} ms${r.limitReached ? ', LIMIT REACHED' : ''}${f.partial ? ', PARTIAL' : ''}`);
       note(`  first ${day(f.firstTrade?.day)}${f.firstTrade?.orEarlier ? ' or earlier' : ''}; last ${day(f.lastTrade)}; last $10 day ${day(f.lastMeaningfulDay)}; ${f.tradingDays} days traded; last 30 days $${f.recent.volumeUsd.toFixed(2)} on ${f.recent.days} days`);
-      note(`  peak ${f.peak ? `$${f.peak.closeUsd.toPrecision(4)} on ${day(f.peak.day)}` : 'none'}; since: ${f.sincePeak ? `$${f.sincePeak.closeUsd.toPrecision(4)} on ${day(f.sincePeak.day)}, ${f.sincePeak.belowPercent.toFixed(1)} % under` : 'none'}`);
+      note(`  peak ${f.peak ? `$${f.peak.closeUsd.toPrecision(4)} in the week to ${day(f.peak.to)}` : 'none'}; since: ${f.sincePeak ? `$${f.sincePeak.closeUsd.toPrecision(4)} on ${day(f.sincePeak.day)}, ${f.sincePeak.belowPercent.toFixed(1)} % under` : 'none'}`);
     }
     note(`CoinGecko calls ${(callCounts() as Record<string, number>)['coingecko:r31']} of 28`);
     writeFileSync(new URL('../../../ideation/probes/r31_records.json', import.meta.url), `${JSON.stringify(raw)}\n`);
