@@ -51,7 +51,7 @@ export interface Consent {
   readonly symbol: UntrustedText | null;
 }
 
-export type GateVerdict = { readonly mint: Mint; readonly evidence: GateEvidence; readonly consent: Consent } & (
+export type GateVerdict = { readonly mint: Mint; readonly evidence: GateEvidence; readonly consent: Consent; /** Jupiter's answer that was judged. */ readonly quote: GateInput['quote'] } & (
   | { readonly kind: 'eligible'; readonly approvals: readonly GateApproved[] }
   | { readonly kind: 'keep'; readonly reasons: readonly KeepReason[] }
 );
@@ -90,7 +90,7 @@ function marketSignal({ holding, market, nowMs }: GateInput): { reasons: KeepRea
   if (nowMs - market.readAt >= MARKET_RECORD.gateEvidenceCacheMs || nowMs - reading.fetchedAt >= MARKET_RECORD.gateEvidenceCacheMs) return keep('record-stale');
   const price = reading.marketData === 'read' ? reading.price : null;
   const stamp = price?.lastTradeAt ?? null;
-  const quietFrom = Math.floor(nowMs / 1000) - THRESHOLDS.windowDays * DAY;
+  const quietFrom = Math.floor(nowMs / 1000) - THRESHOLDS.gateQuietDays * DAY;
   const { record } = market;
   switch (record.state) {
     case 'unavailable':
@@ -111,7 +111,10 @@ function marketSignal({ holding, market, nowMs }: GateInput): { reasons: KeepRea
       else if (pools.checked < pools.listed || pools.listed === 0) reasons.push('pools-unread');
       if (facts.partial) reasons.push('page-missing');
       const today = Math.floor(nowMs / 1000 / DAY) * DAY;
-      if (facts.lastMeaningfulDay !== null && facts.lastMeaningfulDay >= today - (THRESHOLDS.windowDays - 1) * DAY) reasons.push('traded-recently');
+      // The newest page of a pool reaches back past ninety days (up to 183 traded days, or its whole history), so this is seen.
+      const within = (days: number) => facts.lastMeaningfulDay !== null && facts.lastMeaningfulDay >= today - (days - 1) * DAY;
+      if (within(THRESHOLDS.windowDays)) reasons.push('traded-recently');
+      else if (within(THRESHOLDS.gateQuietDays)) reasons.push('fading');
       if (stamp === null) reasons.push('no-stamp');
       else if (stamp >= quietFrom) reasons.push('stamp-recent');
       // A stamp with no candle to explain it, or two days past the newest, is trading that was not read.
@@ -134,6 +137,7 @@ export function evaluateBurn(input: GateInput): GateVerdict {
   const quotedAt = quote?.result.kind === 'noQuote' || quote?.result.kind === 'ok' ? quote.result.quotedAt : null;
   const about = {
     mint: holding.mint,
+    quote,
     evidence: {
       signal: cg.signal,
       quotedAt,

@@ -11,5 +11,8 @@ export function createGateApproved(facts: GateApprovedFacts & { readonly expires
   return approval;
 }
 
+/** Whether the gate made this very value: a copy, or one read back from storage or another tab, was not. */
+export const madeByGate = (approval: GateApproved): boolean => made.has(approval);
+
 /** An approval made here and not yet stale at `nowMs`. */
 export const usableApproval = (approval: GateApproved, nowMs: number): boolean => made.has(approval) && nowMs < approval.expiresAt;

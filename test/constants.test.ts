@@ -46,7 +46,7 @@ describe('constants', () => {
     expect({ PRODUCT_NAME, TAGLINE, THRESHOLDS, BATCH, MARKET_RECORD, SLIPPAGE_BPS }).toEqual({
       PRODUCT_NAME: 'Net Worthless',
       TAGLINE: 'Net worth, less the worthless.',
-      THRESHOLDS: { dustUsd: '0.05', typedConsentUsd: '1', meaningfulDayUsd: '10', windowDays: 30, dormantAfterDays: 90, peakWindowDays: 7, peakMinDays: 3, peakNearPercent: '10', evidenceGapBps: 300, priceMovedBps: 100, sizeLadderBps: [1000, 100], mintTailChars: 4 },
+      THRESHOLDS: { dustUsd: '0.05', typedConsentUsd: '1', meaningfulDayUsd: '10', windowDays: 30, dormantAfterDays: 90, gateQuietDays: 90, peakWindowDays: 7, peakMinDays: 3, peakNearPercent: '10', evidenceGapBps: 300, priceMovedBps: 100, sizeLadderBps: [1000, 100], mintTailChars: 4 },
       BATCH: { maxClosesPerTransaction: 24, maxBurnClosePairsPerTransaction: 10, maxTransactionBytes: 1232, planningLimitBytes: 900, maxReplansPerRun: 2, computeLimitRatio: { numerator: 6, denominator: 5 }, maxSwapComputeUnits: 1_400_000, maxTransactionsPerWave: 8, loadedAccountsDataLimitBytes: 4_194_304 },
       MARKET_RECORD: { maxPoolsForGate: 6, maxPagesPerPool: 8, maxPagingCallsPerToken: 12, maxGateCallsPerToken: 7, maxGateEvaluationsPerRun: 12, maxDisplayCallsPerSession: 40, gateEvidenceCacheMs: 600_000, quoteCacheMs: 60_000, gateFreshMs: 60_000, ohlcvLimit: 1000, displayModePools: 2 },
       SLIPPAGE_BPS: { options: [50, 100, 300], default: 100 },

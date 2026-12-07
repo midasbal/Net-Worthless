@@ -35,7 +35,8 @@ export interface HoldingFlags {
 }
 
 export interface ClassifiedHolding extends ValuedHolding {
-  readonly status: Exclude<Status, 'NoMarket' | 'Empty'>;
+  /** `NoMarket` is never assigned by `classify`: only stage 2, on the burn gate's verdict (`classifyChecked`). */
+  readonly status: Exclude<Status, 'Empty'>;
   readonly why: StatusReason | null;
   /** Burning, apart from the status: possible if the burn gate allows it (R3.4), or never (R1.2). */
   readonly burn: 'if-gate-allows' | 'never';

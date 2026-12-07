@@ -14,11 +14,12 @@ import type { QuoteResult, TokenAccount } from '@core/domain';
 import { usableApproval, type GateApproved } from '@core/gate';
 import { evaluateBurn, type GateInput, type GateVerdict } from '@core/gate/evaluator';
 import { holdingsOf, valueHolding, type MarketReading } from '@core/market';
-import type { RecordReading } from '@core/market-analysis';
+import { analyseRecord, type RecordReading } from '@core/market-analysis';
 import { marketFacts, type DayCandle, type PoolHistory, type PoolRef } from '@core/market-record';
-import { fromJsonDouble, parseDecimal } from '@core/money';
+import { parseDecimal } from '@core/money';
 import { SOL_MINT } from '@core/sellable';
 
+import { E1, e1Verdict } from './support/e1-gate';
 import { loadFixture } from './support/fixtures';
 import { addressFrom } from './support/token-bytes';
 
@@ -39,7 +40,7 @@ const account = (patch: Record<string, unknown> = {}): TokenAccount =>
   }) as unknown as TokenAccount;
 
 /** Priced at an old price whose pool last traded `stampDays` ago (null: CoinGecko gave no time). */
-const priced = (stampDays: number | null = 60, usd = '0.5'): MarketReading => ({
+const priced = (stampDays: number | null = 120, usd = '0.5'): MarketReading => ({
   marketData: 'read',
   fetchedAt: NOW,
   token: { name: 'N' as never, symbol: 'SYM' as never, imageUrl: null, decimals: 6, totalReserveUsd: d('3'), volume24hUsd: d('0'), topPools: [] },
@@ -57,7 +58,7 @@ interface Pools {
 }
 function quiet(p: Pools = {}): RecordReading {
   const pool: PoolRef = { address: 'p', createdAt: null };
-  const history: PoolHistory = { pool, candles: new Map((p.candles ?? [candle(ago(60))]).map((c) => [c.timestamp, c])), recentRead: p.recentRead ?? true, startReached: true };
+  const history: PoolHistory = { pool, candles: new Map((p.candles ?? [candle(ago(120))]).map((c) => [c.timestamp, c])), recentRead: p.recentRead ?? true, startReached: true };
   const listed = p.listed ?? 1;
   return { state: 'read', facts: marketFacts([history], { pools: [pool], more: p.more ?? false }, NOW), pools: { listed, checked: p.checked ?? listed, more: p.more ?? false } };
 }
@@ -94,7 +95,8 @@ const CASES: Record<string, [Case, string]> = {
   'no pool at all, unlisted': [{ reading: unlisted, record: { state: 'no-pool' } }, 'eligible no-pool'],
   'every pool read and quiet, the stamp old': [{}, 'eligible quiet-pools'],
   'six pools, all read': [{ record: quiet({ listed: 6 }) }, 'eligible quiet-pools'],
-  'a few cents still traded today is not a market': [{ record: quiet({ candles: [candle(ago(60)), candle(ago(0), '9.99')] }) }, 'eligible quiet-pools'],
+  'a few cents still traded today is not a market': [{ record: quiet({ candles: [candle(ago(120)), candle(ago(0), '9.99')] }) }, 'eligible quiet-pools'],
+  'dormant: the last $10 day and CoinGecko’s last trade 90 days ago': [{ record: quiet({ candles: [candle(ago(90))] }), reading: priced(91) }, 'eligible quiet-pools'],
   // Jupiter's side.
   'a quote: it sells': [{ quote: { kind: 'ok', sellable: 1n as never, quotedOut: 1n as never, priceImpact: null, quotedAt: NOW as never, approximate: false } }, 'sells'],
   'an error, which is also what unknown wording becomes': [{ quote: { kind: 'error', transient: false, code: 'validation' } }, 'quote-error'],
@@ -116,11 +118,15 @@ const CASES: Record<string, [Case, string]> = {
   'a full list of twenty': [{ record: quiet({ listed: 2, more: true }) }, 'too-many-pools'],
   'a pool not read': [{ record: quiet({ listed: 2, checked: 1 }) }, 'pools-unread'],
   'a newest page missing': [{ record: quiet({ recentRead: false }) }, 'page-missing'],
-  '$10 traded 29 days ago': [{ record: quiet({ candles: [candle(ago(29), '10')] }), reading: priced(31) }, 'traded-recently'],
+  '$10 traded 29 days ago': [{ record: quiet({ candles: [candle(ago(29), '10')] }) }, 'traded-recently'],
+  'fading: $10 traded 30 days ago': [{ record: quiet({ candles: [candle(ago(30), '10')] }) }, 'fading'],
+  'fading: $10 traded 89 days ago': [{ record: quiet({ candles: [candle(ago(89), '10')] }) }, 'fading'],
+  'fading, as the look-alike ORCA was: $10 53 days ago, last trade 49': [{ record: quiet({ candles: [candle(ago(53)), candle(ago(49), '2')] }), reading: priced(49) }, 'fading stamp-recent'],
+  'CoinGecko’s last trade 89 days ago': [{ reading: priced(89), record: quiet({ candles: [candle(ago(120)), candle(ago(89), '1')] }) }, 'stamp-recent'],
   'CoinGecko’s last trade 29 days ago': [{ reading: priced(29), record: quiet({ candles: [candle(ago(29), '1')] }) }, 'stamp-recent'],
   'no last-trade time': [{ reading: priced(null) }, 'no-stamp'],
   'unlisted with pools: no time to confirm the quiet': [{ reading: unlisted }, 'no-stamp'],
-  'trading elsewhere: a stamp later than any candle': [{ reading: priced(40), record: quiet({ candles: [candle(ago(60))] }) }, 'trading-elsewhere'],
+  'trading elsewhere: a stamp later than any candle': [{ reading: priced(100), record: quiet({ candles: [candle(ago(120))] }) }, 'trading-elsewhere'],
   'a stamp with no candle at all': [{ record: quiet({ candles: [] }) }, 'answers-disagree'],
   'a price beside "no pool"': [{ record: { state: 'no-pool' } }, 'answers-disagree'],
   'CoinGecko evidence ten minutes old': [{ recordAt: NOW - 600_000 }, 'record-stale'],
@@ -152,57 +158,30 @@ describe('the table', () => {
 
   it('carries what the confirmation needs: typing from $1 of CoinGecko value, and for every value it does not know', () => {
     const consent = (reading: MarketReading) => evaluateBurn(input({ reading, record: reading === unlisted ? { state: 'no-pool' } : quiet() })).consent;
-    expect([consent(priced(60, '0.99')).typed, consent(priced(60, '1')).typed, consent(unlisted).typed, consent(unlisted).valueUsd]).toEqual([false, true, true, null]);
-    expect(consent(priced(60, '5'))).toMatchObject({ symbol: 'SYM', mint: MINT });
+    expect([consent(priced(120, '0.99')).typed, consent(priced(120, '1')).typed, consent(unlisted).typed, consent(unlisted).valueUsd]).toEqual([false, true, true, null]);
+    expect(consent(priced(120, '5'))).toMatchObject({ symbol: 'SYM', mint: MINT });
   });
 });
 
 // ---- the research sample ------------------------------------------------------------------------------------------
 
 describe('the research sample (E1), with Jupiter refusing every token (test-input)', () => {
-  interface Sample {
-    mint: string;
-    name: string;
-    research: string;
-    stamp: number | null;
-    pools: [string, string | null][];
-    candles: Record<string, [number, number, number][]>;
-  }
-  const e1 = loadFixture('coingecko', 'e1-markets');
-  const SAMPLE = (e1.response.body as { tokens: Sample[] }).tokens;
-  const AT = Date.parse(e1.provenance.capturedAt);
-
-  /** As if every listed pool had been read, so that no refusal comes only from what the probe did not fetch. */
-  function verdictOf(t: Sample): GateVerdict {
-    const holding = valueHolding(
-      holdingsOf([account()])[0]!,
-      t.pools.length === 0 ? { marketData: 'unlisted', fetchedAt: AT } : { ...(priced() as Extract<MarketReading, { marketData: 'read' }>), fetchedAt: AT, price: { usd: d('1'), status: 'old', lastTradeAt: t.stamp } },
-    );
-    let record: RecordReading = { state: 'no-pool' };
-    if (t.pools.length > 0) {
-      const pools: PoolRef[] = t.pools.map(([address]) => ({ address, createdAt: null }));
-      const histories = Object.entries(t.candles).map(([address, rows]) => ({ pool: { address, createdAt: null }, candles: new Map(rows.map(([timestamp, close, volume]) => [timestamp, { timestamp, close: fromJsonDouble(close).value, volumeUsd: fromJsonDouble(volume).value }])), recentRead: true, startReached: false }));
-      record = { state: 'read', facts: marketFacts(histories, { pools, more: pools.length >= 20 }, AT), pools: { listed: pools.length, checked: pools.length, more: pools.length >= 20 } };
-    }
-    return evaluateBurn({ holding, ownerKind: 'wallet', readAt: AT, quote: { result: { ...refused, quotedAt: AT as never }, amount: holding.raw }, market: { record, readAt: AT }, nowMs: AT });
-  }
-
   it('accepts all twenty with no pool, and no token with more than six pools', () => {
-    for (const t of SAMPLE) {
-      if (t.pools.length === 0) expect(said(verdictOf(t)), t.name).toBe('eligible no-pool');
-      if (t.pools.length > 6) expect(said(verdictOf(t)), t.name).toContain('too-many-pools');
+    for (const t of E1) {
+      if (t.pools.length === 0) expect(said(e1Verdict(t)), t.name).toBe('eligible no-pool');
+      if (t.pools.length > 6) expect(said(e1Verdict(t)), t.name).toContain('too-many-pools');
     }
   });
 
-  it('refuses every still-trading token and the false death on CoinGecko’s side, but one', () => {
-    const passing = SAMPLE.filter((t) => (t.research === 'still-trading' || t.research === 'false-death') && verdictOf(t).kind === 'eligible').map((t) => t.name);
-    // The research counted the look-alike ORCA as still trading (its last $10 day was 52 days before). By the 30-day rule its
-    // market is quiet: only a Jupiter quote would keep it. Recorded in planning/R34_DESIGN.md for the builder.
-    expect(passing).toEqual(['ORCA look-alike']);
+  it('refuses every still-trading token and the false death on CoinGecko’s side alone', () => {
+    const passing = E1.filter((t) => (t.research === 'still-trading' || t.research === 'false-death') && e1Verdict(t).kind === 'eligible').map((t) => t.name);
+    expect(passing).toEqual([]);
+    // The look-alike ORCA, which the 30-day rule passed: its last $10 day was 52 days before.
+    expect(said(e1Verdict(E1.find((t) => t.name === 'ORCA look-alike')!))).toBe('fading stamp-recent');
   });
 
   it('and which of the seven long-quiet ones pass', () => {
-    const quietOnes = Object.fromEntries(SAMPLE.filter((t) => t.research === 'obituary').map((t) => [t.name, said(verdictOf(t))]));
+    const quietOnes = Object.fromEntries(E1.filter((t) => t.research === 'obituary').map((t) => [t.name, said(e1Verdict(t))]));
     expect(quietOnes).toEqual({
       xWHALES: 'eligible quiet-pools',
       sSTREAM: 'eligible quiet-pools',
@@ -259,8 +238,10 @@ describe('no input lacking either positive signal is ever approved', () => {
           const read = record as Extract<RecordReading, { state: 'read' }>;
           const stamp = (reading as Extract<MarketReading, { marketData: 'read' }>).price!.lastTradeAt!;
           expect([read.pools.listed <= 6, read.pools.checked === read.pools.listed, read.facts.partial]).toEqual([true, true, false]);
-          expect((read.facts.lastMeaningfulDay ?? 0) < ago(29)).toBe(true);
-          expect(stamp < NOW / 1000 - 30 * DAY).toBe(true);
+          expect((read.facts.lastMeaningfulDay ?? 0) < ago(89)).toBe(true);
+          expect(stamp < NOW / 1000 - 90 * DAY).toBe(true);
+          // "Quiet" here is what R3.2 calls dormant: the two lines cannot drift apart unnoticed.
+          expect(analyseRecord(read, { stamp, balance: null, shown: null, refused: true, nowMs: NOW }).class).toBe('dormant');
           expect(Math.floor(stamp / DAY) * DAY < read.facts.lastTrade! + 2 * DAY).toBe(true);
         }
       }),
@@ -293,6 +274,13 @@ describe('an approval', () => {
   it('is nothing without a clock', () => {
     expect(plan([approve()])).toBe(0);
     expect(() => closeTransaction(OWNER, [held], [approve()])).toThrow('burn-not-approved');
+  });
+
+  it('read back from storage, or sent from another tab, is not an approval', () => {
+    const approval = approve();
+    // What storage or a message would give back: the same fields, as a new object.
+    const revived: GateApproved = Object.assign(JSON.parse(JSON.stringify(approval, (_, v: unknown) => (typeof v === 'bigint' ? v.toString() : v))), { rawAmount: approval.rawAmount });
+    expect([usableApproval(revived, NOW), plan([revived], NOW), plan([structuredClone(approval)], NOW)]).toEqual([false, 0, 0]);
   });
 
   it('cannot be copied into another, nor changed', () => {
@@ -365,5 +353,16 @@ describe('gathering the evidence', () => {
     const verdicts = await w.check(Array.from({ length: 14 }, (_, i) => mint(i + 1)));
     expect(w.asked.pools).toHaveLength(12);
     expect([13, 14].map((n) => reasons(verdicts.get(mint(n))))).toEqual(['run-limit', 'run-limit']);
+  });
+});
+
+describe('a newest page reaches back far enough for 90 days', () => {
+  it('on every recorded one: a full page spans at least as many days as it has candles', () => {
+    for (const name of ['gofx', 'ust', 'rtx']) {
+      const rows = (loadFixture('coingecko', `ohlcv-day-${name}-page0`).response.body as { data: { attributes: { ohlcv_list: number[][] } } }).data.attributes.ohlcv_list;
+      const days = rows.map((r) => r[0]!);
+      expect(rows.length, name).toBeGreaterThanOrEqual(180);
+      expect((Math.max(...days) - Math.min(...days)) / DAY, name).toBeGreaterThanOrEqual(rows.length - 1);
+    }
   });
 });

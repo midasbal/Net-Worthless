@@ -1,6 +1,10 @@
 // PROVISIONAL COPY (SPEC 4.5, 6; R3.4): why a holding is kept. check:copy reads this folder. Each says what was or was not
 // established; none calls a token anything.
 
+import { THRESHOLDS } from '../constants';
+
+const ten = `$${THRESHOLDS.meaningfulDayUsd}`;
+
 export const KEEP_REASON = {
   frozen: "The token's issuer froze it.",
   paused: "The token's issuer paused it.",
@@ -25,9 +29,16 @@ export const KEEP_REASON = {
   'too-many-pools': 'It has more pools than this check reads.',
   'pools-unread': 'Not every pool was read.',
   'page-missing': 'The recent days of a pool could not be read.',
-  'traded-recently': 'A pool traded $10 or more in a day within the last 30 days.',
+  'traded-recently': `A pool traded ${ten} or more in a day within the last ${THRESHOLDS.windowDays} days.`,
+  fading: `A pool traded ${ten} or more in a day within the last ${THRESHOLDS.gateQuietDays} days: its market is fading, not gone.`,
   'no-stamp': 'CoinGecko gives no last-trade time to confirm the quiet.',
-  'stamp-recent': "CoinGecko's last trade is within the last 30 days.",
+  'stamp-recent': `CoinGecko's last trade is within the last ${THRESHOLDS.gateQuietDays} days.`,
   'trading-elsewhere': "CoinGecko's last trade is later than any in the pools read.",
   'answers-disagree': "CoinGecko's own answers about this token disagree.",
+} as const;
+
+/** What a row says once the burn step has checked it (SPEC 4.2, 6). */
+export const CHECKED_ROW = {
+  noMarket: (day: string) => `No market: Jupiter had no quote and CoinGecko shows no market, checked ${day}.`,
+  unclear: "Can't sell now: still trading or unclear.",
 } as const;

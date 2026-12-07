@@ -29,6 +29,8 @@ export const THRESHOLDS = {
   windowDays: 30,
   /** A token whose last $10 day is longer ago than this is dormant; before that it is fading (R3.2). */
   dormantAfterDays: 90,
+  /** The burn gate's quiet (R3.5, the builder's decision): no $10 day this long, and CoinGecko's last trade older too. */
+  gateQuietDays: 90,
   /** The peak is the highest median of daily closes over this many days, of which at least `peakMinDays` traded $10. */
   peakWindowDays: 7,
   peakMinDays: 3,

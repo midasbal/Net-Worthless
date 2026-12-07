@@ -26,4 +26,4 @@ export type GateApproved = Brand<GateApprovedFacts & { /** Epoch ms from which i
 export const quoteAllowsBurn = (quote: QuoteResult, marketData: MarketDataState): boolean =>
   (marketData === 'read' || marketData === 'unlisted') && quote.kind === 'noQuote' && quote.scope === 'atAnySize';
 
-export { usableApproval } from './factory';
+export { madeByGate, usableApproval } from './factory';
