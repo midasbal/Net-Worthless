@@ -49,7 +49,7 @@ describe('the many-accounts wallet (4mAeCB): the numbers of the R1.1 acceptance'
 
   it('their conditions: 247 closable, 1 frozen and empty, 1 blocked by withheld fees, 3 frozen holdings, 2 non-transferable', async () => {
     const { reading } = await readRecorded('many');
-    expect(reading.counts.byCondition).toEqual({ 'closable-empty': 247, 'frozen-empty': 1, 'empty-blocked': 1, holding: 169, 'frozen-holding': 3, 'non-transferable': 2, 'unknown-extension': 0, unreadable: 0 });
+    expect(reading.counts.byCondition).toEqual({ 'closable-empty': 247, 'frozen-empty': 1, 'empty-blocked': 1, holding: 169, 'frozen-holding': 3, 'paused-holding': 0, 'non-transferable': 2, 'unknown-extension': 0, unreadable: 0 });
     const blocked = reading.accounts.filter((a) => a.condition.kind === 'empty-blocked');
     expect(blocked.map((a) => a.condition)).toEqual([{ kind: 'empty-blocked', reasons: ['withheld-fees'] }]);
     expect(blocked[0]?.accountExtensions.some((e) => e.kind === 'transferFeeAmount')).toBe(true);
@@ -83,7 +83,10 @@ describe('the Token-2022 wallet (a stock token)', () => {
     expect(stock?.mintExtensions.map((e) => e.kind)).toEqual(expect.arrayContaining(['scaledUiAmount', 'pausable', 'transferHook']));
     expect(stock?.display).toMatchObject({ basis: 'scaled-ui-amount', derived: true, at: START });
     expect(stock?.amount).toBeGreaterThan(0n);
-    expect(stock?.mintExtensions).toContainEqual({ kind: 'other', name: 'permanentDelegate' });
+    const delegate = stock?.flags.find((f) => f.kind === 'permanent-delegate');
+    expect(delegate).toMatchObject({ reason: "The issuer can move or burn anyone's tokens of this mint at any time." });
+    expect(stock?.mintExtensions).toContainEqual({ kind: 'permanentDelegate', delegate: delegate?.kind === 'permanent-delegate' ? delegate.delegate : null });
+    expect([stock?.saleNotOffered, stock?.burnNotOffered]).toEqual([null, null]);
     expect(stock?.mintExtensions.find((e) => e.kind === 'transferHook')).toMatchObject({ kind: 'transferHook', programId: null }); // this issuer sets no hook program
     expect(stock?.mintExtensions.find((e) => e.kind === 'pausable')).toMatchObject({ paused: false });
   });
@@ -118,6 +121,7 @@ describe('pages and cursors (crafted answers over the real reader)', () => {
     expect(reading.counts.total).toBe(6);
     expect(reading.pages).toEqual([{ program: 'token', pages: 3, slots: [101, 102, 103], truncated: false }, { program: 'token-2022', pages: 1, slots: [200], truncated: false }]);
     expect(reading.consistent).toBe(false);
+    expect(reading.notices).toEqual(['The wallet changed while it was being read; read it again to be sure.']);
     const keys = calls.filter((c) => c['method'] === 'getTokenAccountsByOwnerV2' && c['program'] === 'token').map((c) => c['paginationKey']);
     expect(keys).toEqual([undefined, KEY(1), KEY(2)]);
   });
@@ -174,6 +178,11 @@ describe('pages and cursors (crafted answers over the real reader)', () => {
 });
 
 describe('the transport to our own API', () => {
+  it('an answer over the size cap is refused as bad_answer', async () => {
+    const rpc = createRpcCall({ fetch: async () => new Response(new Uint8Array(READER.maxAnswerBytes + 1)) });
+    await expect(rpc({})).rejects.toMatchObject({ code: 'bad_answer' });
+  });
+
   it('an API error becomes a ReadError with the typed code and nothing else; a network failure and a non-JSON answer are fixed codes', async () => {
     const failing = (response: () => Promise<Response>) => createRpcCall({ fetch: response });
     const limited = failing(async () => new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'secret words' } }), { status: 429 }));

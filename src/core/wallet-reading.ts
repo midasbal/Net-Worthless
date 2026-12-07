@@ -1,7 +1,7 @@
 // R1.1: from raw account and mint bytes to what each token account of a wallet is. Pure: no network, no clock of its own (the caller
 // passes `nowMs`), no float. Whatever cannot be known exactly becomes an explicit state with a plain reason, never a guess.
 import { address, mint, type Address } from './address';
-import type { AccountCondition, DisplayAmount, EmptyBlockedReason, EpochMs, TokenAccount, TokenProgramKind, UnreadableReason } from './domain';
+import type { AccountCondition, AccountFlag, DisplayAmount, EmptyBlockedReason, EpochMs, TokenAccount, TokenProgramKind, UnreadableReason } from './domain';
 import { baseUnits, lamports, type Lamports } from './money';
 import { decodeMintData, decodeTokenAccountData, tokenProgramOf, type AccountExtensionData, type DecodeFailure, type MintExtensionData, type RawMint } from './solana';
 import { displayAmount } from './ui-amount';
@@ -44,6 +44,9 @@ function unreadable(account: Partial<TokenAccount> & { address: Address; program
     accountExtensions: [],
     mintExtensions: [],
     display: null,
+    flags: [],
+    saleNotOffered: null,
+    burnNotOffered: null,
     ...account,
     condition: { kind: 'unreadable', reason },
     explanation: text[reason],
@@ -51,6 +54,25 @@ function unreadable(account: Partial<TokenAccount> & { address: Address; program
 }
 
 const unknownIds = (list: readonly (AccountExtensionData | MintExtensionData)[]): number[] => list.flatMap((e) => (e.kind === 'unknown' ? [e.typeId] : []));
+
+/** R4.3 shows this sentence for a CPI-guarded holding: Jupiter moves the tokens from inside another program, with the owner's signature. */
+export const CPI_GUARD_SALE_TEXT = 'Sellable elsewhere, not offered here: this account blocks transfers made through another program, which a Jupiter sale needs';
+
+function flagsOf(account: readonly AccountExtensionData[], mintList: readonly MintExtensionData[]): AccountFlag[] {
+  const flags: AccountFlag[] = [];
+  if (account.some((e) => e.kind === 'cpiGuard' && e.locked)) flags.push({ kind: 'cpi-guard', reason: 'This account blocks transfers and burns made through another program.' });
+  for (const e of mintList) {
+    if (e.kind === 'permanentDelegate' && e.delegate !== null) flags.push({ kind: 'permanent-delegate', delegate: address(e.delegate), reason: "The issuer can move or burn anyone's tokens of this mint at any time." });
+    if (e.kind === 'permissionedBurn' && e.authority !== null) flags.push({ kind: 'permissioned-burn', authority: address(e.authority), reason: "This token can be burned only with the issuer's signature." });
+    if (e.kind === 'confidentialMintBurn') flags.push({ kind: 'confidential-mint-burn', reason: 'This token does not accept an ordinary burn.' });
+  }
+  if (account.some((e) => (e.kind === 'confidentialTransferAccount' || e.kind === 'confidentialTransferFeeAmount') && !e.closable)) {
+    flags.push({ kind: 'confidential-balance', reason: 'This account has a confidential balance or fee, so it cannot be closed until that is cleared.' });
+  }
+  return flags;
+}
+
+const BLOCKS_BURN: readonly AccountFlag['kind'][] = ['permissioned-burn', 'confidential-mint-burn', 'confidential-balance'];
 
 /** Classifies one token account against its mint. `wallet` is the owner the query was for. */
 export function classifyTokenAccount(input: {
@@ -88,7 +110,11 @@ export function classifyTokenAccount(input: {
     isNative: raw.nativeReserve !== null,
     accountExtensions: raw.extensions,
     mintExtensions: mintData.extensions,
+    flags: flagsOf(raw.extensions, mintData.extensions),
+    saleNotOffered: null,
+    burnNotOffered: null,
   };
+  const burnNotOffered = common.flags.find((f) => BLOCKS_BURN.includes(f.kind))?.reason ?? null;
   const display: DisplayAmount | null = displayAmount(raw.amount, mintData.decimals, mintData.extensions, nowMs);
 
   const unknownAccount = unknownIds(raw.extensions);
@@ -102,12 +128,12 @@ export function classifyTokenAccount(input: {
     const reasons: EmptyBlockedReason[] = [];
     if (raw.extensions.some((e) => e.kind === 'transferFeeAmount' && e.withheldAmount > 0n)) reasons.push('withheld-fees');
     if (closeAuthority !== null && closeAuthority !== raw.owner) reasons.push('foreign-close-authority');
-    if (raw.extensions.some((e) => e.kind === 'confidentialTransferAccount')) reasons.push('confidential-balance');
+    if (common.flags.some((f) => f.kind === 'confidential-balance')) reasons.push('confidential-balance');
     if (reasons.length > 0) {
       const sentence: Record<EmptyBlockedReason, string> = {
         'withheld-fees': 'It is empty but holds transfer fees that must be moved out first',
         'foreign-close-authority': 'It is empty but someone else is its close authority',
-        'confidential-balance': 'It is empty in the open balance, but it has a confidential balance that cannot be read here',
+        'confidential-balance': 'It is empty in the open balance, but it has a confidential balance or fee that has to be cleared first',
       };
       return { ...common, display, condition: { kind: 'empty-blocked', reasons }, explanation: `${reasons.map((r) => sentence[r]).join('; ')}.` };
     }
@@ -115,9 +141,12 @@ export function classifyTokenAccount(input: {
     return { ...common, display, condition: { kind: 'closable-empty' }, explanation: raw.nativeReserve !== null ? 'It is an empty wrapped-SOL account; closing it returns all of its lamports.' : 'It is empty; closing it returns its rent.' };
   }
   if (frozen) return { ...common, display, condition: { kind: 'frozen-holding' }, explanation: 'It holds tokens and is frozen by the token issuer, so nothing can be moved.' };
+  // A pause blocks transfer and burn but not close (the close instruction does not read the mint), so empty accounts are unaffected.
+  if (mintData.extensions.some((e) => e.kind === 'pausable' && e.paused)) return { ...common, display, condition: { kind: 'paused-holding' }, explanation: 'It holds tokens of a mint the issuer has paused, so nothing can be moved or burned until the issuer unpauses it.' };
   const nonTransferable = mintData.extensions.some((e) => e.kind === 'nonTransferable') || raw.extensions.some((e) => e.kind === 'nonTransferableAccount');
-  if (nonTransferable) return { ...common, display, condition: { kind: 'non-transferable' }, explanation: 'It holds tokens that cannot be transferred or sold; they can only be burned.' };
-  return { ...common, display, condition: { kind: 'holding' }, explanation: raw.nativeReserve !== null ? 'It holds wrapped SOL.' : 'It holds tokens.' };
+  if (nonTransferable) return { ...common, display, burnNotOffered, condition: { kind: 'non-transferable' }, explanation: burnNotOffered === null ? 'It holds tokens that cannot be transferred or sold; they can only be burned.' : 'It holds tokens that cannot be transferred or sold.' };
+  const saleNotOffered = common.flags.some((f) => f.kind === 'cpi-guard') ? CPI_GUARD_SALE_TEXT : null;
+  return { ...common, display, saleNotOffered, burnNotOffered, condition: { kind: 'holding' }, explanation: raw.nativeReserve !== null ? 'It holds wrapped SOL.' : 'It holds tokens.' };
 }
 
 // ---- the whole wallet -----------------------------------------------------------------------------------------------
@@ -163,7 +192,7 @@ export interface ReadingCounts {
   readonly nativeSol: number;
 }
 
-const CONDITIONS: readonly AccountCondition['kind'][] = ['closable-empty', 'frozen-empty', 'empty-blocked', 'holding', 'frozen-holding', 'non-transferable', 'unknown-extension', 'unreadable'];
+const CONDITIONS: readonly AccountCondition['kind'][] = ['closable-empty', 'frozen-empty', 'empty-blocked', 'holding', 'frozen-holding', 'paused-holding', 'non-transferable', 'unknown-extension', 'unreadable'];
 
 export function countAccounts(accounts: readonly TokenAccount[]): ReadingCounts {
   const byCondition = Object.fromEntries(CONDITIONS.map((k) => [k, 0])) as Record<AccountCondition['kind'], number>;
@@ -247,9 +276,11 @@ export function buildWalletReading(input: ReadingInput): WalletReading {
   const ownerAccount = input.ownerAccount;
   const ownerKind: OwnerKind = ownerAccount === null ? 'unfunded' : ownerAccount.owner === PROGRAM_IDS.system ? 'wallet' : 'program-owned';
   const solLamports: Lamports | null = ownerAccount === null ? lamports(0n) : ownerAccount.lamports === null ? null : lamports(ownerAccount.lamports);
+  const consistent = input.pages.every((p) => new Set(p.slots).size <= 1);
   const notices: string[] = [];
   if (ownerKind === 'program-owned') notices.push('This address is owned by a program, not a regular wallet (for example a multisig or a smart wallet). It is shown read-only: this app cannot sign for it.');
   for (const p of input.pages) if (p.truncated) notices.push(TRUNCATION_TEXT[p.program]);
+  if (!consistent) notices.push('The wallet changed while it was being read; read it again to be sure.');
   const inexact = accounts.filter((a) => a.condition.kind === 'unreadable' && a.condition.reason === 'inexact-number').length;
   if (inexact > 0) notices.push(`${inexact} ${plural(inexact, 'account holds', 'accounts hold')} a lamport balance too large to read exactly here and ${plural(inexact, 'is', 'are')} left alone.`);
   if (solLamports === null) notices.push('The SOL balance is too large to read exactly here, so it is not shown.');
@@ -261,7 +292,7 @@ export function buildWalletReading(input: ReadingInput): WalletReading {
     readAt: nowMs,
     accounts,
     pages: input.pages,
-    consistent: input.pages.every((p) => new Set(p.slots).size <= 1),
+    consistent,
     duplicates,
     counts: countAccounts(accounts),
     notices,

@@ -8,6 +8,7 @@ import * as z from 'zod/mini';
 import { isAddress } from '@core/address';
 import { READER } from '@core/constants';
 import type { TokenProgramKind } from '@core/domain';
+import { readCapped } from '@core/http';
 import type { Clock, Fetch } from '@core/io';
 import { tryParseU64 } from '@core/money';
 import { fromBase64 } from '@core/solana';
@@ -37,13 +38,14 @@ export function createRpcCall(options: { readonly fetch: Fetch; readonly origin?
   const url = `${options.origin ?? ''}/api/rpc`;
   return async (body) => {
     let response: Response;
-    let text: string;
+    let text: string | null;
     try {
       response = await options.fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
-      text = await response.text();
+      text = await readCapped(response, READER.maxAnswerBytes);
     } catch {
       throw new ReadError('network');
     }
+    if (text === null) throw new ReadError('bad_answer');
     let json: unknown;
     try {
       json = JSON.parse(text);

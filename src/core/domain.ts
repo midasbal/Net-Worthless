@@ -29,6 +29,8 @@ export type AccountCondition =
   | { readonly kind: 'empty-blocked'; readonly reasons: readonly EmptyBlockedReason[] }
   | { readonly kind: 'holding' }
   | { readonly kind: 'frozen-holding' }
+  /** Holds tokens of a mint the issuer has paused: no transfer and no burn until it is unpaused. */
+  | { readonly kind: 'paused-holding' }
   | { readonly kind: 'non-transferable' }
   /** An extension on the account or its mint that this app does not know (or cannot decode): treated conservatively. */
   | { readonly kind: 'unknown-extension'; readonly where: 'account' | 'mint' | 'both'; readonly typeIds: readonly number[] }
@@ -36,6 +38,14 @@ export type AccountCondition =
   | { readonly kind: 'unreadable'; readonly reason: UnreadableReason };
 
 export type EmptyBlockedReason = 'withheld-fees' | 'foreign-close-authority' | 'confidential-balance';
+/** A fact that does not change the condition but that a screen or an action must respect; `reason` is the plain sentence. */
+export type AccountFlag =
+  | { readonly kind: 'cpi-guard'; readonly reason: string }
+  | { readonly kind: 'permanent-delegate'; readonly delegate: Address; readonly reason: string }
+  | { readonly kind: 'permissioned-burn'; readonly authority: Address; readonly reason: string }
+  | { readonly kind: 'confidential-mint-burn'; readonly reason: string }
+  | { readonly kind: 'confidential-balance'; readonly reason: string };
+
 export type UnreadableReason =
   | 'malformed-account'
   | 'wrong-program'
@@ -48,7 +58,7 @@ export type UnreadableReason =
 /** An amount shown to the user that is not simply raw / 10^decimals: computed exactly (no floats) from the mint's extension. */
 export interface DisplayAmount {
   readonly basis: 'raw' | 'interest-bearing' | 'scaled-ui-amount';
-  /** The amount in whole tokens, exact for `raw`; for the other bases computed to at least 30 significant digits. */
+  /** The amount in whole tokens, never with more places than the mint's decimals: exact for `raw`; rounded as the token program rounds for the other bases. */
   readonly value: Decimal;
   /** True when the value depends on an extension's configuration and the clock (the chain's own display figure may differ in the last digits). */
   readonly derived: boolean;
@@ -76,6 +86,11 @@ export interface TokenAccount {
   readonly condition: AccountCondition;
   /** One plain sentence saying why the condition is what it is. */
   readonly explanation: string;
+  readonly flags: readonly AccountFlag[];
+  /** Set when the account holds tokens this app will not offer to sell although they can be sold elsewhere (R4.3 shows it). */
+  readonly saleNotOffered: string | null;
+  /** Set when the account holds tokens this app cannot burn and close (R4.2 shows it). */
+  readonly burnNotOffered: string | null;
   readonly accountExtensions: readonly AccountExtensionData[];
   readonly mintExtensions: readonly MintExtensionData[];
   readonly display: DisplayAmount | null;
@@ -159,6 +174,8 @@ export type EvidenceFact =
   | { readonly kind: 'jupiter-no-quote' }
   | { readonly kind: 'top-holders-share'; readonly top: number; readonly shareBps: number; readonly risk: true }
   | { readonly kind: 'mint-authority'; readonly present: boolean; readonly risk: true }
+  /** Read from the mint itself: the delegate can move or burn any holder's tokens. */
+  | { readonly kind: 'permanent-delegate'; readonly delegate: Address; readonly risk: true }
   | { readonly kind: 'freeze-authority'; readonly present: boolean; readonly risk: true };
 
 // ---- actions --------------------------------------------------------------------------------------------------

@@ -18,6 +18,26 @@ export function retryAfterMs(headers: Headers, nowMs: number): number | undefine
   return undefined;
 }
 
+/** The body as text, read as a stream and counted in bytes: it stops at the first chunk past `maxBytes` and returns null. */
+export async function readCapped(response: Response, maxBytes: number): Promise<string | null> {
+  const reader = response.body?.getReader();
+  if (!reader) return '';
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > maxBytes) {
+      // Not awaited: cancelling one branch of a teed body (a caching fetch) settles only when the other branch is cancelled too.
+      void reader.cancel().catch(() => undefined);
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 /** One HTTP attempt. Throws `timeout` or `network` (fixed words) and never includes anything from the failure. */
 export async function sendOnce(io: UpstreamIo, upstream: string, url: string, init: RequestInit, limits: { timeoutMs: number; maxBytes: number }): Promise<RawResponse> {
   let response: Response;
@@ -29,13 +49,13 @@ export async function sendOnce(io: UpstreamIo, upstream: string, url: string, in
     if (name === 'ResponseTooLargeError') throw new UpstreamError(upstream, 'malformed_response');
     throw new UpstreamError(upstream, name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'network', { counted: true });
   }
-  let text: string;
+  let text: string | null;
   try {
-    text = await response.text();
+    text = await readCapped(response, limits.maxBytes);
   } catch {
     throw new UpstreamError(upstream, 'network', { counted: true });
   }
-  if (text.length > limits.maxBytes) throw new UpstreamError(upstream, 'malformed_response', { status: response.status });
+  if (text === null) throw new UpstreamError(upstream, 'malformed_response', { status: response.status });
   return { status: response.status, headers: response.headers, text };
 }
 

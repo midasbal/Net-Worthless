@@ -63,7 +63,10 @@ export type AccountExtensionData =
   | { readonly kind: 'immutableOwner' }
   | { readonly kind: 'memoTransfer'; readonly required: boolean }
   | { readonly kind: 'cpiGuard'; readonly locked: boolean }
-  | { readonly kind: 'confidentialTransferAccount' }
+  /** `closable` is the program's own test: the three encrypted balances are all zero bytes (no key is needed to see that). */
+  | { readonly kind: 'confidentialTransferAccount'; readonly closable: boolean }
+  /** `closable`: the encrypted withheld fee is all zero bytes. */
+  | { readonly kind: 'confidentialTransferFeeAmount'; readonly closable: boolean }
   /** Known to the codecs and not interpreted here (named so a later item can decide). */
   | { readonly kind: 'other'; readonly name: string }
   | { readonly kind: 'unknown'; readonly typeId: number };
@@ -83,6 +86,12 @@ export type MintExtensionData =
     }
   | { readonly kind: 'scaledUiAmount'; readonly authority: string | null; readonly multiplier: Decimal; readonly newMultiplierEffectiveTimestamp: bigint; readonly newMultiplier: Decimal }
   | { readonly kind: 'mintCloseAuthority'; readonly authority: string | null }
+  /** The delegate can move or burn any holder's tokens of this mint; it cannot close their accounts. */
+  | { readonly kind: 'permanentDelegate'; readonly delegate: string | null }
+  /** With an authority set, a plain burn is refused: the authority has to co-sign every burn. */
+  | { readonly kind: 'permissionedBurn'; readonly authority: string | null }
+  /** The mint refuses a plain (non-confidential) burn. */
+  | { readonly kind: 'confidentialMintBurn' }
   | { readonly kind: 'other'; readonly name: string }
   | { readonly kind: 'unknown'; readonly typeId: number };
 
@@ -113,6 +122,10 @@ export type DecodeFailure = 'wrong-length' | 'bad-layout' | 'wrong-account-type'
 export type Decoded<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: DecodeFailure };
 
 const u16 = (bytes: Uint8Array, at: number): number => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint16(at, true);
+/** The extension's value bytes (after the 2-byte type and 2-byte length) between `from` and `to` are all zero. */
+const zeroBytes = (entry: Uint8Array, from: number, to: number): boolean => entry.subarray(4 + from, 4 + to).every((b) => b === 0);
+// ConfidentialTransferAccount: approved (1), ElGamal key (32), then pending low, pending high and available balance, 64 bytes each.
+const CONFIDENTIAL_BALANCES = { from: 33, to: 33 + 3 * 64 } as const;
 const optionalKey = (value: string): string | null => (value === NO_ADDRESS ? null : value);
 const option = <T>(value: { __option: 'Some'; value: T } | { __option: 'None' }): T | null => (value.__option === 'Some' ? value.value : null);
 
@@ -201,7 +214,9 @@ function accountExtension(entry: Uint8Array, typeId: number): AccountExtensionDa
       case 'CpiGuard':
         return { kind: 'cpiGuard', locked: decoded.lockCpi };
       case 'ConfidentialTransferAccount':
-        return { kind: 'confidentialTransferAccount' };
+        return { kind: 'confidentialTransferAccount', closable: zeroBytes(entry, CONFIDENTIAL_BALANCES.from, CONFIDENTIAL_BALANCES.to) };
+      case 'ConfidentialTransferFeeAmount':
+        return { kind: 'confidentialTransferFeeAmount', closable: zeroBytes(entry, 0, 64) };
       default:
         return { kind: 'other', name };
     }
@@ -259,6 +274,12 @@ function mintExtension(entry: Uint8Array, typeId: number): MintExtensionData {
         return { kind: 'scaledUiAmount', authority: optionalKey(decoded.authority), multiplier: fromDoubleExact(decoded.multiplier), newMultiplierEffectiveTimestamp: decoded.newMultiplierEffectiveTimestamp, newMultiplier: fromDoubleExact(decoded.newMultiplier) };
       case 'MintCloseAuthority':
         return { kind: 'mintCloseAuthority', authority: optionalKey(decoded.closeAuthority) };
+      case 'PermanentDelegate':
+        return { kind: 'permanentDelegate', delegate: optionalKey(decoded.delegate) };
+      case 'PermissionedBurn':
+        return { kind: 'permissionedBurn', authority: option(decoded.authority) };
+      case 'ConfidentialMintBurn':
+        return { kind: 'confidentialMintBurn' };
       default:
         return { kind: 'other', name };
     }

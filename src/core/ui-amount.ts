@@ -1,9 +1,11 @@
 // The amount a user is shown for a Token-2022 mint with an interest-bearing or scaled-UI-amount extension (roadmap R1.1, SPEC A8).
 // Computed from the raw amount, the extension's configuration and the injected clock in exact decimal arithmetic: no float is
 // ever produced (the scaled-UI multiplier is read from its 8 bytes as the exact decimal it is; the interest factor is e^x summed
-// as a series to 40 decimal places). The result is marked derived. Transactions and quotes always use the raw amount.
+// as a series to 40 decimal places). The result is then cut to the mint's decimals the way the token program's amount-to-UI
+// conversion does it: scaled UI amount truncates (rounds down), interest-bearing rounds to the nearest. The program works in f64,
+// so its string can differ in the last places where a double cannot hold the product. Transactions and quotes use the raw amount.
 import type { DisplayAmount } from './domain';
-import { div, fromBaseUnits, fromInteger, mul, roundHalfUp, ZERO, type Decimal, add, isNegative } from './money';
+import { div, floorTo, fromBaseUnits, fromInteger, mul, roundHalfUp, ZERO, type Decimal, add, isNegative } from './money';
 import type { MintExtensionData } from './solana';
 
 /** Seconds in a year for the interest-bearing formula, as the token program defines it: 60 x 60 x 24 x 365.24, exactly 31,556,736. */
@@ -48,7 +50,7 @@ export function displayAmount(raw: bigint, decimals: number, mintExtensions: rea
   const plain = fromBaseUnits(raw, decimals);
   if (scaled?.kind === 'scaledUiAmount') {
     const multiplier = toSeconds(nowMs) >= scaled.newMultiplierEffectiveTimestamp ? scaled.newMultiplier : scaled.multiplier;
-    return { basis: 'scaled-ui-amount', value: mul(plain, multiplier), derived: true, at: nowMs };
+    return { basis: 'scaled-ui-amount', value: floorTo(mul(plain, multiplier), decimals), derived: true, at: nowMs };
   }
   if (interest?.kind === 'interestBearing') {
     const now = toSeconds(nowMs);
@@ -56,7 +58,7 @@ export function displayAmount(raw: bigint, decimals: number, mintExtensions: rea
     const sinceUpdate = now > interest.lastUpdateTimestamp ? now - interest.lastUpdateTimestamp : 0n; // a clock behind the last update adds nothing
     const after = BigInt(interest.currentRate) * sinceUpdate;
     const exponent = div(fromInteger(before + after), fromInteger(SECONDS_PER_YEAR * BASIS_POINTS));
-    return { basis: 'interest-bearing', value: mul(plain, expDecimal(exponent)), derived: true, at: nowMs };
+    return { basis: 'interest-bearing', value: roundHalfUp(mul(plain, expDecimal(exponent)), decimals), derived: true, at: nowMs };
   }
   return null;
 }

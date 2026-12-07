@@ -237,4 +237,6 @@ export const READER = {
   addressesPerRead: 100,
   /** Reads in flight at once (Helius allows 10 requests a second on the free plan). */
   concurrency: 3,
+  /** Largest `/api/rpc` answer the reader takes, in bytes (a full page of accounts is about 400 KB). */
+  maxAnswerBytes: 8_000_000,
 } as const;

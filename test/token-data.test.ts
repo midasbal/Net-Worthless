@@ -65,7 +65,11 @@ describe('token accounts: Token-2022 extensions, each', () => {
     expect(accountExt([EXT.immutableOwner()])).toEqual([{ kind: 'immutableOwner' }]);
     expect(accountExt([EXT.memoTransfer(true)])).toEqual([{ kind: 'memoTransfer', required: true }]);
     expect(accountExt([EXT.cpiGuard(false)])).toEqual([{ kind: 'cpiGuard', locked: false }]);
-    expect(accountExt([EXT.confidentialTransferAccount()])).toEqual([{ kind: 'confidentialTransferAccount' }]);
+    expect(accountExt([EXT.confidentialTransferAccount()])).toEqual([{ kind: 'confidentialTransferAccount', closable: true }]);
+    for (const at of [33, 97, 224]) expect(accountExt([EXT.confidentialTransferAccount([at])]), String(at)).toEqual([{ kind: 'confidentialTransferAccount', closable: false }]);
+    expect(accountExt([EXT.confidentialTransferAccount([0, 32, 225, 294])])).toEqual([{ kind: 'confidentialTransferAccount', closable: true }]); // the key and the other fields do not count
+    expect(accountExt([EXT.confidentialTransferFeeAmount(false), EXT.confidentialTransferFeeAmount(true)].slice(0, 1))).toEqual([{ kind: 'confidentialTransferFeeAmount', closable: true }]);
+    expect(accountExt([EXT.confidentialTransferFeeAmount(true)])).toEqual([{ kind: 'confidentialTransferFeeAmount', closable: false }]);
   });
 
   it('keeps several at once, in order', () => {
@@ -143,12 +147,19 @@ describe('mints: the base layout and every tracked extension', () => {
   });
 
   it('extensions that are known and not interpreted are named, not dropped', () => {
-    expect(mintExt([EXT.metadataPointer(), EXT.raw(12, new Uint8Array(32)), EXT.raw(6, Uint8Array.of(2)), EXT.raw(28, new Uint8Array(32))])).toEqual([
+    expect(mintExt([EXT.metadataPointer(), EXT.raw(6, Uint8Array.of(2))])).toEqual([
       { kind: 'other', name: 'metadataPointer' },
-      { kind: 'other', name: 'permanentDelegate' },
       { kind: 'other', name: 'defaultAccountState' },
-      { kind: 'other', name: 'permissionedBurn' },
     ]);
+  });
+
+  it('permanent delegate, permissioned burn and confidential mint/burn, with an all-zero key meaning nobody', () => {
+    expect(mintExt([EXT.permanentDelegate(addressFrom(3)), EXT.permissionedBurn(addressFrom(4)), EXT.confidentialMintBurn()])).toEqual([
+      { kind: 'permanentDelegate', delegate: addressFrom(3) },
+      { kind: 'permissionedBurn', authority: addressFrom(4) },
+      { kind: 'confidentialMintBurn' },
+    ]);
+    expect(mintExt([EXT.permanentDelegate(null), EXT.permissionedBurn(null)])).toEqual([{ kind: 'permanentDelegate', delegate: null }, { kind: 'permissionedBurn', authority: null }]);
   });
 
   it('a mint extension with a type id beyond the codecs is unknown', () => {

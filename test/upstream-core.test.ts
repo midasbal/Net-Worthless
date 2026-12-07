@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { classifyCoinGeckoResponse, createBreaker } from '@core/breaker';
 import { BREAKER } from '@core/constants';
 import { backoffMs, createSingleFlight, createTokenBucket, withRetry } from '@core/flow';
-import { JSON_SOURCE_ACCESS, parseJsonExact } from '@core/http';
+import { JSON_SOURCE_ACCESS, parseJsonExact, sendOnce } from '@core/http';
 import { safeImageUrl } from '@core/untrusted-text';
 import { UpstreamError } from '@core/upstream-error';
 
@@ -148,6 +148,44 @@ describe('image URLs from an upstream (X4)', () => {
     for (const bad of ['javascript:alert(1)', 'http://coin-images.coingecko.com/a.png', 'https://evil.example/a.png', 'https://coin-images.coingecko.com.evil.example/a.png', 'https://user:pw@coin-images.coingecko.com/a.png', 'https://coin-images.coingecko.com:8443/a.png', 'data:image/png;base64,AAAA', '//coin-images.coingecko.com/a.png', '', null, undefined, 42]) {
       expect(safeImageUrl(bad), String(bad)).toBeNull();
     }
+  });
+});
+
+describe('the response size cap', () => {
+  /** A body of `count` chunks of `chunk`, counting how many were asked for and whether the reader gave up. */
+  function streamed(chunk: Uint8Array, count: number) {
+    const seen = { pulled: 0, cancelled: false };
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (seen.pulled === count) return controller.close();
+          seen.pulled += 1;
+          controller.enqueue(chunk);
+        },
+        cancel() {
+          seen.cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    return { seen, io: { ...testIo([]).io, fetch: async () => new Response(body) } };
+  }
+  const send = (io: Parameters<typeof sendOnce>[0], maxBytes: number) => sendOnce(io, 'x', 'https://example.invalid/', {}, { timeoutMs: 1_000, maxBytes });
+
+  it('stops reading at the first chunk past the cap instead of taking the whole body', async () => {
+    const { seen, io } = streamed(new Uint8Array(400), 1_000);
+    await expect(send(io, 1_000)).rejects.toMatchObject({ code: 'malformed_response', status: 200 });
+    expect(seen).toEqual({ pulled: 3, cancelled: true });
+  });
+
+  it('counts bytes, not characters, and decodes a character split across chunks', async () => {
+    const euro = new TextEncoder().encode('\u20ac'); // 3 bytes, 1 character
+    await expect(send(streamed(euro, 400).io, 1_000)).rejects.toMatchObject({ code: 'malformed_response' }); // 400 characters, 1,200 bytes
+    const split = streamed(euro.subarray(0, 1), 1);
+    expect((await send(split.io, 1_000)).text).toBe('\ufffd'); // a cut character is replaced, as response.text() does
+    let n = 0;
+    const halves = new ReadableStream<Uint8Array>({ pull: (c) => (n === 2 ? c.close() : c.enqueue(n++ === 0 ? euro.subarray(0, 1) : euro.subarray(1))) });
+    expect((await send({ ...testIo([]).io, fetch: async () => new Response(halves) }, 3)).text).toBe('\u20ac');
   });
 });
 
