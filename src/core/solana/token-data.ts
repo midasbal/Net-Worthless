@@ -6,6 +6,11 @@ import { AccountState, ExtensionType, getExtensionDecoder, getMintDecoder, getTo
 
 import { PROGRAM_IDS } from '../constants';
 import { fromDoubleExact, type Decimal } from '../money';
+
+// Built once: constructing them (the extension union above all) costs far more than decoding an account with them.
+const tokenDecoder = getTokenDecoder();
+const mintDecoder = getMintDecoder();
+const extensionDecoder = getExtensionDecoder();
 import type { TokenProgramName } from './types';
 
 const BASE_TOKEN_BYTES = 165;
@@ -160,9 +165,9 @@ export function decodeTokenAccountData(bytes: Uint8Array, program: TokenProgramN
   const legacy = program === 'token';
   if (bytes.length < BASE_TOKEN_BYTES || (legacy && bytes.length !== BASE_TOKEN_BYTES)) return { ok: false, reason: 'wrong-length' };
   if (!legacy && bytes.length > BASE_TOKEN_BYTES && bytes.length < TLV_OFFSET) return { ok: false, reason: 'wrong-length' };
-  let base: ReturnType<ReturnType<typeof getTokenDecoder>['decode']>;
+  let base: ReturnType<typeof tokenDecoder.decode>;
   try {
-    base = getTokenDecoder().decode(bytes.subarray(0, BASE_TOKEN_BYTES));
+    base = tokenDecoder.decode(bytes.subarray(0, BASE_TOKEN_BYTES));
   } catch {
     return { ok: false, reason: 'bad-layout' };
   }
@@ -197,7 +202,7 @@ function accountExtension(entry: Uint8Array, typeId: number): AccountExtensionDa
   const name = ACCOUNT_EXTENSIONS.get(typeId);
   if (name === undefined) return { kind: 'unknown', typeId };
   try {
-    const decoded = getExtensionDecoder().decode(entry);
+    const decoded = extensionDecoder.decode(entry);
     switch (decoded.__kind) {
       case 'TransferFeeAmount':
         return { kind: 'transferFeeAmount', withheldAmount: decoded.withheldAmount };
@@ -229,9 +234,9 @@ export function decodeMintData(bytes: Uint8Array, program: TokenProgramName): De
   const legacy = program === 'token';
   if (bytes.length < BASE_MINT_BYTES || (legacy && bytes.length !== BASE_MINT_BYTES)) return { ok: false, reason: 'wrong-length' };
   if (!legacy && bytes.length > BASE_MINT_BYTES && bytes.length < TLV_OFFSET) return { ok: false, reason: 'wrong-length' };
-  let base: ReturnType<ReturnType<typeof getMintDecoder>['decode']>;
+  let base: ReturnType<typeof mintDecoder.decode>;
   try {
-    base = getMintDecoder().decode(bytes.subarray(0, BASE_MINT_BYTES));
+    base = mintDecoder.decode(bytes.subarray(0, BASE_MINT_BYTES));
   } catch {
     return { ok: false, reason: 'bad-layout' };
   }
@@ -251,7 +256,7 @@ function mintExtension(entry: Uint8Array, typeId: number): MintExtensionData {
   const name = MINT_EXTENSIONS.get(typeId);
   if (name === undefined) return { kind: 'unknown', typeId };
   try {
-    const decoded = getExtensionDecoder().decode(entry);
+    const decoded = extensionDecoder.decode(entry);
     switch (decoded.__kind) {
       case 'TransferFeeConfig':
         return { kind: 'transferFeeConfig', withdrawWithheldAuthority: optionalKey(decoded.withdrawWithheldAuthority), withheldAmount: decoded.withheldAmount, older: fee(decoded.olderTransferFee), newer: fee(decoded.newerTransferFee) };

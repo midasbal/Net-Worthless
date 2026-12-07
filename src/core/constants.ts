@@ -212,6 +212,8 @@ export const PROGRAM_IDS = {
   jupiterV6: 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4',
 } as const;
 export const WRAPPED_SOL_MINT = 'So11111111111111111111111111111111111111112';
+/** Read for the rent-exempt minimum a wallet must keep (R1.5). */
+export const RENT_SYSVAR = 'SysvarRent111111111111111111111111111111111';
 
 // X4: caps for text that came from an upstream or from a token's own metadata.
 export const TEXT_LIMITS = { tokenName: 64, tokenSymbol: 16, generic: 128 } as const;

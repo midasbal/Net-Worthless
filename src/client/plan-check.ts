@@ -1,7 +1,7 @@
 // R1.4, browser side: the priority estimate a plan is built with, and the check of a built plan. Every account the plan can write is
 // read fresh, every transaction is simulated through our `/api/rpc` and judged by `verifyClosePlan`. A compute-unit limit that does
 // not leave 1.2 x the units used is measured and raised once. A failure is reported and nothing is done about it: mapping it to
-// accounts and planning again is the simulation gate's (R1.5). Nothing is signed or sent.
+// accounts and planning again is the simulation gate's (simulation-gate.ts, R1.5). Nothing is signed or sent.
 import * as z from 'zod/mini';
 
 import { withComputeUnitLimit, type BatchPlan, type PlannedTransaction } from '@core/batch-planner';
@@ -41,12 +41,32 @@ export interface CheckedTransaction {
   readonly unitsUsed: number | null;
   readonly limitRaised: boolean;
   /** `simulation`: the chain would refuse it. `verification`: it would do something else than planned. `compute-limit`: no 1.2 x headroom. */
-  readonly failure: null | { readonly kind: 'simulation' | 'verification' | 'compute-limit'; readonly detail: string };
+  readonly failure: null | { readonly kind: 'simulation' | 'verification' | 'compute-limit'; readonly detail: string; readonly programError?: unknown };
+  /** The wallet's lamports in the simulated post-state; null when the simulation failed. */
+  readonly walletAfter: bigint | null;
 }
 
 type WireAccount = z.infer<typeof wireAccount>;
+/** Accounts as read just before simulating, by address; null for one that does not exist. */
+export type Rows = ReadonlyMap<string, WireAccount | null>;
 
-function stateMap(addresses: readonly string[], rows: ReadonlyMap<string, WireAccount | null>): StateMap {
+export async function readRows(rpc: RpcCall, addresses: readonly string[]): Promise<Rows> {
+  const rows = new Map<string, WireAccount | null>();
+  for (let i = 0; i < addresses.length; i += API.maxMultipleAccounts) {
+    const chunk = addresses.slice(i, i + API.maxMultipleAccounts);
+    const answer = z.safeParse(accountsAnswer, await rpc({ method: 'getMultipleAccounts', addresses: chunk }));
+    if (!answer.success || answer.data.value.length !== chunk.length) throw new ReadError('bad_answer');
+    chunk.forEach((address, n) => rows.set(address, answer.data.value[n] ?? null));
+  }
+  return rows;
+}
+
+/** Every account these transactions can write. */
+export const writableOf = (transactions: readonly PlannedTransaction[]): string[] => [
+  ...new Set(transactions.flatMap((t) => [t.user, ...t.plan.closes.map((c) => c.account), ...t.plan.burns.map((b) => b.mint as string), ...(t.plan.harvests ?? []).map((h) => h.mint)])),
+];
+
+function stateMap(addresses: readonly string[], rows: Rows): StateMap {
   return new Map(
     addresses.map((address) => {
       const row = rows.get(address);
@@ -73,7 +93,8 @@ async function simulate(rpc: RpcCall, t: PlannedTransaction) {
 const hasHeadroom = (used: number, limit: number): boolean => used * BATCH.computeLimitRatio.numerator <= limit * BATCH.computeLimitRatio.denominator;
 const withHeadroom = (used: number): number => Math.min(Math.ceil((used * BATCH.computeLimitRatio.numerator) / BATCH.computeLimitRatio.denominator), BATCH.maxSwapComputeUnits);
 
-async function checkOne(rpc: RpcCall, planned: PlannedTransaction, estimate: number | null, rows: ReadonlyMap<string, WireAccount | null>): Promise<CheckedTransaction> {
+/** Simulates one planned transaction against `rows` read just before, and judges it. */
+export async function checkTransaction(rpc: RpcCall, planned: PlannedTransaction, estimate: number | null, rows: Rows): Promise<CheckedTransaction> {
   let transaction = planned;
   let sim = await simulate(rpc, transaction);
   let limitRaised = false;
@@ -85,8 +106,10 @@ async function checkOne(rpc: RpcCall, planned: PlannedTransaction, estimate: num
       limitRaised = true;
     } else sim = measured;
   }
-  const result = (failure: CheckedTransaction['failure']): CheckedTransaction => ({ transaction, unitsUsed: sim.used, limitRaised, failure });
-  if (sim.err !== null) return result({ kind: 'simulation', detail: JSON.stringify(sim.err) });
+  const walletRow = sim.post?.[sim.addresses.indexOf(transaction.user)];
+  const walletAfter = sim.err === null && walletRow?.lamports != null ? (tryParseU64(walletRow.lamports) ?? null) : null;
+  const result = (failure: CheckedTransaction['failure']): CheckedTransaction => ({ transaction, unitsUsed: sim.used, limitRaised, failure, walletAfter });
+  if (sim.err !== null) return result({ kind: 'simulation', detail: JSON.stringify(sim.err), programError: sim.err });
   if (sim.used === null || !hasHeadroom(sim.used, transaction.computeUnitLimit)) return result({ kind: 'compute-limit', detail: `${sim.used ?? 'unknown'} units used of ${transaction.computeUnitLimit}` });
   const post = new Map(sim.addresses.map((address, i) => [address, sim.post?.[i] ?? null]));
   const verdict = verifyClosePlan(sim.tx, transaction.purpose, clientTerms(transaction.plan), stateMap(sim.addresses, rows), stateMap(sim.addresses, post), { maxBytes: BATCH.planningLimitBytes });
@@ -96,15 +119,8 @@ async function checkOne(rpc: RpcCall, planned: PlannedTransaction, estimate: num
 /** Simulates and verifies every transaction of a plan, one after another, in the plan's order. Throws ReadError if the RPC fails. */
 export async function checkPlan(plan: BatchPlan, deps: { readonly rpc: RpcCall }): Promise<CheckedTransaction[]> {
   const all = [...plan.closes, ...plan.burns];
-  const writable = [...new Set(all.flatMap((t) => writableAccountsOf(decodeTransaction(assemble(t).bytes))))];
-  const rows = new Map<string, WireAccount | null>();
-  for (let i = 0; i < writable.length; i += API.maxMultipleAccounts) {
-    const addresses = writable.slice(i, i + API.maxMultipleAccounts);
-    const answer = z.safeParse(accountsAnswer, await deps.rpc({ method: 'getMultipleAccounts', addresses }));
-    if (!answer.success || answer.data.value.length !== addresses.length) throw new ReadError('bad_answer');
-    addresses.forEach((address, n) => rows.set(address, answer.data.value[n] ?? null));
-  }
+  const rows = await readRows(deps.rpc, writableOf(all));
   const checked: CheckedTransaction[] = [];
-  for (const t of all) checked.push(await checkOne(deps.rpc, t, plan.priorityEstimate, rows));
+  for (const t of all) checked.push(await checkTransaction(deps.rpc, t, plan.priorityEstimate, rows));
   return checked;
 }

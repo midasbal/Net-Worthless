@@ -20,17 +20,21 @@ export type ReadErrorCode = 'invalid_address' | 'api_error' | 'network' | 'bad_a
 export class ReadError extends Error {
   readonly code: ReadErrorCode;
   readonly apiCode: string | undefined;
-  constructor(code: ReadErrorCode, apiCode?: string) {
+  readonly retryAfterMs: number | undefined;
+  readonly rpcCode: number | undefined;
+  constructor(code: ReadErrorCode, apiCode?: string, details: { readonly retryAfterMs?: number | undefined; readonly rpcCode?: number | undefined } = {}) {
     super(code);
     this.name = 'ReadError';
     this.code = code;
     this.apiCode = apiCode;
+    this.retryAfterMs = details.retryAfterMs;
+    this.rpcCode = details.rpcCode;
   }
 }
 
 export type RpcCall = (body: Readonly<Record<string, unknown>>) => Promise<unknown>;
 
-const errorEnvelope = z.object({ error: z.object({ code: z.string() }) });
+const errorEnvelope = z.object({ error: z.object({ code: z.string(), retryAfterMs: z.optional(z.number()), rpcCode: z.optional(z.number()) }) });
 const resultEnvelope = z.object({ result: z.unknown() });
 
 /** A caller for `POST /api/rpc`: returns the `result`, or throws a ReadError. */
@@ -54,7 +58,7 @@ export function createRpcCall(options: { readonly fetch: Fetch; readonly origin?
     }
     if (!response.ok) {
       const failed = z.safeParse(errorEnvelope, json);
-      throw new ReadError('api_error', failed.success ? failed.data.error.code : undefined);
+      throw failed.success ? new ReadError('api_error', failed.data.error.code, failed.data.error) : new ReadError('api_error');
     }
     const ok = z.safeParse(resultEnvelope, json);
     if (!ok.success) throw new ReadError('bad_answer');

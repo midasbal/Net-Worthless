@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ReadError, type RpcCall } from '@client/account-reader';
 import { checkPlan, priorityEstimate } from '@client/plan-check';
-import { planBatches, priorityPrice, type BatchPlan, type PlannedTransaction } from '@core/batch-planner';
+import { planBatches, planBatchesInSteps, priorityPrice, type BatchPlan, type PlannedTransaction } from '@core/batch-planner';
 import { analyzeAccount } from '@core/closability';
 import { API, BATCH, PRIORITY_FEE_CAP_LAMPORTS, PROGRAM_IDS } from '@core/constants';
 import type { TokenAccount, TokenProgramKind } from '@core/domain';
@@ -137,6 +137,22 @@ describe('packing', () => {
   });
 });
 
+describe('in steps, for the browser', () => {
+  it('gives the same plan, pauses between transactions and reports progress up to the total', async () => {
+    const funded = many(12, () => ({ amount: 3n }), 700);
+    const accounts = [...many(100), ...many(30, (i) => ({ feeMint: i }), 500), ...funded];
+    const input = { reading: reading(accounts), burns: funded.map(approve), priorityEstimate: 1_000 };
+    let pauses = 0;
+    const seen: [number, number][] = [];
+    const stepped = await planBatchesInSteps(input, { pause: async () => void (pauses += 1), onProgress: (p) => seen.push([p.done, p.total]) });
+    const direct = planBatches(input);
+    expect(all(stepped).map((t) => bytes(t).base64)).toEqual(all(direct).map((t) => bytes(t).base64));
+    expect(pauses).toBeGreaterThanOrEqual(stepped.totals.transactions);
+    expect(seen.at(-1)).toEqual([142, 142]);
+    expect(seen.every(([done], i) => i === 0 || done > (seen[i - 1]?.[0] as number) || done === 0)).toBe(true);
+  });
+});
+
 describe('order, determinism, waves', () => {
   const lamportsOf = (i: number) => BigInt(1_500_000 + ((i * 7919) % 97) * 10_000);
 
@@ -215,12 +231,16 @@ describe('what is left out, and planning again', () => {
     expect([p.totals.accounts, p.burns.length]).toEqual([1, 0]);
   });
 
-  it('plans nothing for a wallet this app cannot sign for, or one with no SOL for a fee', () => {
+  it('plans nothing for a wallet this app cannot sign for; a never-funded one is planned (the gate says what SOL it needs)', () => {
     const owned = planBatches({ reading: reading(many(2), { ownerKind: 'program-owned' }), priorityEstimate: 0 });
     expect([owned.totals.transactions, owned.excluded.map((e) => e.reason), owned.notices]).toEqual([0, ['wallet-not-signable', 'wallet-not-signable'], []]);
-    const broke = planBatches({ reading: reading(many(2), { ownerKind: 'unfunded' }), priorityEstimate: 0 });
-    expect([broke.totals.transactions, broke.excluded.map((e) => e.reason)]).toEqual([0, ['wallet-has-no-sol', 'wallet-has-no-sol']]);
-    expect(broke.notices).toEqual([expect.stringMatching(/no SOL to pay the network fee/)]);
+    expect(planBatches({ reading: reading(many(2), { ownerKind: 'unfunded' }), priorityEstimate: 0 }).totals.transactions).toBe(1);
+  });
+
+  it('plans around the accounts it is told to leave out', () => {
+    const accounts = many(3);
+    const p = planBatches({ reading: reading(accounts), priorityEstimate: 0, leaveOut: new Set([accounts[1]?.address as string]) });
+    expect([p.totals.accounts, p.excluded]).toEqual([2, [{ account: accounts[1]?.address, reason: 'failed-simulation' }]]);
   });
 
   it('after part of a run, a new read plans only what is left (approvals of closed accounts are ignored)', () => {
@@ -303,7 +323,7 @@ describe('the check of a plan (client)', () => {
 
   it('reports a refusal and an unexpected effect, and does nothing about them', async () => {
     const refused = await checkPlan(small(), rpcFor({ err: () => ({ InstructionError: [3, { Custom: 17 }] }) }));
-    expect(refused[0]?.failure).toEqual({ kind: 'simulation', detail: '{"InstructionError":[3,{"Custom":17}]}' });
+    expect(refused[0]?.failure).toEqual({ kind: 'simulation', detail: '{"InstructionError":[3,{"Custom":17}]}', programError: { InstructionError: [3, { Custom: 17 }] } });
     const short = await checkPlan(small(), rpcFor({ shortBy: 1n }));
     expect(short[0]?.failure).toEqual({ kind: 'verification', detail: 'returned_lamports_mismatch' });
   });

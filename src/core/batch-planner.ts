@@ -1,6 +1,7 @@
 // R1.4: the batch planner (planning/R14_DESIGN.md). Pure: from a fresh wallet reading, the approved burns and the network's priority
 // estimate to the fewest transactions within the caps, closes and burn+closes apart, richest first. Every transaction stands alone;
 // nothing is kept between runs, so a resumed plan is simply a plan from a new reading. Nothing here simulates, signs or sends.
+// `planBatchesInSteps` is the same work with pauses, for the browser (R1.5 carry-over).
 import type { Address } from './address';
 import { analyzeAccount } from './closability';
 import { closeTransaction, CloseTransactionError, computeBudgetInstructions, PLACEHOLDER_BLOCKHASH, type CloseTransaction } from './close-transaction';
@@ -31,7 +32,7 @@ export interface PlannedTransaction {
   readonly slower: boolean;
 }
 
-export type ExclusionReason = 'blocked' | 'kept' | 'burn-not-approved' | 'costs-more-than-it-returns' | 'wallet-not-signable' | 'wallet-has-no-sol';
+export type ExclusionReason = 'blocked' | 'kept' | 'burn-not-approved' | 'costs-more-than-it-returns' | 'wallet-not-signable' | 'failed-simulation';
 
 export interface BatchPlan {
   readonly closes: readonly PlannedTransaction[];
@@ -50,7 +51,6 @@ export interface BatchPlan {
 
 const SLOWER_NOTICE = 'Some transactions may take longer to land: the network is asking for a higher priority fee than this app pays.';
 const NO_ESTIMATE_NOTICE = 'The priority fee could not be estimated, so none is added; transactions may take longer to land.';
-const NO_SOL_NOTICE = 'This wallet has no SOL to pay the network fee. Add a little SOL, then read it again.';
 
 /** The price to set: the network's estimate, but never so high that the priority fee passes the cap (rounded down to stay under it). */
 export function priorityPrice(estimate: number | null, units: number): { readonly microLamportsPerUnit: bigint; readonly slower: boolean } {
@@ -100,56 +100,85 @@ function transactionOf(user: string, group: readonly TokenAccount[], burns: Read
   }
 }
 
+/** Accounts planned into finished transactions, of the accounts to plan. */
+export interface PlanProgress {
+  readonly done: number;
+  readonly total: number;
+}
+
+/** How many accounts are looked at between two places where the page may be given a turn. */
+const ACCOUNTS_PER_STEP = 500;
+
 /**
  * First-fit decreasing: accounts that share a fee mint go in together (one harvest), then single accounts, richest first. A
  * transaction is assembled to measure it, which is the dear part, so singles are offered to each one as a whole run and backed off
  * only when the bytes say no, and a transaction that refused a fee group is not asked again for one as large.
+ *
+ * A generator: it gives `null` wherever the work may be interrupted, and a group of accounts once nothing more will join it.
  */
-function pack(user: string, accounts: readonly TokenAccount[], burns: ReadonlyMap<string, GateApproved>): TokenAccount[][] {
+function* pack(user: string, accounts: readonly TokenAccount[], burns: ReadonlyMap<string, GateApproved>): Generator<TokenAccount[] | null, void, void> {
   const feeGroups = new Map<string, TokenAccount[]>();
   const singles: TokenAccount[] = [];
-  for (const account of [...accounts].sort(richestFirst)) {
+  for (const [n, account] of [...accounts].sort(richestFirst).entries()) {
+    if (n % ACCOUNTS_PER_STEP === 0) yield null;
     const { closability } = analyzeAccount(account);
     if ((closability.kind === 'close' || closability.kind === 'burn-close') && closability.harvest && account.mint !== null) feeGroups.set(account.mint, [...(feeGroups.get(account.mint) ?? []), account]);
     else singles.push(account);
   }
   const cap = burns.size > 0 ? BATCH.maxBurnClosePairsPerTransaction : BATCH.maxClosesPerTransaction;
-  const fits = (group: readonly TokenAccount[]): boolean => group.length <= cap && transactionOf(user, group, burns) !== null;
+  function* fits(group: readonly TokenAccount[]): Generator<null, boolean, void> {
+    const ok = group.length <= cap && transactionOf(user, group, burns) !== null;
+    yield null;
+    return ok;
+  }
   const bins: { accounts: TokenAccount[]; refused: number }[] = [];
 
   const groups = [...feeGroups].sort(([m, a], [n, b]) => b.length - a.length || byText(m, n)).map(([, group]) => group);
   for (let i = 0; i < groups.length; i += 1) {
     const group = groups[i] as TokenAccount[];
-    const home = bins.find((bin) => {
-      if (group.length >= bin.refused || bin.accounts.length + group.length > cap) return false;
-      if (fits([...bin.accounts, ...group])) return true;
+    let home: (typeof bins)[number] | undefined;
+    for (const bin of bins) {
+      if (group.length >= bin.refused || bin.accounts.length + group.length > cap) continue;
+      if (yield* fits([...bin.accounts, ...group])) {
+        home = bin;
+        break;
+      }
       bin.refused = group.length;
-      return false;
-    });
+    }
     if (home) {
       home.accounts.push(...group);
       continue;
     }
     let take = Math.min(group.length, cap);
-    while (take > 1 && !fits(group.slice(0, take))) take -= 1;
+    while (take > 1 && !(yield* fits(group.slice(0, take)))) take -= 1;
     bins.push({ accounts: group.slice(0, take), refused: Number.POSITIVE_INFINITY });
     if (take < group.length) groups.splice(i + 1, 0, group.slice(take)); // a fee group too big for one transaction
   }
 
   let next = 0;
-  for (let b = 0; next < singles.length; b += 1) {
+  let b = 0;
+  for (; next < singles.length; b += 1) {
     const bin = bins[b] ?? (bins[bins.push({ accounts: [], refused: 0 }) - 1] as (typeof bins)[number]);
     let take = Math.min(cap - bin.accounts.length, singles.length - next);
-    while (take > 0 && !fits([...bin.accounts, ...singles.slice(next, next + take)])) take -= 1;
+    while (take > 0 && !(yield* fits([...bin.accounts, ...singles.slice(next, next + take)]))) take -= 1;
     bin.accounts.push(...singles.slice(next, next + take));
     next += take;
+    yield bin.accounts;
   }
-  return bins.map((bin) => bin.accounts);
+  for (const bin of bins.slice(b)) yield bin.accounts; // fee transactions the singles never reached
 }
 
 const chunks = <T>(list: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
-export function planBatches(input: { readonly reading: WalletReading; readonly burns?: readonly GateApproved[]; readonly priorityEstimate: number | null }): BatchPlan {
+export interface PlanInput {
+  readonly reading: WalletReading;
+  readonly burns?: readonly GateApproved[];
+  readonly priorityEstimate: number | null;
+  /** Accounts the simulation gate found failing in this run (R1.5): planned around, not into. */
+  readonly leaveOut?: ReadonlySet<string>;
+}
+
+function* planSteps(input: PlanInput): Generator<PlanProgress, BatchPlan, void> {
   const { reading, priorityEstimate } = input;
   const user = reading.owner;
   const approvals = new Map((input.burns ?? []).map((b) => [b.account as string, b]));
@@ -157,11 +186,13 @@ export function planBatches(input: { readonly reading: WalletReading; readonly b
   const toClose: TokenAccount[] = [];
   const toBurn: TokenAccount[] = [];
   const approved = new Map<string, GateApproved>();
-  for (const account of reading.accounts) {
+  for (const [n, account] of reading.accounts.entries()) {
+    if (n % ACCOUNTS_PER_STEP === 0) yield { done: 0, total: reading.accounts.length };
     const { closability } = analyzeAccount(account);
     const out = (reason: ExclusionReason) => excluded.push({ account: account.address, reason });
-    // A never-funded address can still own token accounts (others paid their rent), but it cannot pay a fee.
-    if (reading.ownerKind !== 'wallet') out(reading.ownerKind === 'unfunded' ? 'wallet-has-no-sol' : 'wallet-not-signable');
+    // A never-funded wallet is planned like any other: whether it can pay the fee is the gate's question (R1.5).
+    if (reading.ownerKind === 'program-owned') out('wallet-not-signable');
+    else if (input.leaveOut?.has(account.address)) out('failed-simulation');
     else if (closability.kind === 'close') toClose.push(account);
     else if (closability.kind === 'burn-close') {
       const burn = approvals.get(account.address);
@@ -173,26 +204,29 @@ export function planBatches(input: { readonly reading: WalletReading; readonly b
     } else out(closability.kind === 'blocked' ? 'blocked' : 'kept');
   }
 
-  const build = (purpose: 'close' | 'burn-close', accounts: readonly TokenAccount[], burns: ReadonlyMap<string, GateApproved>): PlannedTransaction[] =>
-    pack(user, accounts, burns)
-      .map((group) => {
+  const total = toClose.length + toBurn.length;
+  let done = 0;
+  function* build(purpose: 'close' | 'burn-close', accounts: readonly TokenAccount[], burns: ReadonlyMap<string, GateApproved>): Generator<PlanProgress, PlannedTransaction[], void> {
+    const built: PlannedTransaction[] = [];
+    for (const group of pack(user, accounts, burns)) {
+      if (group !== null) {
         const ordered = [...group].sort((a, b) => byText(a.address, b.address));
         const t = transactionOf(user, ordered, burns) as CloseTransaction; // the same accounts that fitted, in another order
-        return finish(user, purpose, ordered, t.plan, t.instructions, allowance(t.plan), priorityEstimate);
-      })
-      .filter((t) => {
-        if (t.netLamports > 0n) return true;
-        for (const a of t.accounts) excluded.push({ account: a.address, reason: 'costs-more-than-it-returns' });
-        return false;
-      })
-      .sort((a, b) => (a.netLamports === b.netLamports ? byText(a.accounts[0]?.address ?? '', b.accounts[0]?.address ?? '') : a.netLamports > b.netLamports ? -1 : 1));
+        const planned = finish(user, purpose, ordered, t.plan, t.instructions, allowance(t.plan), priorityEstimate);
+        if (planned.netLamports > 0n) built.push(planned);
+        else for (const a of planned.accounts) excluded.push({ account: a.address, reason: 'costs-more-than-it-returns' });
+        done += ordered.length;
+      }
+      yield { done, total };
+    }
+    return built.sort((a, b) => (a.netLamports === b.netLamports ? byText(a.accounts[0]?.address ?? '', b.accounts[0]?.address ?? '') : a.netLamports > b.netLamports ? -1 : 1));
+  }
 
-  const closes = build('close', toClose, new Map());
-  const burns = build('burn-close', toBurn, approved);
+  const closes = yield* build('close', toClose, new Map());
+  const burns = yield* build('burn-close', toBurn, approved);
   const all = [...closes, ...burns];
   const sum = (of: (t: PlannedTransaction) => bigint) => all.reduce((n, t) => n + of(t), 0n);
   const notices = all.some((t) => t.slower) ? [priorityEstimate === null ? NO_ESTIMATE_NOTICE : SLOWER_NOTICE] : [];
-  if (excluded.some((e) => e.reason === 'wallet-has-no-sol')) notices.push(NO_SOL_NOTICE);
   return {
     closes,
     burns,
@@ -203,4 +237,29 @@ export function planBatches(input: { readonly reading: WalletReading; readonly b
     priorityEstimate,
     derivedAt: reading.readAt,
   };
+}
+
+export function planBatches(input: PlanInput): BatchPlan {
+  const steps = planSteps(input);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+/**
+ * The same plan, made in steps so that a large wallet never freezes the page: `pause` is awaited between steps (a turn for the
+ * browser, injected), and `onProgress` is told each time more accounts are in finished transactions.
+ */
+export async function planBatchesInSteps(input: PlanInput, host: { readonly pause: () => Promise<void>; readonly onProgress?: (progress: PlanProgress) => void }): Promise<BatchPlan> {
+  const steps = planSteps(input);
+  let reported = -1;
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    if (step.value.done !== reported) {
+      reported = step.value.done;
+      host.onProgress?.(step.value);
+    }
+    await host.pause();
+  }
 }
