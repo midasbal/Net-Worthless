@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createRpcCall, ReadError, readWallet, type RpcCall } from '@client/account-reader';
 import { READER } from '@core/constants';
+import { bytesOfAddress } from '@core/solana';
 import type { WalletReading } from '@core/wallet-reading';
 
 import { loadFixture } from './support/fixtures';
@@ -86,7 +87,6 @@ describe('the Token-2022 wallet (a stock token)', () => {
     const delegate = stock?.flags.find((f) => f.kind === 'permanent-delegate');
     expect(delegate).toMatchObject({ reason: "The issuer can move or burn anyone's tokens of this mint at any time." });
     expect(stock?.mintExtensions).toContainEqual({ kind: 'permanentDelegate', delegate: delegate?.kind === 'permanent-delegate' ? delegate.delegate : null });
-    expect([stock?.saleNotOffered, stock?.burnNotOffered]).toEqual([null, null]);
     expect(stock?.mintExtensions.find((e) => e.kind === 'transferHook')).toMatchObject({ kind: 'transferHook', programId: null }); // this issuer sets no hook program
     expect(stock?.mintExtensions.find((e) => e.kind === 'pausable')).toMatchObject({ paused: false });
   });
@@ -115,15 +115,31 @@ describe('pages and cursors (crafted answers over the real reader)', () => {
     return { rpc, calls };
   }
 
-  it('follows the cursor to its end, one request per page, and records every slot', async () => {
+  it('follows the cursor to its end, one request per page, and records every slot; slots that differ are not a change', async () => {
     const { rpc, calls } = rpcOver((program, key, n) => (program === 'token' ? { slot: 100 + n, accounts: [entry(n * 2), entry(n * 2 + 1)], next: n < 3 ? KEY(n) : null } : { slot: 200, accounts: [], next: null }));
     const reading = await readWallet(OWNER, { rpc, clock });
     expect(reading.counts.total).toBe(6);
-    expect(reading.pages).toEqual([{ program: 'token', pages: 3, slots: [101, 102, 103], truncated: false }, { program: 'token-2022', pages: 1, slots: [200], truncated: false }]);
-    expect(reading.consistent).toBe(false);
-    expect(reading.notices).toEqual(['The wallet changed while it was being read; read it again to be sure.']);
+    expect(reading.pages).toEqual([{ program: 'token', pages: 3, slots: [101, 102, 103], outOfOrder: false, truncated: false }, { program: 'token-2022', pages: 1, slots: [200], outOfOrder: false, truncated: false }]);
+    expect([reading.consistent, reading.notices]).toEqual([true, []]);
     const keys = calls.filter((c) => c['method'] === 'getTokenAccountsByOwnerV2' && c['program'] === 'token').map((c) => c['paginationKey']);
     expect(keys).toEqual([undefined, KEY(1), KEY(2)]);
+  });
+
+  it.each([
+    ['an account from an earlier page appears again', () => [entry(5)]],
+    ['a later page starts below where the earlier one ended', (n: number) => (n === 1 ? [entry(5), entry(6)] : [entry(2)])],
+  ])('says the wallet changed when %s', async (_name, pageOf) => {
+    const { rpc } = rpcOver((program, _key, n) => (program === 'token' ? { slot: 1, accounts: pageOf(n), next: n < 2 ? KEY(n) : null } : { slot: 1, accounts: [], next: null }));
+    const reading = await readWallet(OWNER, { rpc, clock });
+    expect([reading.consistent, reading.notices]).toEqual([false, ['The wallet changed while it was being read; read it again to be sure.']]);
+  });
+
+  it('every recorded page is in address-byte order, and a real cursor is the last address plus one (keyset paging)', () => {
+    const body = JSON.parse(String(loadFixture('helius', 'accounts-v2-many-limit100-page1').response.bodyText)) as { result: { value: { accounts: { pubkey: string }[]; paginationKey: string } } };
+    const asNumber = (a: string) => BigInt(`0x${Buffer.from(bytesOfAddress(a)).toString('hex')}`);
+    const keys = body.result.value.accounts.map((a) => asNumber(a.pubkey));
+    expect(keys.every((k, i) => i === 0 || (keys[i - 1] as bigint) < k)).toBe(true);
+    expect(asNumber(body.result.value.paginationKey)).toBe((keys.at(-1) as bigint) + 1n);
   });
 
   it('stops at the page cap and says the wallet is bigger than what it read', async () => {

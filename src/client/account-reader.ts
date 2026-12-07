@@ -11,7 +11,7 @@ import type { TokenProgramKind } from '@core/domain';
 import { readCapped } from '@core/http';
 import type { Clock, Fetch } from '@core/io';
 import { tryParseU64 } from '@core/money';
-import { fromBase64 } from '@core/solana';
+import { bytesOfAddress, fromBase64 } from '@core/solana';
 import { buildWalletReading, mintsOf, type PageInfo, type RawChainAccount, type WalletReading } from '@core/wallet-reading';
 
 export type ReadErrorCode = 'invalid_address' | 'api_error' | 'network' | 'bad_answer';
@@ -81,22 +81,39 @@ function parse<S extends z.ZodMiniType>(schema: S, value: unknown): z.infer<S> {
   return result.data;
 }
 
+/** Byte order of two addresses (the order the provider pages in; base58 text order differs). */
+const compareBytes = (a: Uint8Array, b: Uint8Array): number => {
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return (a[i] ?? 0) - (b[i] ?? 0);
+  return 0;
+};
+
 async function readPages(owner: string, program: TokenProgramKind, rpc: RpcCall): Promise<{ accounts: { program: TokenProgramKind; pubkey: string; chain: RawChainAccount }[]; page: PageInfo }> {
   const accounts: { program: TokenProgramKind; pubkey: string; chain: RawChainAccount }[] = [];
   const slots: number[] = [];
   let key: string | null = null;
   let pages = 0;
   const used = new Set<string>();
+  // The cursor is keyset by address: everything on a page is above everything before it. Only that can contradict itself;
+  // pages from different slots are normal.
+  let highest: Uint8Array | null = null;
+  let outOfOrder = false;
   do {
     const answer: z.infer<typeof pageResult> = parse(pageResult, await rpc({ method: 'getTokenAccountsByOwnerV2', owner, program, ...(key === null ? {} : { paginationKey: key }) }));
     pages += 1;
     slots.push(answer.context.slot);
-    for (const entry of answer.value.accounts) accounts.push({ program, pubkey: entry.pubkey, chain: toChain(entry.account, entry.pubkey) });
+    const before: Uint8Array | null = highest;
+    for (const entry of answer.value.accounts) {
+      if (!isAddress(entry.pubkey)) throw new ReadError('bad_answer');
+      const bytes = bytesOfAddress(entry.pubkey);
+      if (before !== null && compareBytes(bytes, before) <= 0) outOfOrder = true;
+      if (highest === null || compareBytes(bytes, highest) > 0) highest = bytes;
+      accounts.push({ program, pubkey: entry.pubkey, chain: toChain(entry.account, entry.pubkey) });
+    }
     key = answer.value.paginationKey;
     if (key !== null && used.has(key)) throw new ReadError('bad_answer'); // a cursor that does not move would loop for ever
     if (key !== null) used.add(key);
   } while (key !== null && pages < READER.maxPagesPerProgram);
-  return { accounts, page: { program, pages, slots, truncated: key !== null } };
+  return { accounts, page: { program, pages, slots, outOfOrder, truncated: key !== null } };
 }
 
 /** Runs the tasks `limit` at a time, in order of their index in the result. */

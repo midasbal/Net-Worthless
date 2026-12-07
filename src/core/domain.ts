@@ -87,10 +87,6 @@ export interface TokenAccount {
   /** One plain sentence saying why the condition is what it is. */
   readonly explanation: string;
   readonly flags: readonly AccountFlag[];
-  /** Set when the account holds tokens this app will not offer to sell although they can be sold elsewhere (R4.3 shows it). */
-  readonly saleNotOffered: string | null;
-  /** Set when the account holds tokens this app cannot burn and close (R4.2 shows it). */
-  readonly burnNotOffered: string | null;
   readonly accountExtensions: readonly AccountExtensionData[];
   readonly mintExtensions: readonly MintExtensionData[];
   readonly display: DisplayAmount | null;
@@ -100,7 +96,8 @@ export const STATUSES = ['Blocked', 'Empty', 'Dust', 'Sellable', 'CantSellNow', 
 /** Mutually exclusive, evaluated in this order (SPEC 4.2). */
 export type Status = (typeof STATUSES)[number];
 
-export type BlockedReason = 'frozen-with-balance' | 'withheld-transfer-fee' | 'foreign-close-authority';
+/** Why an account can be neither closed nor burned (R1.2). */
+export type BlockedReason = 'frozen-with-balance' | 'paused' | 'withheld-transfer-fee' | 'foreign-close-authority' | 'confidential-balance' | 'unsupported-extension' | 'unreadable';
 
 /** Orthogonal to the status: a holding can carry any combination (SPEC 7). */
 export interface HoldingFlags {

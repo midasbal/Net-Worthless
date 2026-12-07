@@ -143,25 +143,17 @@ describe('accounts with a balance', () => {
   });
 });
 
-describe('extensions that change what can be done', () => {
+describe('extensions that change what an account is', () => {
   const t22 = (extensions: Uint8Array[]) => mintOf('token-2022', { decimals: 6, extensions });
   const held = (mint: MintRead, extensions: Uint8Array[] = [], amount = 5n) => classify({ ...base, amount, extensions }, mint, 'token-2022');
-  const SALE = 'Sellable elsewhere, not offered here: this account blocks transfers made through another program, which a Jupiter sale needs';
 
-  it('CPI Guard: flagged, a holding is not offered for sale here, burn and close are unaffected', () => {
-    const a = held(t22([EXT.metadataPointer()]), [EXT.cpiGuard(true)]);
-    expect([a.condition.kind, a.saleNotOffered, a.burnNotOffered]).toEqual(['holding', SALE, null]);
-    expect(a.flags.map((f) => f.kind)).toEqual(['cpi-guard']);
-    const empty = held(t22([EXT.metadataPointer()]), [EXT.cpiGuard(true)], 0n);
-    expect([empty.condition.kind, empty.saleNotOffered]).toEqual(['closable-empty', null]);
-    const off = held(t22([EXT.metadataPointer()]), [EXT.cpiGuard(false)]);
-    expect([off.flags, off.saleNotOffered]).toEqual([[], null]);
-  });
-
-  it('permanent delegate: a risk flag with the delegate; the condition and what the owner can do do not change', () => {
-    const a = held(t22([EXT.permanentDelegate(AUTH)]));
-    expect([a.condition.kind, a.saleNotOffered, a.burnNotOffered]).toEqual(['holding', null, null]);
-    expect(a.flags).toEqual([{ kind: 'permanent-delegate', delegate: AUTH, reason: "The issuer can move or burn anyone's tokens of this mint at any time." }]);
+  it('CPI Guard and permanent delegate are flags and leave the condition alone', () => {
+    const guarded = held(t22([EXT.metadataPointer()]), [EXT.cpiGuard(true)]);
+    expect([guarded.condition.kind, guarded.flags.map((f) => f.kind)]).toEqual(['holding', ['cpi-guard']]);
+    expect(held(t22([EXT.metadataPointer()]), [EXT.cpiGuard(false)]).flags).toEqual([]);
+    const delegated = held(t22([EXT.permanentDelegate(AUTH)]));
+    expect(delegated.condition.kind).toBe('holding');
+    expect(delegated.flags).toEqual([{ kind: 'permanent-delegate', delegate: AUTH, reason: "The issuer can move or burn anyone's tokens of this mint at any time." }]);
     expect(held(t22([EXT.permanentDelegate(null)])).flags).toEqual([]);
   });
 
@@ -175,14 +167,37 @@ describe('extensions that change what can be done', () => {
     expect(classify({ ...base, amount: 5n, state: 'frozen' }, paused, 'token-2022').condition).toEqual({ kind: 'frozen-holding' });
     expect(held(t22([EXT.pausableConfig(false, AUTH)])).condition).toEqual({ kind: 'holding' });
   });
+});
 
-  it('a holding that cannot be burned and closed says why: permissioned burn, confidential mint/burn, a confidential balance', () => {
-    expect(held(t22([EXT.permissionedBurn(AUTH)])).burnNotOffered).toMatch(/issuer's signature/);
-    expect(held(t22([EXT.permissionedBurn(null)])).burnNotOffered).toBeNull();
-    expect(held(t22([EXT.confidentialMintBurn()])).burnNotOffered).toMatch(/ordinary burn/);
-    expect(held(t22([EXT.metadataPointer()]), [EXT.confidentialTransferAccount([33])]).burnNotOffered).toMatch(/cannot be closed/);
-    const stuck = held(t22([EXT.nonTransferable(), EXT.permissionedBurn(AUTH)]));
-    expect([stuck.condition.kind, stuck.explanation]).toEqual(['non-transferable', 'It holds tokens that cannot be transferred or sold.']);
+describe('an account whose mint was closed', () => {
+  const gone: MintRead = { ok: false, reason: 'missing' };
+  const reason = 'Its token no longer exists; closing the account returns its rent.';
+
+  it('an empty Token-2022 account is closable, with no decimals and no shown amount', () => {
+    const a = classify({ ...base, amount: 0n }, gone, 'token-2022');
+    expect([a.condition.kind, a.explanation, a.decimals, a.display, a.mint]).toEqual(['closable-empty', reason, null, null, MINT]);
+    expect(classify({ ...base, amount: 0n, state: 'frozen' }, gone, 'token-2022').explanation).toBe(reason);
+  });
+
+  it("the account's own extensions and close authority still apply", () => {
+    const of = (spec: Partial<Parameters<typeof tokenAccountBytes>[0]>) => classify({ ...base, amount: 0n, ...spec }, gone, 'token-2022').condition;
+    expect(of({ extensions: [EXT.transferFeeAmount(1n)] })).toEqual({ kind: 'empty-blocked', reasons: ['withheld-fees'] });
+    expect(of({ extensions: [EXT.confidentialTransferAccount([161])] })).toEqual({ kind: 'empty-blocked', reasons: ['confidential-balance'] });
+    expect(of({ closeAuthority: AUTH })).toEqual({ kind: 'empty-blocked', reasons: ['foreign-close-authority'] });
+    expect(of({ extensions: [EXT.raw(60, new Uint8Array(4))] }).kind).toBe('unknown-extension');
+  });
+
+  it('a holding, a classic Token account and a wrapped-SOL account stay unreadable (a classic mint cannot be closed)', () => {
+    const missing = { kind: 'unreadable', reason: 'mint-missing' };
+    expect(classify({ ...base, amount: 1n }, gone, 'token-2022').condition).toEqual(missing);
+    expect(classify({ ...base, amount: 0n }, gone, 'token').condition).toEqual(missing);
+    expect(classify({ ...base, amount: 0n, native: 1n }, gone, 'token-2022').condition).toEqual(missing);
+  });
+
+  it("SOL sent to the closed mint's address does not hide it", () => {
+    const mints = new Map<string, RawChainAccount | null>([[MINT, { owner: PROGRAM_IDS.system, lamports: 890_880n, data: new Uint8Array(0) }]]);
+    const r = buildWalletReading({ owner: WALLET, ownerAccount: null, tokenAccounts: [{ program: 'token-2022', pubkey: addressFrom(201), chain: chain(tokenAccountBytes({ ...base, amount: 0n }), { program: TOKEN_2022 }) }], mints, pages: [], nowMs: NOW });
+    expect(r.accounts[0]?.explanation).toBe(reason);
   });
 });
 
@@ -244,8 +259,8 @@ describe('the whole wallet', () => {
     tokenAccounts: [entry(1, { mint: MINT, owner: WALLET, amount: 0n }), entry(2, { mint: MINT, owner: WALLET, amount: 5n }), entry(3, { mint: OTHER, owner: WALLET, amount: 0n, state: 'frozen', extensions: [EXT.transferFeeAmount(2n)] }, 'token-2022')],
     mints,
     pages: [
-      { program: 'token', pages: 1, slots: [10], truncated: false },
-      { program: 'token-2022', pages: 1, slots: [10], truncated: false },
+      { program: 'token', pages: 1, slots: [10], outOfOrder: false, truncated: false },
+      { program: 'token-2022', pages: 1, slots: [10], outOfOrder: false, truncated: false },
     ],
     nowMs: NOW,
     ...over,
@@ -285,16 +300,16 @@ describe('the whole wallet', () => {
   });
 
   it('a truncated read says so, per program, in plain words', () => {
-    const r = buildWalletReading(input({ pages: [{ program: 'token', pages: 10, slots: [10, 10], truncated: true }, { program: 'token-2022', pages: 1, slots: [10], truncated: false }] }));
+    const r = buildWalletReading(input({ pages: [{ program: 'token', pages: 10, slots: [10, 10], outOfOrder: false, truncated: true }, { program: 'token-2022', pages: 1, slots: [10], outOfOrder: false, truncated: false }] }));
     expect(r.notices).toEqual([expect.stringMatching(/more than the maximum Token accounts.*first ones.*neither shown nor counted/)]);
   });
 
-  it('pages from different slots are reported as not consistent; a pubkey seen twice is kept once and counted', () => {
+  it('the notice follows the page order, not the slots; a pubkey seen twice is kept once and counted', () => {
     const e = entry(1, { mint: MINT, owner: WALLET, amount: 5n });
-    const r = buildWalletReading(input({ tokenAccounts: [e, e, entry(2, { mint: MINT, owner: WALLET, amount: 0n })], pages: [{ program: 'token', pages: 2, slots: [10, 12], truncated: false }] }));
+    const r = buildWalletReading(input({ tokenAccounts: [e, e, entry(2, { mint: MINT, owner: WALLET, amount: 0n })], pages: [{ program: 'token', pages: 2, slots: [10, 12], outOfOrder: true, truncated: false }] }));
     expect([r.consistent, r.duplicates, r.counts.total]).toEqual([false, 1, 2]);
     expect(r.notices).toEqual(['The wallet changed while it was being read; read it again to be sure.']);
-    expect(buildWalletReading(input()).notices).toEqual([]); // one slot per program: no notice, even if the two programs differ
+    expect(buildWalletReading(input({ pages: [{ program: 'token', pages: 2, slots: [10, 12], outOfOrder: false, truncated: false }] })).notices).toEqual([]);
   });
 
   it('a mint that was never returned makes only its accounts unreadable; accounts with a missing mint count under unreadable, and inexact lamports get a notice', () => {
