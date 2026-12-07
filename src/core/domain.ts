@@ -132,14 +132,28 @@ export interface Holding {
 
 // ---- quotes ---------------------------------------------------------------------------------------------------
 
-export type SkipReason = 'dust' | 'unlisted' | 'zero-reserve';
+export type SkipReason = 'dust' | 'unlisted' | 'zero-reserve' | 'cannot-move';
 
 export type QuoteResult =
   | { readonly kind: 'pending' }
   | { readonly kind: 'skipped'; readonly reason: SkipReason }
-  | { readonly kind: 'ok'; readonly outAmount: Lamports; readonly priceImpact: Decimal; readonly quotedAt: EpochMs }
-  /** The upstream said "Failed to get quotes": one state, never split into "no route" and "not tradable". */
-  | { readonly kind: 'noQuote'; readonly scope: 'atFullSize' | 'atAnySize' }
+  | {
+      readonly kind: 'ok';
+      /** What a sale could bring, never more: the quote's out amount, less the token's own transfer fee, floored. */
+      readonly sellable: Lamports;
+      readonly quotedOut: Lamports;
+      /** A signed fraction; negative is less than the tokens' market value. Null when Jupiter gives no usable figure. */
+      readonly priceImpact: Decimal | null;
+      readonly quotedAt: EpochMs;
+      /** The token takes a fee when it moves (A14). */
+      readonly approximate: boolean;
+    }
+  /**
+   * Jupiter's verdict ("Failed to get quotes" is one state, never split into "no route" and "not tradable"). `atFullSize`: a
+   * smaller part does route, and `part` says how much and for what (evidence only, never counted as sellable). `atAnySize`: no
+   * size that was tested routes.
+   */
+  | { readonly kind: 'noQuote'; readonly scope: 'atFullSize' | 'atAnySize'; readonly part: { readonly amount: BaseUnits; readonly sellable: Lamports } | null; readonly quotedAt: EpochMs }
   /** A failed lookup is never a verdict (X6): a transient error leaves the holding unquoted. */
   | { readonly kind: 'error'; readonly transient: boolean; readonly code: string };
 

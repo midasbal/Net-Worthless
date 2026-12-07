@@ -1,0 +1,35 @@
+{
+ "provenance": {
+  "upstream": "jupiter",
+  "kind": "recorded",
+  "origin": "https://api.jup.ag",
+  "method": "GET",
+  "path": "/swap/v2/order",
+  "query": {
+   "inputMint": "CvB1ztJvpYQPvdPBePtRzjL4aQidjydtUz61NWgcgQtP",
+   "outputMint": "So11111111111111111111111111111111111111112",
+   "amount": "67156178296"
+  },
+  "capturedAt": "2026-12-07T11:22:19.266Z",
+  "script": "one keyless request made by hand during R2.2 (no script in the repository)",
+  "note": "A full wallet balance Jupiter could not fill at once; seen again on repeat. The message is not in Jupiter documentation."
+ },
+ "response": {
+  "status": 400,
+  "headers": {
+   "content-type": "text/plain;charset=UTF-8",
+   "vary": "Origin",
+   "x-ratelimit-current": "1",
+   "x-ratelimit-remaining": "19",
+   "x-ratelimit-reset": "1796642549"
+  },
+  "body": {
+   "requestId": "01a2503d-86d6-7021-b37b-c723fd3c34c2",
+   "error": "Insufficient liquidity",
+   "info": {
+    "partialInAmount": "28950750591",
+    "partialOutAmount": "222488216"
+   }
+  }
+ }
+}

@@ -79,15 +79,19 @@ describe('Jupiter order client (browser, keyless)', () => {
     const { t, order } = make([fx('order-quote-only-xorca')]);
     const outcome = await order.order(request);
     expect(outcome).toMatchObject({ kind: 'ok', inAmount: 528_906n, router: 'metis', quotedAt: START });
-    if (outcome.kind === 'ok') expect(outcome.priceImpactPct.toFixed()).toBe('-0.007836775227096552');
+    if (outcome.kind === 'ok') expect(outcome.priceImpact?.toFixed()).toBe('-0.007836775227096552'); // priceImpact (percentage points) / 100
     const call = t.calls[0];
     expect(Object.keys(call?.headers ?? {})).not.toContain('x-api-key');
     const url = new URL(call?.url ?? '');
     expect([...url.searchParams.keys()].sort()).toEqual(['amount', 'inputMint', 'outputMint']);
   });
 
-  it('maps exactly "Failed to get quotes" (HTTP 400) to noQuote; every other failure is an error, never a verdict (X6)', async () => {
-    expect(await make([fx('order-quote-only-unroutable-400')]).order.order({ ...request, inputMint: GOFX })).toEqual({ kind: 'noQuote' });
+  it('maps exactly the two recorded refusals (HTTP 400) to noQuote; every other failure is an error, never a verdict (X6)', async () => {
+    expect(await make([fx('order-quote-only-unroutable-400')]).order.order({ ...request, inputMint: GOFX })).toEqual({ kind: 'noQuote', partial: null });
+    const tooMuch = fx('order-quote-only-insufficient-liquidity-400');
+    expect(await make([tooMuch]).order.order({ ...request, amount: 67_156_178_296n })).toEqual({ kind: 'noQuote', partial: { inAmount: 28_950_750_591n, outAmount: 222_488_216n } });
+    // A "part" that is not smaller than what was asked is not one.
+    expect(await make([tooMuch]).order.order({ ...request, amount: 1_000n })).toEqual({ kind: 'noQuote', partial: null });
     await expect(make([{ status: 400, body: { error: 'Something else' } }]).order.order(request)).rejects.toMatchObject({ code: 'validation' });
     await expect(make([{ status: 503, body: {} }]).order.order(request)).rejects.toMatchObject({ code: 'unavailable' });
     await expect(make([{ status: 429, body: {} }]).order.order(request)).rejects.toMatchObject({ code: 'rate_limited' });

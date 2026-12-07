@@ -156,7 +156,7 @@ describe('Jupiter clients and the sale check, live', () => {
     const quote = await order.order({ inputMint: XORCA, outputMint: WRAPPED_SOL_MINT, amount: 528_906n });
     expect(quote.kind).toBe('ok');
     if (quote.kind !== 'ok') return;
-    note(`order(xORCA): out ${quote.outAmount}, impact ${quote.priceImpactPct.toFixed()}, router ${quote.router}`);
+    note(`order(xORCA): out ${quote.outAmount}, impact ${quote.priceImpact?.toFixed() ?? 'none'}, router ${quote.router}`);
     expect(await order.order({ inputMint: GOFX, outputMint: WRAPPED_SOL_MINT, amount: 1_000_000n })).toEqual({ kind: 'noQuote' });
 
     const builder = createJupiterBuildClient({ apiKey: key('JUPITER_API_KEY'), io: liveIo('jupiter:r07') });
