@@ -1,0 +1,369 @@
+// R3.4: the burn gate. A table of cases with their verdicts and reasons, the research sample E1, a property (nothing lacking either
+// positive signal is ever approved), staleness and copies, and the collector that gathers the evidence.
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+
+import { createBurnCheck } from '@client/burn-check';
+import { createJupiterOrderClient } from '@client/jupiter-order';
+import { createQuoteScheduler } from '@client/quote-scheduler';
+import type { Mint } from '@core/address';
+import { planBatches } from '@core/batch-planner';
+import { closeTransaction } from '@core/close-transaction';
+import { KEEP_REASON } from '@core/copy/gate';
+import type { QuoteResult, TokenAccount } from '@core/domain';
+import { usableApproval, type GateApproved } from '@core/gate';
+import { evaluateBurn, type GateInput, type GateVerdict } from '@core/gate/evaluator';
+import { holdingsOf, valueHolding, type MarketReading } from '@core/market';
+import type { RecordReading } from '@core/market-analysis';
+import { marketFacts, type DayCandle, type PoolHistory, type PoolRef } from '@core/market-record';
+import { fromJsonDouble, parseDecimal } from '@core/money';
+import { SOL_MINT } from '@core/sellable';
+
+import { loadFixture } from './support/fixtures';
+import { addressFrom } from './support/token-bytes';
+
+const DAY = 86_400;
+const d = parseDecimal;
+const NOW = Date.parse('2026-12-07T12:00:00Z');
+const TODAY = Date.parse('2026-12-07T00:00:00Z') / 1000;
+const ago = (days: number) => TODAY - days * DAY;
+const OWNER = addressFrom(900);
+const MINT = addressFrom(1);
+
+const account = (patch: Record<string, unknown> = {}): TokenAccount =>
+  ({
+    ...{ address: addressFrom(100), program: 'token', mint: MINT, owner: OWNER, amount: 1_000_000n, decimals: 6, lamports: 2_039_280n },
+    ...{ delegate: null, delegatedAmount: null, closeAuthority: null, frozen: false, isNative: false, condition: { kind: 'holding' }, explanation: '' },
+    ...{ flags: [], accountExtensions: [], mintExtensions: [], mintAuthorities: null, display: null },
+    ...patch,
+  }) as unknown as TokenAccount;
+
+/** Priced at an old price whose pool last traded `stampDays` ago (null: CoinGecko gave no time). */
+const priced = (stampDays: number | null = 60, usd = '0.5'): MarketReading => ({
+  marketData: 'read',
+  fetchedAt: NOW,
+  token: { name: 'N' as never, symbol: 'SYM' as never, imageUrl: null, decimals: 6, totalReserveUsd: d('3'), volume24hUsd: d('0'), topPools: [] },
+  price: { usd: d(usd), status: 'old', lastTradeAt: stampDays === null ? null : ago(stampDays) + 60 },
+});
+const unlisted: MarketReading = { marketData: 'unlisted', fetchedAt: NOW };
+
+const candle = (timestamp: number, volume = '100'): DayCandle => ({ timestamp, close: d('1'), volumeUsd: d(volume) });
+interface Pools {
+  candles?: DayCandle[];
+  listed?: number;
+  checked?: number;
+  more?: boolean;
+  recentRead?: boolean;
+}
+function quiet(p: Pools = {}): RecordReading {
+  const pool: PoolRef = { address: 'p', createdAt: null };
+  const history: PoolHistory = { pool, candles: new Map((p.candles ?? [candle(ago(60))]).map((c) => [c.timestamp, c])), recentRead: p.recentRead ?? true, startReached: true };
+  const listed = p.listed ?? 1;
+  return { state: 'read', facts: marketFacts([history], { pools: [pool], more: p.more ?? false }, NOW), pools: { listed, checked: p.checked ?? listed, more: p.more ?? false } };
+}
+const refused: Extract<QuoteResult, { kind: 'noQuote' }> = { kind: 'noQuote', scope: 'atAnySize', part: null, quotedAt: (NOW - 1_000) as never };
+
+interface Case {
+  accounts?: Record<string, unknown>[];
+  reading?: MarketReading;
+  quote?: QuoteResult | null;
+  amount?: bigint;
+  record?: RecordReading | null;
+  readAt?: number;
+  recordAt?: number;
+  ownerKind?: GateInput['ownerKind'];
+}
+function input(c: Case = {}): GateInput {
+  const accounts = (c.accounts ?? [{}]).map((patch, i) => account({ address: addressFrom(100 + i), ...patch }));
+  const holding = valueHolding(holdingsOf(accounts)[0]!, c.reading ?? priced());
+  return {
+    holding,
+    ownerKind: c.ownerKind ?? 'wallet',
+    readAt: c.readAt ?? NOW - 1_000,
+    quote: c.quote === null ? null : { result: c.quote ?? refused, amount: c.amount ?? holding.raw },
+    market: c.record === null ? null : { record: c.record ?? quiet(), readAt: c.recordAt ?? NOW - 1_000 },
+    nowMs: NOW,
+  };
+}
+const said = (v: GateVerdict) => (v.kind === 'eligible' ? `eligible ${v.evidence.signal}` : v.reasons.join(' '));
+
+// ---- the table ----------------------------------------------------------------------------------------------------
+
+const CASES: Record<string, [Case, string]> = {
+  // Both signals.
+  'no pool at all, unlisted': [{ reading: unlisted, record: { state: 'no-pool' } }, 'eligible no-pool'],
+  'every pool read and quiet, the stamp old': [{}, 'eligible quiet-pools'],
+  'six pools, all read': [{ record: quiet({ listed: 6 }) }, 'eligible quiet-pools'],
+  'a few cents still traded today is not a market': [{ record: quiet({ candles: [candle(ago(60)), candle(ago(0), '9.99')] }) }, 'eligible quiet-pools'],
+  // Jupiter's side.
+  'a quote: it sells': [{ quote: { kind: 'ok', sellable: 1n as never, quotedOut: 1n as never, priceImpact: null, quotedAt: NOW as never, approximate: false } }, 'sells'],
+  'an error, which is also what unknown wording becomes': [{ quote: { kind: 'error', transient: false, code: 'validation' } }, 'quote-error'],
+  'only part can be taken': [{ quote: { kind: 'noQuote', scope: 'atFullSize', part: null, quotedAt: NOW as never } }, 'not-at-once'],
+  'not asked': [{ quote: null }, 'not-asked'],
+  'skipped as dust': [{ quote: { kind: 'skipped', reason: 'dust' } }, 'not-asked'],
+  'still pending': [{ quote: { kind: 'pending' } }, 'not-asked'],
+  'a quote a minute old': [{ quote: { ...refused, quotedAt: (NOW - 60_000) as never } }, 'quote-stale'],
+  'asked about another amount': [{ amount: 999_999n }, 'quote-other-amount'],
+  // CoinGecko's side.
+  'CoinGecko was not asked about the token': [{ reading: { marketData: 'unchecked' } }, 'no-market-data'],
+  'its row was unreadable': [{ reading: { marketData: 'unreadable', fetchedAt: NOW } }, 'no-market-data'],
+  'the pools were not read': [{ record: null }, 'record-not-read'],
+  'CoinGecko unavailable': [{ record: { state: 'unavailable' } }, 'record-unavailable'],
+  'the run’s limit': [{ record: { state: 'limit' } }, 'run-limit'],
+  'an unreadable pool list': [{ record: { state: 'unreadable' } }, 'pools-unreadable'],
+  'too many pools to read': [{ record: { state: 'too-many-pools' } }, 'too-many-pools'],
+  'seven pools': [{ record: quiet({ listed: 7 }) }, 'too-many-pools'],
+  'a full list of twenty': [{ record: quiet({ listed: 2, more: true }) }, 'too-many-pools'],
+  'a pool not read': [{ record: quiet({ listed: 2, checked: 1 }) }, 'pools-unread'],
+  'a newest page missing': [{ record: quiet({ recentRead: false }) }, 'page-missing'],
+  '$10 traded 29 days ago': [{ record: quiet({ candles: [candle(ago(29), '10')] }), reading: priced(31) }, 'traded-recently'],
+  'CoinGecko’s last trade 29 days ago': [{ reading: priced(29), record: quiet({ candles: [candle(ago(29), '1')] }) }, 'stamp-recent'],
+  'no last-trade time': [{ reading: priced(null) }, 'no-stamp'],
+  'unlisted with pools: no time to confirm the quiet': [{ reading: unlisted }, 'no-stamp'],
+  'trading elsewhere: a stamp later than any candle': [{ reading: priced(40), record: quiet({ candles: [candle(ago(60))] }) }, 'trading-elsewhere'],
+  'a stamp with no candle at all': [{ record: quiet({ candles: [] }) }, 'answers-disagree'],
+  'a price beside "no pool"': [{ record: { state: 'no-pool' } }, 'answers-disagree'],
+  'CoinGecko evidence ten minutes old': [{ recordAt: NOW - 600_000 }, 'record-stale'],
+  // The account.
+  frozen: [{ accounts: [{ frozen: true }] }, 'frozen'],
+  'one frozen account of two': [{ accounts: [{}, { frozen: true }] }, 'frozen'],
+  paused: [{ accounts: [{ program: 'token-2022', mintExtensions: [{ kind: 'pausable', paused: true }] }] }, 'paused'],
+  'non-transferable': [{ accounts: [{ program: 'token-2022', mintExtensions: [{ kind: 'nonTransferable' }] }] }, 'non-transferable'],
+  'a collectible': [{ accounts: [{ decimals: 0, amount: 1n }] }, 'collectible'],
+  'wrapped SOL': [{ accounts: [{ mint: SOL_MINT, isNative: true, decimals: 9 }] }, 'wrapped-sol'],
+  'someone else may close it': [{ accounts: [{ closeAuthority: addressFrom(7) }] }, 'account'],
+  'the issuer must sign a burn': [{ accounts: [{ program: 'token-2022', flags: [{ kind: 'permissioned-burn', authority: addressFrom(7), reason: 'r' }] }] }, 'account'],
+  'an extension this app does not know': [{ accounts: [{ program: 'token-2022', condition: { kind: 'unknown-extension', where: 'mint', typeIds: [99] } }] }, 'account'],
+  'a program-owned wallet': [{ ownerKind: 'program-owned' }, 'program-owned'],
+  'the wallet read a minute ago': [{ readAt: NOW - 60_000 }, 'account-stale'],
+};
+
+describe('the table', () => {
+  it.each(Object.entries(CASES))('%s', (_, [c, expected]) => {
+    const verdict = evaluateBurn(input(c));
+    expect(said(verdict)).toBe(expected);
+    if (verdict.kind === 'keep') for (const reason of verdict.reasons) expect(KEEP_REASON[reason]).toMatch(/\.$/);
+  });
+
+  it('every reason there is has a case or is the collector’s own', () => {
+    const seen = new Set(Object.values(CASES).flatMap(([, e]) => e.split(' ')));
+    expect(Object.keys(KEEP_REASON).filter((r) => !seen.has(r))).toEqual([]);
+  });
+
+  it('carries what the confirmation needs: typing from $1 of CoinGecko value, and for every value it does not know', () => {
+    const consent = (reading: MarketReading) => evaluateBurn(input({ reading, record: reading === unlisted ? { state: 'no-pool' } : quiet() })).consent;
+    expect([consent(priced(60, '0.99')).typed, consent(priced(60, '1')).typed, consent(unlisted).typed, consent(unlisted).valueUsd]).toEqual([false, true, true, null]);
+    expect(consent(priced(60, '5'))).toMatchObject({ symbol: 'SYM', mint: MINT });
+  });
+});
+
+// ---- the research sample ------------------------------------------------------------------------------------------
+
+describe('the research sample (E1), with Jupiter refusing every token (test-input)', () => {
+  interface Sample {
+    mint: string;
+    name: string;
+    research: string;
+    stamp: number | null;
+    pools: [string, string | null][];
+    candles: Record<string, [number, number, number][]>;
+  }
+  const e1 = loadFixture('coingecko', 'e1-markets');
+  const SAMPLE = (e1.response.body as { tokens: Sample[] }).tokens;
+  const AT = Date.parse(e1.provenance.capturedAt);
+
+  /** As if every listed pool had been read, so that no refusal comes only from what the probe did not fetch. */
+  function verdictOf(t: Sample): GateVerdict {
+    const holding = valueHolding(
+      holdingsOf([account()])[0]!,
+      t.pools.length === 0 ? { marketData: 'unlisted', fetchedAt: AT } : { ...(priced() as Extract<MarketReading, { marketData: 'read' }>), fetchedAt: AT, price: { usd: d('1'), status: 'old', lastTradeAt: t.stamp } },
+    );
+    let record: RecordReading = { state: 'no-pool' };
+    if (t.pools.length > 0) {
+      const pools: PoolRef[] = t.pools.map(([address]) => ({ address, createdAt: null }));
+      const histories = Object.entries(t.candles).map(([address, rows]) => ({ pool: { address, createdAt: null }, candles: new Map(rows.map(([timestamp, close, volume]) => [timestamp, { timestamp, close: fromJsonDouble(close).value, volumeUsd: fromJsonDouble(volume).value }])), recentRead: true, startReached: false }));
+      record = { state: 'read', facts: marketFacts(histories, { pools, more: pools.length >= 20 }, AT), pools: { listed: pools.length, checked: pools.length, more: pools.length >= 20 } };
+    }
+    return evaluateBurn({ holding, ownerKind: 'wallet', readAt: AT, quote: { result: { ...refused, quotedAt: AT as never }, amount: holding.raw }, market: { record, readAt: AT }, nowMs: AT });
+  }
+
+  it('accepts all twenty with no pool, and no token with more than six pools', () => {
+    for (const t of SAMPLE) {
+      if (t.pools.length === 0) expect(said(verdictOf(t)), t.name).toBe('eligible no-pool');
+      if (t.pools.length > 6) expect(said(verdictOf(t)), t.name).toContain('too-many-pools');
+    }
+  });
+
+  it('refuses every still-trading token and the false death on CoinGecko’s side, but one', () => {
+    const passing = SAMPLE.filter((t) => (t.research === 'still-trading' || t.research === 'false-death') && verdictOf(t).kind === 'eligible').map((t) => t.name);
+    // The research counted the look-alike ORCA as still trading (its last $10 day was 52 days before). By the 30-day rule its
+    // market is quiet: only a Jupiter quote would keep it. Recorded in planning/R34_DESIGN.md for the builder.
+    expect(passing).toEqual(['ORCA look-alike']);
+  });
+
+  it('and which of the seven long-quiet ones pass', () => {
+    const quietOnes = Object.fromEntries(SAMPLE.filter((t) => t.research === 'obituary').map((t) => [t.name, said(verdictOf(t))]));
+    expect(quietOnes).toEqual({
+      xWHALES: 'eligible quiet-pools',
+      sSTREAM: 'eligible quiet-pools',
+      LDT: 'too-many-pools',
+      '46B1ka': 'eligible quiet-pools',
+      '6dSYvK': 'eligible quiet-pools',
+      '88AYm3': 'eligible quiet-pools',
+      EBztaE: 'stamp-recent',
+    });
+  });
+});
+
+// ---- the property -------------------------------------------------------------------------------------------------
+
+describe('no input lacking either positive signal is ever approved', () => {
+  const times = fc.constantFrom(NOW, NOW - 1_000, NOW - 59_999, NOW - 60_000, NOW - 599_999, NOW - 600_000);
+  const quotes = fc.oneof(
+    fc.constant(null),
+    times.map((quotedAt): QuoteResult => ({ ...refused, quotedAt: quotedAt as never })),
+    times.map((quotedAt): QuoteResult => ({ kind: 'noQuote', scope: 'atFullSize', part: null, quotedAt: quotedAt as never })),
+    fc.constantFrom<QuoteResult>({ kind: 'pending' }, { kind: 'error', transient: true, code: 'timeout' }, { kind: 'skipped', reason: 'dust' }, { kind: 'ok', sellable: 1n as never, quotedOut: 1n as never, priceImpact: null, quotedAt: NOW as never, approximate: false }),
+  );
+  const stamps = fc.option(fc.integer({ min: 0, max: 400 }), { nil: null });
+  const readings = fc.oneof(
+    stamps.map((s) => priced(s)),
+    fc.constantFrom<MarketReading>(unlisted, { marketData: 'unchecked' }, { marketData: 'unreadable', fetchedAt: NOW }),
+  );
+  const records = fc.oneof(
+    fc.constant(null),
+    fc.constantFrom<RecordReading>({ state: 'no-pool' }, { state: 'unreadable' }, { state: 'too-many-pools' }, { state: 'unavailable' }, { state: 'limit' }),
+    fc
+      .record({ days: fc.array(fc.tuple(fc.integer({ min: 0, max: 400 }), fc.constantFrom('0', '9.99', '10', '500')), { maxLength: 4 }), listed: fc.integer({ min: 1, max: 8 }), unread: fc.boolean(), recentRead: fc.boolean() })
+      .map((r) => quiet({ candles: r.days.map(([day, volume]) => candle(ago(day), volume)), listed: r.listed, checked: r.unread ? r.listed - 1 : r.listed, recentRead: r.recentRead })),
+  );
+
+  it('holds over random inputs', () => {
+    let approved = 0;
+    fc.assert(
+      fc.property(quotes, readings, records, times, times, fc.boolean(), (quote, reading, record, readAt, recordAt, frozen) => {
+        const given = input({ quote, reading, record, readAt, recordAt, accounts: [{ frozen }] });
+        const verdict = evaluateBurn(given);
+        if (verdict.kind !== 'eligible') return;
+        approved += 1;
+        // Signal one, restated from the input alone.
+        expect(quote?.kind === 'noQuote' && quote.scope === 'atAnySize' && NOW - quote.quotedAt < 60_000).toBe(true);
+        expect(frozen).toBe(false);
+        expect(NOW - readAt).toBeLessThan(60_000);
+        // Signal two.
+        expect(reading.marketData === 'read' || reading.marketData === 'unlisted').toBe(true);
+        expect(NOW - recordAt).toBeLessThan(600_000);
+        if (record!.state === 'no-pool') expect(reading.marketData === 'read' && reading.price !== null).toBe(false);
+        else {
+          expect(record!.state).toBe('read');
+          const read = record as Extract<RecordReading, { state: 'read' }>;
+          const stamp = (reading as Extract<MarketReading, { marketData: 'read' }>).price!.lastTradeAt!;
+          expect([read.pools.listed <= 6, read.pools.checked === read.pools.listed, read.facts.partial]).toEqual([true, true, false]);
+          expect((read.facts.lastMeaningfulDay ?? 0) < ago(29)).toBe(true);
+          expect(stamp < NOW / 1000 - 30 * DAY).toBe(true);
+          expect(Math.floor(stamp / DAY) * DAY < read.facts.lastTrade! + 2 * DAY).toBe(true);
+        }
+      }),
+      { numRuns: 4_000, seed: 34 },
+    );
+    // The property is not empty: some random inputs do pass.
+    expect(approved).toBeGreaterThan(0);
+  });
+});
+
+// ---- staleness and copies ---------------------------------------------------------------------------------------------
+
+describe('an approval', () => {
+  const approve = (): GateApproved => {
+    const v = evaluateBurn(input({ reading: unlisted, record: { state: 'no-pool' }, quote: { ...refused, quotedAt: (NOW - 20_000) as never }, readAt: NOW - 5_000 }));
+    if (v.kind !== 'eligible') throw new Error(said(v));
+    return v.approvals[0]!;
+  };
+  const held = account();
+  const plan = (burns: GateApproved[], nowMs?: number) => planBatches({ reading: { owner: OWNER, ownerKind: 'wallet', accounts: [held] } as never, burns, ...(nowMs === undefined ? {} : { nowMs }), priorityEstimate: 0 }).burns.length;
+
+  it('lapses 60 seconds after the older of its quote and its account reading', () => {
+    const approval = approve();
+    expect(approval.expiresAt).toBe(NOW - 20_000 + 60_000);
+    expect([plan([approval], NOW), plan([approval], NOW + 39_999), plan([approval], NOW + 40_000)]).toEqual([1, 1, 0]);
+    expect(closeTransaction(OWNER, [held], [approval], NOW).purpose).toBe('burn-close');
+    expect(() => closeTransaction(OWNER, [held], [approval], NOW + 40_000)).toThrow('burn-not-approved');
+  });
+
+  it('is nothing without a clock', () => {
+    expect(plan([approve()])).toBe(0);
+    expect(() => closeTransaction(OWNER, [held], [approve()])).toThrow('burn-not-approved');
+  });
+
+  it('cannot be copied into another, nor changed', () => {
+    const approval = approve();
+    // The type system accepts this; the builders do not.
+    const copy: GateApproved = { ...approval, expiresAt: NOW + 3_600_000 };
+    expect([usableApproval(approval, NOW), usableApproval(copy, NOW), plan([copy], NOW)]).toEqual([true, false, 0]);
+    expect(() => {
+      (approval as { expiresAt: number }).expiresAt = NOW + 3_600_000;
+    }).toThrow(TypeError);
+  });
+});
+
+// ---- the collector ----------------------------------------------------------------------------------------------------
+
+describe('gathering the evidence', () => {
+  const mint = (n: number) => addressFrom(n) as Mint;
+  function world(options: { sells?: Set<string>; frozen?: Set<string> } = {}) {
+    let now = NOW;
+    const asked = { quotes: [] as string[], pools: [] as string[], wallet: 0 };
+    const quotes = createQuoteScheduler({
+      order: createJupiterOrderClient({
+        io: {
+          clock: { now: () => now },
+          sleep: async (ms: number) => void (now += ms),
+          random: () => 0.5,
+          log: () => undefined,
+          fetch: async (url: string | URL) => {
+            const input = new URL(String(url)).searchParams.get('inputMint')!;
+            asked.quotes.push(input);
+            return options.sells?.has(input) ? Response.json({ inAmount: '1', outAmount: '5', priceImpact: -1, router: 'r' }) : Response.json({ error: 'Failed to get quotes' }, { status: 400 });
+          },
+        },
+      }).order,
+      clock: { now: () => now },
+      sleep: async (ms: number) => void (now += ms),
+    });
+    const accounts = Array.from({ length: 20 }, (_, i) => account({ address: addressFrom(100 + i), mint: mint(i + 1), frozen: options.frozen?.has(mint(i + 1)) ?? false }));
+    const check = createBurnCheck({
+      wallet: async () => ((asked.wallet += 1), { accounts, ownerKind: 'wallet', readAt: now }),
+      market: async (mints) => new Map(mints.map((m) => [m, { marketData: 'unlisted', fetchedAt: now } as MarketReading])),
+      quotes,
+      records: async (m) => (asked.pools.push(m), { state: 'no-pool' }),
+      clock: { now: () => now },
+    });
+    return { check: check.check, asked, pass: (ms: number) => void (now += ms) };
+  }
+  const reasons = (v: GateVerdict | undefined) => (v ? said(v) : undefined);
+
+  it('asks CoinGecko only for what Jupiter refused, and Jupiter only for what could be burned', async () => {
+    const w = world({ sells: new Set([mint(2)]), frozen: new Set([mint(3)]) });
+    const verdicts = await w.check([mint(1), mint(2), mint(3)]);
+    expect([1, 2, 3].map((n) => reasons(verdicts.get(mint(n))))).toEqual(['eligible no-pool', 'sells', 'frozen']);
+    expect([w.asked.quotes, w.asked.pools]).toEqual([[mint(1), mint(2)], [mint(1)]]);
+  });
+
+  it('keeps CoinGecko’s evidence for the run: checking again before a burn asks only the quote and the account', async () => {
+    const w = world();
+    await w.check([mint(1)]);
+    w.pass(120_000);
+    const again = await w.check([mint(1)]);
+    expect([reasons(again.get(mint(1))), w.asked.quotes.length, w.asked.pools.length, w.asked.wallet]).toEqual(['eligible no-pool', 2, 1, 2]);
+    w.pass(600_000);
+    await w.check([mint(1)]);
+    expect(w.asked.pools).toHaveLength(2);
+  });
+
+  it('reaches CoinGecko for twelve tokens a run, and no more', async () => {
+    const w = world();
+    const verdicts = await w.check(Array.from({ length: 14 }, (_, i) => mint(i + 1)));
+    expect(w.asked.pools).toHaveLength(12);
+    expect([13, 14].map((n) => reasons(verdicts.get(mint(n))))).toEqual(['run-limit', 'run-limit']);
+  });
+});

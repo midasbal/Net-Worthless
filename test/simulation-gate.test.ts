@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ReadError, type RpcCall } from '@client/account-reader';
 import { prepareNextWave, type GateOptions, type GateResult } from '@client/simulation-gate';
 import { covers, walletRentMinimum } from '@core/funding';
-import { createGateApproved } from '@core/gate-factory';
+import { createGateApproved } from '@core/gate/factory';
 import { blameOf } from '@core/simulation-failure';
 import { closeAccount, harvestWithheldTokensToMint, setComputeUnitLimit } from '@core/solana';
 
@@ -15,7 +15,7 @@ const gate = (c: { rpc: RpcCall }, options: GateOptions = {}, sleeps: number[] =
 const empties = (n: number, from = 0): Record<number, Token> => Object.fromEntries(Array.from({ length: n }, (_, i) => [from + i, {}]));
 const planned = (r: GateResult) => (r.kind === 'ready' ? r.wave.flatMap((c) => c.transaction.accounts.map((a) => a.address as string)) : []);
 const reads = (calls: string[]) => calls.filter((c) => c === 'getTokenAccountsByOwnerV2').length / 2;
-const burnOf = (n: number, amount: bigint) => createGateApproved({ account: account(n) as never, mint: PLAIN_MINT as never, rawAmount: amount as never, decimals: 6, program: 'token' });
+const burnOf = (n: number, amount: bigint) => createGateApproved({ expiresAt: Number.MAX_SAFE_INTEGER, account: account(n) as never, mint: PLAIN_MINT as never, rawAmount: amount as never, decimals: 6, program: 'token' });
 
 describe('when all is well', () => {
   it('returns the first wave, each transaction simulated and verified, after one read', async () => {

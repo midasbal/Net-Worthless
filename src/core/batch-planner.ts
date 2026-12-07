@@ -7,7 +7,7 @@ import { analyzeAccount } from './closability';
 import { closeTransaction, CloseTransactionError, computeBudgetInstructions, PLACEHOLDER_BLOCKHASH, type CloseTransaction } from './close-transaction';
 import { API, BATCH, COMPUTE_UNIT_ALLOWANCE, PRIORITY_FEE_CAP_LAMPORTS, WALLET_GUARD_UNITS, WALLET_LIMIT_RAISE } from './constants';
 import type { EpochMs, TokenAccount } from './domain';
-import type { GateApproved } from './gate';
+import { usableApproval, type GateApproved } from './gate';
 import { assembleV0, decodeTransaction, feeLamportsOf, priorityFeeLamports, type ClosePlan, type InstructionSpec } from './solana';
 import { runPausing, runToEnd } from './steps';
 import type { WalletReading } from './wallet-reading';
@@ -103,10 +103,10 @@ const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const richestFirst = (a: TokenAccount, b: TokenAccount): number => ((a.lamports ?? 0n) === (b.lamports ?? 0n) ? byText(a.address, b.address) : (a.lamports ?? 0n) > (b.lamports ?? 0n) ? -1 : 1);
 
 /** The transaction of this group if it is one: within the count caps, the byte limit and what the simulate route can report on. */
-function transactionOf(user: string, group: readonly TokenAccount[], burns: ReadonlyMap<string, GateApproved>): CloseTransaction | null {
+function transactionOf(user: string, group: readonly TokenAccount[], burns: ReadonlyMap<string, GateApproved>, nowMs: number): CloseTransaction | null {
   const approvals = group.flatMap((a) => burns.get(a.address) ?? []);
   try {
-    const t = closeTransaction(user, group, approvals);
+    const t = closeTransaction(user, group, approvals, nowMs);
     const mints = new Set([...t.plan.burns.map((b) => b.mint as string), ...(t.plan.harvests ?? []).map((h) => h.mint)]);
     return 1 + group.length + mints.size > API.maxSimulationAccounts ? null : t;
   } catch (error) {
@@ -131,7 +131,7 @@ const ACCOUNTS_PER_STEP = 500;
  *
  * A generator: it gives `null` wherever the work may be interrupted, and a group of accounts once nothing more will join it.
  */
-function* pack(user: string, accounts: readonly TokenAccount[], burns: ReadonlyMap<string, GateApproved>): Generator<TokenAccount[] | null, void, void> {
+function* pack(user: string, accounts: readonly TokenAccount[], burns: ReadonlyMap<string, GateApproved>, nowMs: number): Generator<TokenAccount[] | null, void, void> {
   const feeGroups = new Map<string, TokenAccount[]>();
   const singles: TokenAccount[] = [];
   for (const [n, account] of [...accounts].sort(richestFirst).entries()) {
@@ -142,7 +142,7 @@ function* pack(user: string, accounts: readonly TokenAccount[], burns: ReadonlyM
   }
   const cap = burns.size > 0 ? BATCH.maxBurnClosePairsPerTransaction : BATCH.maxClosesPerTransaction;
   function* fits(group: readonly TokenAccount[]): Generator<null, boolean, void> {
-    const ok = group.length <= cap && transactionOf(user, group, burns) !== null;
+    const ok = group.length <= cap && transactionOf(user, group, burns, nowMs) !== null;
     yield null;
     return ok;
   }
@@ -199,6 +199,8 @@ const chunks = <T>(list: readonly T[], size: number): T[][] => Array.from({ leng
 export interface PlanInput {
   readonly reading: WalletReading;
   readonly burns?: readonly GateApproved[];
+  /** Now (epoch ms), against which approvals are judged. Without it every approval is stale and nothing is burned. */
+  readonly nowMs?: number;
   readonly priorityEstimate: number | null;
   /** Accounts the simulation gate found failing in this run (R1.5): planned around, not into. */
   readonly leaveOut?: ReadonlySet<string>;
@@ -207,6 +209,7 @@ export interface PlanInput {
 function* planSteps(input: PlanInput): Generator<PlanProgress, BatchPlan, void> {
   const { reading, priorityEstimate } = input;
   const user = reading.owner;
+  const nowMs = input.nowMs ?? Number.POSITIVE_INFINITY;
   const approvals = new Map((input.burns ?? []).map((b) => [b.account as string, b]));
   const excluded: { account: Address; reason: ExclusionReason }[] = [];
   const toClose: TokenAccount[] = [];
@@ -223,7 +226,7 @@ function* planSteps(input: PlanInput): Generator<PlanProgress, BatchPlan, void> 
     else if (closability.kind === 'burn-close') {
       const burn = approvals.get(account.address);
       // An approval is for one balance of one account: if either moved, it is not an approval any more.
-      if (burn && burn.mint === account.mint && burn.rawAmount === account.amount && burn.decimals === account.decimals && burn.program === account.program) {
+      if (burn && usableApproval(burn, nowMs) && burn.mint === account.mint && burn.rawAmount === account.amount && burn.decimals === account.decimals && burn.program === account.program) {
         toBurn.push(account);
         approved.set(account.address, burn);
       } else out('burn-not-approved');
@@ -234,10 +237,10 @@ function* planSteps(input: PlanInput): Generator<PlanProgress, BatchPlan, void> 
   let done = 0;
   function* build(purpose: 'close' | 'burn-close', accounts: readonly TokenAccount[], burns: ReadonlyMap<string, GateApproved>): Generator<PlanProgress, PlannedTransaction[], void> {
     const built: PlannedTransaction[] = [];
-    for (const group of pack(user, accounts, burns)) {
+    for (const group of pack(user, accounts, burns, nowMs)) {
       if (group !== null) {
         const ordered = [...group].sort((a, b) => byText(a.address, b.address));
-        const t = transactionOf(user, ordered, burns) as CloseTransaction; // the same accounts that fitted, in another order
+        const t = transactionOf(user, ordered, burns, nowMs) as CloseTransaction; // the same accounts that fitted, in another order
         const planned = finish(user, purpose, ordered, t.plan, t.instructions, allowance(t.plan), priorityEstimate);
         if (planned.netLamports > 0n) built.push(planned);
         else for (const a of planned.accounts) excluded.push({ account: a.address, reason: 'costs-more-than-it-returns' });

@@ -44,9 +44,9 @@ const CATALOGUE: Record<FactId, readonly (readonly [FactInput, string])[]> = {
   'no-quote': [[{ id: 'no-quote' }, 'Jupiter: no quote']],
   'not-at-once': [
     [{ id: 'not-at-once', part: null }, 'Jupiter: not this much at once'],
-    [{ id: 'not-at-once', part: { percent: d('43.9'), usd: d('13.779') } }, 'Jupiter: not this much at once; it quotes 43 % of it for about $13.77'],
+    [{ id: 'not-at-once', part: { percent: d('43.9'), usd: d('13.779') } }, 'Jupiter: not this much at once; it quotes 43% of it for about $13.77'],
   ],
-  'price-impact': [[{ id: 'price-impact', fraction: d('-0.5958') }, 'Jupiter price impact 59.6 %']],
+  'price-impact': [[{ id: 'price-impact', fraction: d('-0.5958') }, 'Jupiter price impact 59.6%']],
   'transfer-fee': [[{ id: 'transfer-fee' }, 'Approximate: the token takes its own fee from a transfer']],
   'empty-pool': [[{ id: 'empty-pool' }, 'CoinGecko reports no reserve in any pool; Jupiter was not asked']],
   'not-asked': [[{ id: 'not-asked' }, 'Jupiter not asked yet']],
@@ -57,7 +57,7 @@ const CATALOGUE: Record<FactId, readonly (readonly [FactInput, string])[]> = {
   'not-offered': [[{ id: 'not-offered', sentence: 'Sellable elsewhere, not offered here: this token has a transfer hook' }, 'Sellable elsewhere, not offered here: this token has a transfer hook']],
   blocked: [[{ id: 'blocked', block: 'frozen' }, "Frozen by the token's issuer"], [{ id: 'blocked', block: 'paused' }, "Paused by the token's issuer"], [{ id: 'blocked', block: 'non-transferable' }, 'This token cannot be transferred']],
   'permanent-delegate': [[{ id: 'permanent-delegate' }, "The issuer can move or burn anyone's tokens of this mint at any time"]],
-  'top-10': [[{ id: 'top-10', percent: d('97.1023'), days: 0 }, 'Top-10 holders own 97.1 %'], [{ id: 'top-10', percent: d('98'), days: 2 }, 'Top-10 holders own 98 % (counted 2 days ago)']],
+  'top-10': [[{ id: 'top-10', percent: d('97.1023'), days: 0 }, 'Top-10 holders own 97.1%'], [{ id: 'top-10', percent: d('98'), days: 2 }, 'Top-10 holders own 98% (counted 2 days ago)']],
   holders: [[{ id: 'holders', count: 70626, days: null }, '70,626 holders']],
   'gt-score': [[{ id: 'gt-score', score: 41.8 }, 'GT score 42 of 100']],
   'no-token-info': [[{ id: 'no-token-info' }, 'CoinGecko has no token information for it']],
@@ -140,7 +140,7 @@ describe('which rows owe a line', () => {
   it('every other row says something', () => {
     expect(ids(row({}, priced('10'), { kind: 'noQuote', scope: 'atAnySize', part: null, quotedAt: NOW as never }).line)).toEqual([...market, 'no-quote']);
     expect(ids(row({}, priced('10'), { kind: 'noQuote', scope: 'atFullSize', part: { amount: 250_000n as never, sellable: 20_000_000n as never }, quotedAt: NOW as never }).line)).toEqual([...market, 'not-at-once']);
-    expect(row({}, priced('10'), { kind: 'noQuote', scope: 'atFullSize', part: { amount: 250_000n as never, sellable: 20_000_000n as never }, quotedAt: NOW as never }).line.at(-1)!.text).toBe('Jupiter: not this much at once; it quotes 25 % of it for about $2.00');
+    expect(row({}, priced('10'), { kind: 'noQuote', scope: 'atFullSize', part: { amount: 250_000n as never, sellable: 20_000_000n as never }, quotedAt: NOW as never }).line.at(-1)!.text).toBe('Jupiter: not this much at once; it quotes 25% of it for about $2.00');
     expect(ids(row({}, priced('10'), null).line)).toEqual([...market, 'waiting']);
     expect(ids(row({}, priced('10'), { kind: 'error', transient: true, code: 'timeout' }).line)).toEqual([...market, 'quote-error']);
     expect(ids(row({}, priced('0.01'), null).line)).toEqual([...market, 'dust']);

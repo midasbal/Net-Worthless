@@ -13,7 +13,7 @@ import { planBatches } from '@core/batch-planner';
 import { analyzeAccount } from '@core/closability';
 import { BATCH } from '@core/constants';
 import type { TokenAccount } from '@core/domain';
-import { createGateApproved } from '@core/gate-factory';
+import { createGateApproved } from '@core/gate/factory';
 import { fromBaseUnits } from '@core/money';
 import { createLimiter } from '@server/api/framework';
 import { createApiRoutes } from '@server/api/routes';
@@ -58,7 +58,7 @@ const routes = createApiRoutes({
 });
 const rpc = createRpcCall({ fetch: (_url, init) => routes.rpc(new Request('https://app.test/api/rpc', init)), origin: '' });
 
-const approve = (a: TokenAccount) => createGateApproved({ account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: a.amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program });
+const approve = (a: TokenAccount) => createGateApproved({ expiresAt: Number.MAX_SAFE_INTEGER, account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: a.amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program });
 const sol = (lamports: bigint) => fromBaseUnits(lamports, 9).toFixed();
 const withheld = (a: TokenAccount) => a.accountExtensions.some((e) => e.kind === 'transferFeeAmount' && e.withheldAmount > 0n);
 const hooked = (a: TokenAccount) => a.accountExtensions.some((e) => e.kind === 'transferHookAccount');
@@ -72,7 +72,7 @@ describe('R1.4 live: a real wallet planned and every transaction simulated', { t
     const t22 = burnable.filter((a) => a.program === 'token-2022').sort((a, b) => rank(b) - rank(a)).slice(0, 12);
     const sample = [...t22, ...burnable.filter((a) => a.program === 'token').slice(0, 20 - t22.length)];
     const estimate = await priorityEstimate(rpc, [USER, ...reading.accounts.slice(0, 19).map((a) => a.address as string)]);
-    const plan = planBatches({ reading, burns: sample.map(approve), priorityEstimate: estimate });
+    const plan = planBatches({ reading, burns: sample.map(approve), nowMs: 0, priorityEstimate: estimate });
     const reasons = plan.excluded.reduce<Record<string, number>>((n, e) => ({ ...n, [e.reason]: (n[e.reason] ?? 0) + 1 }), {});
     note(`wallet: ${reading.counts.total} accounts, burnable ${burnable.length}, burn sample ${sample.length} (token-2022 ${t22.length}); priority estimate ${estimate} micro-lamports/CU; sol balance ${reading.solLamports}`);
     note(`plan: ${plan.closes.length} close + ${plan.burns.length} burn+close transactions, waves ${plan.waves.map((w) => w.length).join('+')}, excluded ${JSON.stringify(reasons)}, notices ${plan.notices.length}`);

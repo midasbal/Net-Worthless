@@ -113,7 +113,7 @@ export async function prepareNextWave(owner: string, deps: GateDeps, options: Ga
       blamed = [];
       const estimate = await priorityEstimate(rpc, [owner, ...reading.accounts.slice(0, 19).map((a) => a.address)]);
       const plan = await planBatchesInSteps(
-        { reading, burns: options.burns ?? [], priorityEstimate: estimate, leaveOut: new Set(leftOut.keys()) },
+        { reading, burns: options.burns ?? [], nowMs: deps.clock.now(), priorityEstimate: estimate, leaveOut: new Set(leftOut.keys()) },
         { pause: deps.pause, ...(options.onProgress ? { onProgress: options.onProgress } : {}) },
       );
       const wave = plan.waves[0];

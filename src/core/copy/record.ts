@@ -46,9 +46,9 @@ export const RECORD = {
   overWeek: (volume: string, scope: string) => `That is more than the ${volume} traded in those ${THRESHOLDS.peakWindowDays} days in ${scope}.`,
 
   sincePeak: {
-    under: (day: string, close: string, percent: string) => `On ${day}, the newest day with at least ${ten} traded, CoinGecko's close was ${close}: ${percent} % under the peak.`,
+    under: (day: string, close: string, percent: string) => `On ${day}, the newest day with at least ${ten} traded, CoinGecko's close was ${close}: ${percent}% under the peak.`,
     at: (day: string, close: string) => `On ${day}, the newest day with at least ${ten} traded, CoinGecko's close was ${close}: at the peak.`,
-    above: (day: string, close: string, percent: string) => `On ${day}, the newest day with at least ${ten} traded, CoinGecko's close was ${close}: ${percent} % above the peak.`,
+    above: (day: string, close: string, percent: string) => `On ${day}, the newest day with at least ${ten} traded, CoinGecko's close was ${close}: ${percent}% above the peak.`,
   },
 
   firstTrade: (day: string, orEarlier: boolean, traded: string, one: boolean, scope: string) =>

@@ -32,6 +32,8 @@ export const THRESHOLDS = {
   /** The peak is the highest median of daily closes over this many days, of which at least `peakMinDays` traded $10. */
   peakWindowDays: 7,
   peakMinDays: 3,
+  /** The newest $10 day within this percentage of the peak, either side: the peak says nothing the row does not (R3.4). */
+  peakNearPercent: '10',
   /** An evidence line is mandatory unless the row is Sellable with a gap below this (basis points of the listed value). */
   evidenceGapBps: 300,
   /** A re-quote that moved by more than this since the row loaded requires a second click. */
@@ -133,6 +135,8 @@ export const MARKET_RECORD = {
   maxDisplayCallsPerSession: 40,
   gateEvidenceCacheMs: 10 * 60 * 1000,
   quoteCacheMs: 60 * 1000,
+  /** A quote and an account reading older than this are not "now" for a burn (R3.4). */
+  gateFreshMs: 60 * 1000,
   /** Day candles per request and the candle size: SPEC 4.3, step 1. */
   ohlcvLimit: 1000,
   displayModePools: 2,

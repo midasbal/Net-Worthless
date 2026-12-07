@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { closeTransaction, type CloseTransaction } from '@core/close-transaction';
 import { BATCH, PROGRAM_IDS } from '@core/constants';
 import type { TokenAccount } from '@core/domain';
-import { createGateApproved } from '@core/gate-factory';
+import { createGateApproved } from '@core/gate/factory';
 import { accountStateFromRaw, assembleV0, base58Of32Bytes, clientTerms, decodeMintData, decodeTransaction, fromBase64, setComputeUnitLimit, setComputeUnitPrice, verifyClosePlan, verifyForRelay, type StateMap } from '@core/solana';
 import { classifyTokenAccount } from '@core/wallet-reading';
 import { sendInput } from '@server/api/inputs';
@@ -38,7 +38,7 @@ function account(n: number, spec: Spec = {}): TokenAccount {
 }
 
 const approve = (a: TokenAccount, amount = a.amount as bigint) =>
-  createGateApproved({ account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program });
+  createGateApproved({ expiresAt: Number.MAX_SAFE_INTEGER, account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program });
 
 const assemble = (instructions: CloseTransaction['instructions']) => assembleV0({ feePayer: USER, blockhash: BLOCKHASH, lastValidBlockHeight: 1n, instructions });
 const verdict = (t: CloseTransaction) => verifyForRelay(decodeTransaction(assemble(t.instructions).bytes), { purpose: t.purpose, user: USER, plan: clientTerms(t.plan) });
@@ -62,7 +62,7 @@ describe('one transaction with harvests', () => {
 
   it('a funded account: burn, harvest, close, in that order', () => {
     const funded = account(1, { withheld: 5n, amount: 7n });
-    const t = closeTransaction(USER, [funded], [approve(funded)]);
+    const t = closeTransaction(USER, [funded], [approve(funded)], 0);
     expect([t.purpose, names(t)]).toEqual(['burn-close', ['burn', 'harvest', 'close']]);
     expect(verdict(t)).toEqual({ ok: true });
   });
@@ -81,10 +81,10 @@ describe('one transaction with harvests', () => {
     ['an account of another owner', () => closeTransaction(USER, [account(1, { owner: addressFrom(50) })]), 'not-the-users'],
     ['a holding without a burn', () => closeTransaction(USER, [funded]), 'wrong-outcome'],
     ['a blocked account', () => closeTransaction(USER, [account(1, { amount: 7n, state: 'frozen' })]), 'wrong-outcome'],
-    ['an empty account in a burn transaction', () => closeTransaction(USER, [funded, account(2)], [approve(funded), approve(account(2), 0n)]), 'wrong-outcome'],
-    ['a burn of less than the balance', () => closeTransaction(USER, [funded], [approve(funded, 6n)]), 'burn-mismatch'],
-    ['a burn for another account', () => closeTransaction(USER, [funded], [approve(account(2, { amount: 7n }))]), 'burn-mismatch'],
-    ['fewer burns than accounts', () => closeTransaction(USER, [funded, account(2, { amount: 1n })], [approve(funded)]), 'burn-mismatch'],
+    ['an empty account in a burn transaction', () => closeTransaction(USER, [funded, account(2)], [approve(funded), approve(account(2), 0n)], 0), 'wrong-outcome'],
+    ['a burn of less than the balance', () => closeTransaction(USER, [funded], [approve(funded, 6n)], 0), 'burn-mismatch'],
+    ['a burn for another account', () => closeTransaction(USER, [funded], [approve(account(2, { amount: 7n }))], 0), 'burn-mismatch'],
+    ['fewer burns than accounts', () => closeTransaction(USER, [funded, account(2, { amount: 1n })], [approve(funded)], 0), 'burn-mismatch'],
   ])('refuses %s', (_name, build, code) => {
     expect(build).toThrow(expect.objectContaining({ code }));
   });
@@ -155,7 +155,7 @@ describe('the recorded harvests of a real wallet', () => {
     ['r13-harvest-burn-close', '9fCbaX96No6P54Kk8qcEMmtni48TpbXUb43eSxV5UWHT', 6_594_450_518n],
   ])('%s: the product builds the very bytes that were simulated, and the recorded result passes the delta check', (name, address, fee) => {
     const account = read(address);
-    const t = closeTransaction(REAL, [account], account.amount === 0n ? [] : [approve(account)]);
+    const t = closeTransaction(REAL, [account], account.amount === 0n ? [] : [approve(account)], 0);
     const assembled = assembleV0({ feePayer: REAL, blockhash: BLOCKHASH, lastValidBlockHeight: 1n, instructions: t.instructions });
     const { params, value } = rows(name);
     expect(assembled.base64).toBe(params[0]);

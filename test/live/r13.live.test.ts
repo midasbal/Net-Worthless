@@ -12,7 +12,7 @@ import { analyzeAccount } from '@core/closability';
 import { closeTransaction, type CloseTransaction } from '@core/close-transaction';
 import { BATCH, PROGRAM_IDS } from '@core/constants';
 import type { TokenAccount } from '@core/domain';
-import { createGateApproved } from '@core/gate-factory';
+import { createGateApproved } from '@core/gate/factory';
 import { accountStateFromRaw, assembleV0, base58Of32Bytes, burnChecked, clientTerms, closeAccount, decodeMintData, decodeTransaction, fromBase64, harvestWithheldTokensToMint, verifyClosePlan, type InstructionSpec, type StateMap } from '@core/solana';
 import { classifyTokenAccount } from '@core/wallet-reading';
 import { createLimiter } from '@server/api/framework';
@@ -176,8 +176,8 @@ describe('R1.3 live: harvest, then close, on the withheld-fee accounts', { timeo
   });
 
   it('funded account: burn, harvest, close pass verifyClosePlan', async () => {
-    const approval = createGateApproved({ account: funded.address, mint: funded.mint as NonNullable<TokenAccount['mint']>, rawAmount: funded.amount as NonNullable<TokenAccount['amount']>, decimals: funded.decimals as number, program: 'token-2022' });
-    await prove('r13-harvest-burn-close', funded, closeTransaction(USER, [funded], [approval]));
+    const approval = createGateApproved({ expiresAt: Number.MAX_SAFE_INTEGER, account: funded.address, mint: funded.mint as NonNullable<TokenAccount['mint']>, rawAmount: funded.amount as NonNullable<TokenAccount['amount']>, decimals: funded.decimals as number, program: 'token-2022' });
+    await prove('r13-harvest-burn-close', funded, closeTransaction(USER, [funded], [approval], 0));
   });
 
   it('failure modes on the live program: a wrong source is skipped silently; a mint without a fee setting or no mint fails', async () => {

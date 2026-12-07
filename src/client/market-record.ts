@@ -7,7 +7,7 @@ import { isMint } from '@core/address';
 import { API, MARKET_RECORD } from '@core/constants';
 import type { Clock, Fetch, Random, Sleep } from '@core/io';
 import { marketFacts, pagingStep, poolsToCheck, type DayCandle, type MarketFacts, type PoolHistory, type PoolListing, type PoolRef, type RecordMode } from '@core/market-record';
-import { tryParseDecimal } from '@core/money';
+import { sum, tryParseDecimal, type Decimal } from '@core/money';
 
 import { createLookup, ReadError, type RpcCall } from './account-reader';
 import { withRetries } from './simulation-gate';
@@ -112,7 +112,7 @@ export function createMarketRecords(deps: MarketRecordDeps) {
     }
   }
 
-  async function build(mint: string, mode: RecordMode): Promise<MarketRecord> {
+  async function build(mint: string, mode: RecordMode, shownUsd: Decimal | null): Promise<MarketRecord> {
     let calls = 0;
     let limitReached = false;
     const take = () => {
@@ -132,12 +132,13 @@ export function createMarketRecords(deps: MarketRecordDeps) {
     const chosen = poolsToCheck(list, mode);
     if (chosen === null) return { mint, mode, calls, state: 'too-many-pools', listed: list.pools.length };
 
-    const kept = chosen.map((pool) => {
+    const open = (pool: PoolRef) => {
       const key = `${pool.address}:${mint}`;
       const known = histories.get(key) ?? { candles: new Map<number, DayCandle>(), recentAt: 0, before: undefined, startReached: false, pages: 0 };
       histories.set(key, known);
       return { pool, history: known };
-    });
+    };
+    const kept = chosen.map(open);
 
     let pages = 0;
     const failed = new Set<string>();
@@ -161,18 +162,33 @@ export function createMarketRecords(deps: MarketRecordDeps) {
       return true;
     };
 
-    // Page 0 of every pool first: a record that is cut short still knows each pool's recent days.
-    for (const { pool, history } of kept) {
-      if (history.recentAt !== 0 && fresh(history.recentAt, API.cacheSeconds.poolOhlcv)) continue;
-      history.recentAt = (await read(pool, history, undefined)) ? deps.clock.now() : 0;
-    }
-    // Then older pages, one pool after the other in turn.
-    for (let more = mode === 'full'; more; ) {
-      more = false;
-      for (const { pool, history } of kept) {
-        if (typeof history.before !== 'number' || history.pages >= MARKET_RECORD.maxPagesPerPool || failed.has(pool.address)) continue;
-        if (await read(pool, history, history.before)) more = true;
+    const readThrough = async (pools: typeof kept) => {
+      // Page 0 of every pool first: a record that is cut short still knows each pool's recent days.
+      for (const { pool, history } of pools) {
+        if (history.recentAt !== 0 && fresh(history.recentAt, API.cacheSeconds.poolOhlcv)) continue;
+        history.recentAt = (await read(pool, history, undefined)) ? deps.clock.now() : 0;
       }
+      // Then older pages, one pool after the other in turn.
+      for (let more = mode === 'full'; more; ) {
+        more = false;
+        for (const { pool, history } of pools) {
+          if (typeof history.before !== 'number' || history.pages >= MARKET_RECORD.maxPagesPerPool || failed.has(pool.address)) continue;
+          if (await read(pool, history, history.before)) more = true;
+        }
+      }
+    };
+    await readThrough(kept);
+
+    // The other pools, only when they can decide something (R3.4): the value on the row is still more than everything traded in
+    // the two busiest, so "more than ever traded" may be true, and it needs every pool. Only with six pools or fewer, and only
+    // if the caps leave a page for each: otherwise the line could not be said and the calls would buy nothing.
+    const others = mode === 'full' && !list.more && list.pools.length <= MARKET_RECORD.maxPoolsForGate ? list.pools.slice(kept.length) : [];
+    const traded = () => sum(kept.flatMap((k) => [...k.history.candles.values()].map((c) => c.volumeUsd)));
+    const room = Math.min(MARKET_RECORD.maxPagingCallsPerToken - pages, (deps.sessionBudget ?? MARKET_RECORD.maxDisplayCallsPerSession) - spent);
+    if (shownUsd && others.length > 0 && others.length <= room && traded().lt(shownUsd)) {
+      const more = others.map(open);
+      kept.push(...more);
+      await readThrough(more);
     }
 
     const found: PoolHistory[] = kept.map(({ pool, history }) => ({ pool, candles: history.candles, recentRead: history.recentAt !== 0, startReached: history.startReached }));
@@ -182,18 +198,22 @@ export function createMarketRecords(deps: MarketRecordDeps) {
       calls,
       state: 'read',
       facts: marketFacts(found, list, deps.clock.now()),
-      pools: { listed: list.pools.length, more: list.more, checked: chosen.length },
+      pools: { listed: list.pools.length, more: list.more, checked: kept.length },
       pages: kept.map((k) => k.history.pages),
       limitReached,
     };
   }
 
-  /** One record at a time for a token and mode: a second request while it is being read shares it. */
-  function record(mint: string, mode: RecordMode): Promise<MarketRecord> {
-    const key = `${mode}:${mint}`;
+  /**
+   * One record at a time for a token and mode: a second request while it is being read shares it. `shownUsd`: the value on the
+   * row, which decides whether a full record reads beyond the two busiest pools.
+   */
+  function record(mint: string, mode: RecordMode, options: { readonly shownUsd?: Decimal | null } = {}): Promise<MarketRecord> {
+    const shownUsd = options.shownUsd ?? null;
+    const key = `${mode}:${mint}:${shownUsd?.toString() ?? ''}`;
     let running = flying.get(key);
     if (!running) {
-      running = build(mint, mode).finally(() => flying.delete(key));
+      running = build(mint, mode, shownUsd).finally(() => flying.delete(key));
       flying.set(key, running);
     }
     return running;

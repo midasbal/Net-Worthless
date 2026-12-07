@@ -3,9 +3,11 @@
 // have been at the peak. It says what was measured, never why.
 import { THRESHOLDS } from './constants';
 import type { MarketFacts } from './market-record';
-import { mul, type Decimal } from './money';
+import { lt, mul, parseDecimal, sub, ZERO, type Decimal } from './money';
 
 const DAY_SECONDS = 86_400;
+const NEAR = parseDecimal(THRESHOLDS.peakNearPercent);
+const abs = (value: Decimal): Decimal => (lt(value, ZERO) ? sub(ZERO, value) : value);
 
 /** The part of a market record the analysis reads (`MarketRecord` of the browser client fits it). */
 export type RecordReading =
@@ -115,11 +117,14 @@ export function analyseRecord(record: RecordReading, input: AnalysisInput): Mark
   const atPeak = facts.peak && atPeakUsd ? { usd: atPeakUsd, weekVolumeUsd: facts.peak.volumeUsd, exceedsVolume: facts.peak.volumeUsd.lt(atPeakUsd) } : null;
 
   const lead: RecordFact = cls === 'elsewhere' ? 'elsewhere' : cls === 'unknown' ? 'incomplete' : quietSince !== null ? 'quiet-since' : cls === 'trading' ? 'still-trading' : 'last-meaningful';
+  // Within 10 % of the peak, either side: "at that price" is about what the row already shows. Unless that is more than the week
+  // of the peak traded, which the row does not show.
+  const near = facts.sincePeak !== null && !lt(NEAR, abs(facts.sincePeak.belowPercent));
   const there: Partial<Record<RecordFact, boolean>> = {
     'last-meaningful': last !== null && cls !== 'trading' && cls !== 'unknown',
-    peak: facts.peak !== null,
+    peak: facts.peak !== null && (!near || atPeak?.exceedsVolume === true),
     // "Since the peak" speaks of now, which a missing page cannot.
-    'since-peak': facts.sincePeak !== null && !facts.partial,
+    'since-peak': facts.sincePeak !== null && !facts.partial && !near,
     'first-trade': facts.firstTrade !== null,
     coverage: true,
   };

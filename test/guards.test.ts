@@ -151,6 +151,11 @@ describe('check:copy', () => {
     expect(findings.filter((f) => f.rule === 'sentence-outside-copy').map((f) => f.file).sort()).toEqual(['src/client/b.ts', 'src/core/a.ts', 'src/server/api/c.ts']);
   });
 
+  it('flags a space before a percent sign in copy', async () => {
+    const { findings } = await on({ 'src/core/copy/a.ts': 'export const a = (p: string) => `${p} % under`;\nexport const b = \'5 % of it\';\nexport const c = \'96.7% of it\';\n' });
+    expect(findings.filter((f) => f.rule === 'percent-space').map((f) => f.line)).toEqual([1, 2]);
+  });
+
   it('flags partnership and endorsement wording and the words SPEC 8.1 forbids, in strings and JSX text only', async () => {
     const { findings } = await on({
       'src/ui/a.tsx': [

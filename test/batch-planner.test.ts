@@ -10,7 +10,7 @@ import { planBatches, planBatchesInSteps, priorityPrice, raisedUnitLimit, type B
 import { analyzeAccount } from '@core/closability';
 import { API, BATCH, PRIORITY_FEE_CAP_LAMPORTS, PROGRAM_IDS, WALLET_GUARD_UNITS } from '@core/constants';
 import type { TokenAccount, TokenProgramKind } from '@core/domain';
-import { createGateApproved } from '@core/gate-factory';
+import { createGateApproved } from '@core/gate/factory';
 import { accountStateFromRaw, assembleV0, base58Of32Bytes, clientTerms, closedAccountsOf, computeBudgetOf, decodeMintData, decodeTransaction, feeLamportsOf, fromBase64, toBase64, verifyClosePlan, writableAccountsOf, type StateMap } from '@core/solana';
 import { classifyTokenAccount, type WalletReading } from '@core/wallet-reading';
 
@@ -53,11 +53,11 @@ function account(n: number, spec: Spec = {}): TokenAccount {
   return classifyTokenAccount({ pubkey, program, chain: { owner, lamports, data }, wallet: USER, mintRead: () => ({ ok: true, mint: decoded.value }), nowMs: NOW });
 }
 
-const approve = (a: TokenAccount) => createGateApproved({ account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: a.amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program });
+const approve = (a: TokenAccount) => createGateApproved({ expiresAt: Number.MAX_SAFE_INTEGER, account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: a.amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program });
 
 const reading = (accounts: readonly TokenAccount[], over: Partial<WalletReading> = {}): WalletReading => ({ owner: USER as WalletReading['owner'], ownerKind: 'wallet', solLamports: null, readAt: NOW, accounts, pages: [], consistent: true, duplicates: 0, counts: {} as WalletReading['counts'], notices: [], ...over });
 const plan = (accounts: readonly TokenAccount[], options: { burns?: readonly TokenAccount[]; estimate?: number | null } = {}) =>
-  planBatches({ reading: reading(accounts), burns: (options.burns ?? []).map(approve), priorityEstimate: options.estimate === undefined ? 1_000 : options.estimate });
+  planBatches({ reading: reading(accounts), burns: (options.burns ?? []).map(approve), nowMs: 0, priorityEstimate: options.estimate === undefined ? 1_000 : options.estimate });
 
 const many = (n: number, spec: (i: number) => Spec = () => ({}), from = 0) => Array.from({ length: n }, (_, i) => account(from + i, spec(i)));
 const all = (p: BatchPlan) => [...p.closes, ...p.burns];
@@ -141,7 +141,7 @@ describe('in steps, for the browser', () => {
   it('gives the same plan, pauses between transactions and reports progress up to the total', async () => {
     const funded = many(12, () => ({ amount: 3n }), 700);
     const accounts = [...many(100), ...many(30, (i) => ({ feeMint: i }), 500), ...funded];
-    const input = { reading: reading(accounts), burns: funded.map(approve), priorityEstimate: 1_000 };
+    const input = { reading: reading(accounts), burns: funded.map(approve), nowMs: 0, priorityEstimate: 1_000 };
     let pauses = 0;
     const seen: [number, number][] = [];
     const stepped = await planBatchesInSteps(input, { pause: async () => void (pauses += 1), onProgress: (p) => seen.push([p.done, p.total]) });
@@ -239,7 +239,7 @@ describe('what is left out, and planning again', () => {
     const collectible = account(2, { amount: 1n, decimals: 0 });
     const unapproved = account(3, { amount: 5n });
     const moved = account(4, { amount: 5n });
-    const p = planBatches({ reading: reading([frozen, collectible, unapproved, moved, account(5)]), burns: [createGateApproved({ ...approve(moved), rawAmount: 4n as NonNullable<TokenAccount['amount']> })], priorityEstimate: 0 });
+    const p = planBatches({ reading: reading([frozen, collectible, unapproved, moved, account(5)]), nowMs: 0, burns: [createGateApproved({ ...approve(moved), rawAmount: 4n as NonNullable<TokenAccount['amount']> })], priorityEstimate: 0 });
     expect(Object.fromEntries(p.excluded.map((e) => [e.account, e.reason]))).toEqual({ [frozen.address]: 'blocked', [collectible.address]: 'kept', [unapproved.address]: 'burn-not-approved', [moved.address]: 'burn-not-approved' });
     expect([p.totals.accounts, p.burns.length]).toEqual([1, 0]);
   });

@@ -15,13 +15,15 @@ const layers = {
 const bigJs = { name: 'big.js', message: 'big.js is imported only by src/core/money.ts; use its functions (R0.4).' };
 const solanaLibraries = { group: ['@solana/*', '@solana-program/*'], message: 'Solana libraries are imported only inside src/core/solana; use its functions (R0.6).' };
 const internalSolana = { group: ['@core/solana/internal', '**/solana/internal'], message: 'src/core/solana/internal is for tests and the toolkit itself; use verifySale and verifyClosePlan (R0.6).' };
-const gateFactory = { group: ['@core/gate-factory', '**/gate-factory'], message: 'GateApproved values are created only by the burn-gate evaluator (src/core/gate/evaluator.ts, R3.4) and by tests.' };
+const GATE_ONLY = 'GateApproved values are created only by the burn-gate evaluator (src/core/gate/evaluator.ts, R3.4) and by tests.';
+// The creating function only: `usableApproval`, which merely reads, is free to import (a namespace import is refused too).
+const gateFactory = { group: ['@core/gate/factory', '**/gate/factory', './factory'], importNames: ['createGateApproved'], message: GATE_ONLY };
 const fullZod = ['zod', 'zod/v3', 'zod/v4'].map((name) => ({ name, message: 'Code that can reach the browser imports zod/mini; the full build is for src/server only (R0.3).' }));
 
 // Brands (R0.6 review): `ClientTerms` and `GateApproved` are what stop a server value or a guessed value from reaching a
 // check. No type assertion may produce either outside its defining file, and `clientTerms(` may be called only from the
 // files named in CLIENT_TERMS_ALLOWED.
-const BRAND_DEFINITIONS = ['src/core/solana/terms.ts', 'src/core/gate-factory.ts'];
+const BRAND_DEFINITIONS = ['src/core/solana/terms.ts', 'src/core/gate/factory.ts'];
 // src/server/relay-guard.ts (R0.8): the terms it checks are, by design, the ones the client sent; the guard is defence in depth and
 // says so in its header. src/client/sale-flow.ts (R4) is added when it exists.
 // src/client/plan-check.ts (R1.4): the terms are the plan this client built from its own read of the chain.

@@ -57,7 +57,7 @@ describe('each class says its sentences', () => {
     expect(r.order).toEqual(['still-trading', 'peak', 'since-peak', 'first-trade', 'coverage']);
     expect(r['still-trading']).toBe('Still trading: CoinGecko shows $300.00 traded on 3 days in the 30 days to 2026-12-07 in its one pool.');
     expect(r.peak).toBe("Peak: $4.00, the highest 7-day median of CoinGecko's daily closes, counting days with at least $10 traded (3 or more), week to 2026-10-28.");
-    expect(r['since-peak']).toBe("On 2026-12-07, the newest day with at least $10 traded, CoinGecko's close was $1.00: 75.0 % under the peak.");
+    expect(r['since-peak']).toBe("On 2026-12-07, the newest day with at least $10 traded, CoinGecko's close was $1.00: 75.0% under the peak.");
     expect(r['first-trade']).toBe("CoinGecko's first candle in its one pool is 2026-10-26; trades on 6 days since.");
     expect(r.coverage).toBe('CoinGecko lists 1 pool; 1 checked, as of 2026-12-07.');
   });
@@ -102,8 +102,9 @@ describe('each class says its sentences', () => {
   it('a small price keeps its figures; the balance at the peak is rounded down and set against the week', () => {
     const r = lines({ candles: week(3, ['0.00003007', '0.00003007', '0.00003007'], '20'), balance: '4088624.9094' });
     expect(r.peak).toBe("Peak: $0.00003007, the highest 7-day median of CoinGecko's daily closes, counting days with at least $10 traded (3 or more), week to 2026-12-04. At that price your 4,088,624.9 tokens would be $122.94. You may not have held them then. That is more than the $60.00 traded in those 7 days in its one pool.");
-    expect(r['since-peak']).toContain('at the peak.');
-    expect(lines({ candles: [...week(9, ['1', '1', '1']), candle(ago(1), '100', '2')] })['since-peak']).toContain('100.0 % above the peak.');
+    // At the peak still: the line stays for what the week could not take, and nothing says "at the peak".
+    expect(r['since-peak']).toBeUndefined();
+    expect(lines({ candles: [...week(9, ['1', '1', '1']), candle(ago(1), '100', '2')] })['since-peak']).toContain('100.0% above the peak.');
   });
 });
 

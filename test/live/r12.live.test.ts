@@ -13,7 +13,7 @@ import { analyzeAccount } from '@core/closability';
 import { closeTransaction, CloseTransactionError, type CloseTransaction } from '@core/close-transaction';
 import { BATCH, PROGRAM_IDS } from '@core/constants';
 import type { TokenAccount } from '@core/domain';
-import { createGateApproved } from '@core/gate-factory';
+import { createGateApproved } from '@core/gate/factory';
 import { accountStateFromRaw, assembleV0, base58Of32Bytes, burnChecked, clientTerms, closeAccount, decodeMintData, decodeTransaction, fromBase64, tokenProgramOf, verifyClosePlan, type InstructionSpec } from '@core/solana';
 import type { StateMap } from '@core/solana';
 import { displayAmount } from '@core/ui-amount';
@@ -83,7 +83,7 @@ function recordUnits(instructions: readonly InstructionSpec[], logs: readonly st
   });
 }
 
-const approve = (a: TokenAccount) => createGateApproved({ account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: a.amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program });
+const approve = (a: TokenAccount) => createGateApproved({ expiresAt: Number.MAX_SAFE_INTEGER, account: a.address, mint: a.mint as NonNullable<TokenAccount['mint']>, rawAmount: a.amount as NonNullable<TokenAccount['amount']>, decimals: a.decimals as number, program: a.program });
 
 /** The largest group from the front that makes one transaction (a harvest can make 24 too many bytes). */
 function nextClose(accounts: readonly TokenAccount[]): { batch: TokenAccount[]; t: CloseTransaction } {
@@ -218,7 +218,7 @@ describe('R1.2 live: the outcomes of a real wallet, proven by simulation', { tim
       // The product builds what it would burn; the non-transferable one (kept, 0 decimals) is added by hand, for legality only.
       const ours = batch.filter((a) => analyzeAccount(a).closability.kind === 'burn-close');
       const extra = batch.filter((a) => !ours.includes(a));
-      const t = closeTransaction(USER, ours, ours.map(approve));
+      const t = closeTransaction(USER, ours, ours.map(approve), 0);
       const instructions = [...t.instructions, ...extra.flatMap((a) => [burnOf(a), closeOf(a)])];
       const plan = { ...t.plan, closes: [...t.plan.closes, ...extra.map((a) => ({ account: a.address as string, program: a.program }))], burns: [...t.plan.burns, ...extra.map(approve)] };
       const addresses = [...new Set([USER, ...batch.map((a) => a.address as string), ...batch.map((a) => a.mint as string)])];

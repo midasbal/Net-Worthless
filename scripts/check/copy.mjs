@@ -76,6 +76,8 @@ export async function check(root) {
     for (const piece of pieces) {
       const clean = scrub(piece.text);
       for (const m of clean.matchAll(ENDORSEMENT_RE)) findings.push(finding(GUARD, 'endorsement', file.rel, `"${m[0].toLowerCase()}" can imply partnership or endorsement (SPEC 8.1)`, piece.line));
+      // A percentage is written without a space: 96.7%.
+      if (/[0-9}]\s+%/.test(piece.text)) findings.push(finding(GUARD, 'percent-space', file.rel, 'a percentage is written without a space (96.7%)', piece.line));
       for (const m of clean.matchAll(FORBIDDEN_RE)) findings.push(finding(GUARD, 'forbidden-word', file.rel, `"${m[0].toLowerCase()}" is a word product copy never uses (SPEC 8.1)`, piece.line));
       if (/coingecko\s+api/i.test(piece.text) && /powered\s+by/i.test(piece.text) && !piece.text.includes(ATTRIBUTION.text)) findings.push(finding(GUARD, 'attribution', file.rel, `the attribution line must read exactly "${ATTRIBUTION.text}"`, piece.line));
       for (const m of piece.text.matchAll(/https?:\/\/(?:www\.)?coingecko\.com\/en\/api[^\s"'`)<>]*/gi)) {

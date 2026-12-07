@@ -124,12 +124,20 @@ describe('classes', () => {
 });
 
 describe('the order the facts are told in', () => {
-  const week = (end: number) => [candle(ago(end + 2)), candle(ago(end + 1)), candle(ago(end))];
+  // Three days at $2, then the newest day, ten days on, at $1: far enough under the peak to be said.
+  const week = (end: number) => [candle(ago(end + 12)), candle(ago(end + 11)), candle(ago(end + 10)), candle(ago(end), '100', '1')];
 
   it('no trade in 30 days: the date first, before any price', () => {
     expect(run({ candles: week(40) }).order).toEqual(['quiet-since', 'last-meaningful', 'peak', 'since-peak', 'first-trade', 'coverage']);
     expect(run({ candles: week(30) }).order[0]).toBe('quiet-since');
     expect(run({ candles: week(29) }).order).toEqual(['still-trading', 'peak', 'since-peak', 'first-trade', 'coverage']);
+  });
+
+  it('no peak line when the newest $10 day is within 10 % of it, unless the holding there is more than its week traded', () => {
+    const at = (close: string, balance = '1') => run({ candles: [candle(ago(12)), candle(ago(11)), candle(ago(10)), candle(ago(0), '100', close)], balance }).order.filter((f) => f === 'peak' || f === 'since-peak');
+    expect([at('2'), at('1.8'), at('2.2'), at('1.79'), at('2.21')]).toEqual([[], [], [], ['peak', 'since-peak'], ['peak', 'since-peak']]);
+    // $400 at the peak against $300 traded that week.
+    expect(at('2', '200')).toEqual(['peak']);
   });
 
   it('only what there is', () => {

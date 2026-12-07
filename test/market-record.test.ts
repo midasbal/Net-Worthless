@@ -259,6 +259,28 @@ describe('cost and cache', () => {
     expect([cut.calls, cut.limitReached, cut.facts.partial, cut.facts.firstTrade!.orEarlier]).toEqual([5, true, false, true]);
   });
 
+  it('reads the other pools only when the value shown is more than the two busiest ever traded, and six or fewer are listed', async () => {
+    // Every pool: one $100 day, reaching its creation. So the two busiest traded $200 in all.
+    const created = '2026-11-01T00:00:00Z';
+    const list = (n: number) => Array.from({ length: n }, (_, i) => [pool(i), created] as const);
+    const day = () => [row(seconds(created), 1, 100)];
+    const read = async (pools: number, shown: string | null) => {
+      const w = world({ pools: list(pools), page: day });
+      const r = await w.records.record(MINT, 'full', { shownUsd: shown === null ? null : parseDecimal(shown) });
+      if (r.state !== 'read') throw new Error(r.state);
+      return [r.calls, r.pools.checked];
+    };
+    expect(await read(5, '201')).toEqual([6, 5]);
+    expect(await read(5, '200')).toEqual([3, 2]);
+    expect(await read(5, null)).toEqual([3, 2]);
+    expect(await read(7, '1000000')).toEqual([3, 2]);
+    // Two long histories leave no page for a third pool: nothing is spent on it.
+    const endless = (_p: string, before: number | undefined) => [row(before ?? ago(1)), row((before ?? ago(1)) - 100 * DAY)];
+    const w = world({ pools: [[pool(0), null], [pool(1), null], [pool(2), null]], page: endless });
+    const long = await w.records.record(MINT, 'full', { shownUsd: parseDecimal('1000000') });
+    expect([long.calls, long.state === 'read' && long.pools.checked]).toEqual([13, 2]);
+  });
+
   it('no pool, an unreadable list, too many pools and a failed page are each their own answer', async () => {
     const none = world({});
     expect((await none.records.record(MINT, 'full')).state).toBe('no-pool');

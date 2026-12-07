@@ -49,7 +49,7 @@ describe('money and import lint rules', { timeout: 60_000 }, () => {
       expect(await messages(path, terms), `${path} terms`).not.toEqual([]);
     }
     expect(await messages('src/core/seeded.ts', angle)).not.toEqual([]);
-    expect(await messages('src/core/gate-factory.ts', gate)).toEqual([]);
+    expect(await messages('src/core/gate/factory.ts', gate)).toEqual([]);
     expect(await messages('src/core/solana/terms.ts', terms)).toEqual([]);
   });
 
@@ -77,13 +77,19 @@ describe('money and import lint rules', { timeout: 60_000 }, () => {
     expect(await messages('test/seeded.ts', internal)).toEqual([]);
     expect(await messages('src/core/solana/seeded.ts', "import { verifyTransaction } from './internal'; export const a = verifyTransaction;")).toEqual([]);
 
-    const factory = "import { createGateApproved } from '@core/gate-factory'; export const a = createGateApproved;";
-    const factoryRelative = "import { createGateApproved } from './gate-factory'; export const a = createGateApproved;";
-    for (const path of ['src/server/seeded.ts', 'src/client/seeded.ts', 'src/core/seeded.ts', 'src/core/gate/other.ts', 'src/core/solana/seeded.ts']) {
+    const factory = "import { createGateApproved } from '@core/gate/factory'; export const a = createGateApproved;";
+    const beside = "import { createGateApproved } from './factory'; export const a = createGateApproved;";
+    const fromCore = "import { createGateApproved } from './gate/factory'; export const a = createGateApproved;";
+    const all = "import * as factory from '@core/gate/factory'; export const a = factory;";
+    for (const path of ['src/server/seeded.ts', 'src/client/seeded.ts', 'src/core/seeded.ts', 'src/core/gate/other.ts', 'src/core/gate/index.ts', 'src/core/solana/seeded.ts', 'src/ui/seeded.ts']) {
       expect(await messages(path, factory), path).not.toEqual([]);
+      expect(await messages(path, all), path).not.toEqual([]);
     }
-    expect(await messages('src/core/seeded.ts', factoryRelative)).not.toEqual([]);
-    expect(await messages('src/core/gate/evaluator.ts', factory)).toEqual([]);
+    for (const path of ['src/core/gate/other.ts', 'src/core/gate/index.ts']) expect(await messages(path, beside), path).not.toEqual([]);
+    expect(await messages('src/core/seeded.ts', fromCore)).not.toEqual([]);
+    // Reading whether an approval is usable is open to all.
+    expect(await messages('src/client/seeded.ts', "import { usableApproval } from '@core/gate/factory'; export const a = usableApproval;")).toEqual([]);
+    expect(await messages('src/core/gate/evaluator.ts', beside)).toEqual([]);
     expect(await messages('test/seeded.ts', factory)).toEqual([]);
   });
 

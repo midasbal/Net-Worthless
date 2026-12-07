@@ -1,5 +1,5 @@
 import type { GateApproved, GateApprovedFacts } from '@core/gate';
-import { createGateApproved } from '@core/gate-factory';
+import { createGateApproved } from '@core/gate/factory';
 import { accountStateFromRaw, base58Of32Bytes, burnChecked, bytesOfAddress, closeAccount, fromBase64, type AccountState, type InstructionSpec } from '@core/solana';
 
 import { loadFixture } from './fixtures';
@@ -87,7 +87,7 @@ export const stateMap = (...states: (AccountState | [string, null])[]): Map<stri
 
 /** A burn the gate "approved", made with the factory the R3.4 evaluator will own (tests may use it; src may not). */
 export const approved = (facts: { account: string; mint: string; rawAmount: bigint; decimals: number; program?: 'token' | 'token-2022' }): GateApproved =>
-  createGateApproved({ program: 'token', ...facts } as GateApprovedFacts);
+  createGateApproved({ program: 'token', expiresAt: Number.MAX_SAFE_INTEGER, ...facts } as GateApprovedFacts & { expiresAt: number });
 
 /** The four research transactions of the parity gate, rebuilt from the recorded accounts (same selection live and offline). */
 export function paritySelection(): { name: string; instructions: InstructionSpec[] }[] {
