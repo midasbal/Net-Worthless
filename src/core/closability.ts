@@ -75,8 +75,17 @@ function harvestText(a: TokenAccount, purpose: 'close' | 'burn-close'): string {
 const isPaused = (a: TokenAccount): boolean => a.mintExtensions.some((e) => e.kind === 'pausable' && e.paused);
 const isNonTransferable = (a: TokenAccount): boolean => a.mintExtensions.some((e) => e.kind === 'nonTransferable') || a.accountExtensions.some((e) => e.kind === 'nonTransferableAccount');
 
-/** What holds a balance where it is, from the account's facts (also for an account whose token has an extension we do not know). */
-export function holdingBlockers(a: TokenAccount): OwnBlocker[] {
+/** The states in which the token program refuses to move a balance. */
+export type TransferBlock = 'frozen' | 'paused' | 'non-transferable';
+export function transferBlocks(a: TokenAccount): TransferBlock[] {
+  const blocks: TransferBlock[] = [];
+  if (a.frozen) blocks.push('frozen');
+  if (isPaused(a)) blocks.push('paused');
+  if (isNonTransferable(a)) blocks.push('non-transferable');
+  return blocks;
+}
+
+function holdingBlockers(a: TokenAccount): OwnBlocker[] {
   const reasons: OwnBlocker[] = [];
   if (a.frozen) reasons.push('frozen-with-balance');
   if (isPaused(a)) reasons.push('paused');
@@ -93,6 +102,15 @@ const blocked = (a: TokenAccount, reasons: readonly OwnBlocker[]): Outcome => ({
   explanation: [...reasons.map((r) => (r === 'withheld-transfer-fee' && a.decimals === null ? 'It holds transfer fees that cannot be moved out, because its token no longer exists.' : BLOCKED_TEXT[r])), RENT_STAYS].join(' '),
 });
 const keep = (reason: KeepReason, explanation: string): Outcome => ({ closability: { kind: 'keep', reason }, explanation });
+
+/**
+ * For an account holding a balance whose rent cannot come back because of the account itself (fees that cannot be released, or
+ * someone else may close it): the plain reason. It says nothing about whether the tokens can be sold.
+ */
+export function rentNote(a: TokenAccount): string | null {
+  const reasons = holdingBlockers(a).filter((r) => r === 'withheld-transfer-fee' || r === 'foreign-close-authority');
+  return reasons.length > 0 ? blocked(a, reasons).explanation : null;
+}
 
 function closabilityOf(a: TokenAccount): Outcome {
   const { condition } = a;
@@ -116,7 +134,7 @@ function closabilityOf(a: TokenAccount): Outcome {
 
 function saleOf(a: TokenAccount): SaleEligibility {
   if (a.condition.kind === 'unreadable' || a.isNative || a.amount === null || a.amount === 0n) return { kind: 'none' };
-  if (a.frozen || isPaused(a) || isNonTransferable(a)) return { kind: 'none' };
+  if (transferBlocks(a).length > 0) return { kind: 'none' };
   if (a.flags.some((f) => f.kind === 'cpi-guard')) return { kind: 'not-here', sentence: SALE_NOT_HERE.cpiGuard };
   if (a.condition.kind === 'unknown-extension') return { kind: 'not-here', sentence: SALE_NOT_HERE.unknownExtension };
   const hooked = a.mintExtensions.some((e) => e.kind === 'transferHook' && e.programId !== null && !VERIFIED_TRANSFER_HOOK_PROGRAMS.includes(e.programId));

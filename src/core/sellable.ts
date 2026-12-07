@@ -68,6 +68,28 @@ export interface QuotePlan {
  * Order: current prices, largest first; then old prices, largest first; then what CoinGecko could not price; unlisted only when
  * asked for (the burn step), last.
  */
+/** An unlisted token with no decimals: a collectible, which this app does not value (it checks token markets). Never quoted. */
+export const isUnlistedCollectible = (holding: Pick<ValuedHolding, 'marketData' | 'decimals'>): boolean => holding.marketData === 'unlisted' && holding.decimals === 0;
+
+/** PROVISIONAL COPY (SPEC 4.2): the row of an unlisted collectible. */
+export const COLLECTIBLE_ROW = 'Collectible: not valued here (this app checks token markets, not NFT marketplaces) and never burned';
+
+/**
+ * Why a holding's quote does not count, from what is known of the holding itself; null if it does. The planner, the totals (R2.3)
+ * and the statuses (R2.4) all ask here, so a status and "could sell" cannot disagree.
+ */
+export function notQuotable(holding: ValuedHolding): 'cannot-move' | 'dust' | 'collectible' | null {
+  if (movableAccounts(holding).length === 0) return 'cannot-move';
+  if (isDust(holding)) return 'dust';
+  return isUnlistedCollectible(holding) ? 'collectible' : null;
+}
+
+/** The quote that counts for a holding: what was answered, unless the holding itself is not quotable. */
+export function effectiveQuote(holding: ValuedHolding, quotes: ReadonlyMap<string, QuoteResult>): QuoteResult {
+  const reason = notQuotable(holding);
+  return reason ? { kind: 'skipped', reason } : (quotes.get(holding.mint) ?? { kind: 'pending' });
+}
+
 export function planQuotes(holdings: readonly ValuedHolding[], options: { readonly unlisted?: boolean } = {}): QuotePlan {
   const skipped = new Map<Mint, QuoteResult>();
   const tiers: { job: QuoteJob; value: Decimal | null }[][] = [[], [], [], []];
@@ -78,8 +100,8 @@ export function planQuotes(holdings: readonly ValuedHolding[], options: { readon
     const amount = total > U64_MAX ? U64_MAX : total;
     const value = holding.listedValueUsd ?? holding.oldValueUsd;
     const reserve = holding.reading.marketData === 'read' ? holding.reading.token.totalReserveUsd : null;
-    if (amount === 0n) skip(holding.mint, 'cannot-move');
-    else if (isDust(holding)) skip(holding.mint, 'dust');
+    const reason = notQuotable(holding);
+    if (reason) skip(holding.mint, reason);
     else if (reserve && isZero(reserve) && holding.mint !== SOL_MINT) skip(holding.mint, 'zero-reserve');
     else if (holding.marketData === 'unlisted' && !options.unlisted) skip(holding.mint, 'unlisted');
     else {

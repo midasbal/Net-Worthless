@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { Mint } from '@core/address';
+import { aggregate } from '@core/aggregate';
 import { classify, type Classification, type ClassifiedHolding } from '@core/classify';
 import { analyzeAccount } from '@core/closability';
 import type { QuoteResult, TokenAccount } from '@core/domain';
@@ -80,41 +81,57 @@ interface Case {
   reading?: MarketReading | 'none';
   quote?: QuoteResult | 'none';
   expect: string;
-  reasons?: string[];
   flag?: Partial<ClassifiedHolding['flags']>;
+  blocks?: string[];
+  note?: string | null;
 }
-const one = (c: Case): ClassifiedHolding => {
+const inputs = (c: Case) => {
   const accounts = (c.accounts ?? [{}]).map((patch, i) => account(1, { address: mint(100 + i), ...patch }));
   const id = accounts[0]!.mint!;
   const readings = new Map(c.reading === 'none' ? [] : [[id as string, c.reading ?? priced('10')]]);
   const quotes = new Map(c.quote === 'none' ? [] : [[id as string, c.quote ?? sells]]);
+  return { accounts, readings, quotes };
+};
+const one = (c: Case): ClassifiedHolding => {
+  const { accounts, readings, quotes } = inputs(c);
   return classify(accounts, readings, quotes).holdings[0]!;
 };
 
+const unlisted: MarketReading = { marketData: 'unlisted', fetchedAt: NOW };
+const skippedUnlisted: QuoteResult = { kind: 'skipped', reason: 'unlisted' };
+const nft = { decimals: 0, amount: 1n };
+const nonTransferable = { program: 'token-2022', condition: { kind: 'non-transferable' }, mintExtensions: [{ kind: 'nonTransferable' }] };
+const FEES_STUCK = 'It holds transfer fees that cannot be moved out, because its token no longer has a transfer-fee setting. Its rent stays in the account.';
+const OTHERS_CLOSE = 'Someone else can close this account, and only they can. Its rent stays in the account.';
+
+// Where a case gives no quote, the map holds one that pays: a holding that cannot move or is not quotable must not carry it.
 const CASES: Record<string, Case> = {
-  'a frozen balance is Blocked, quote or not': { accounts: [frozen], expect: 'Blocked', reasons: ['frozen-with-balance'] },
-  'a paused token is Blocked': { accounts: [{ program: 'token-2022', condition: { kind: 'paused-holding' }, mintExtensions: [{ kind: 'pausable', paused: true }] }], quote: 'none', expect: 'Blocked', reasons: ['paused'] },
-  'fees that cannot be released: Blocked': { accounts: [withheld], expect: 'Blocked', reasons: ['withheld-transfer-fee'] },
-  'fees that can be released do not block': { accounts: [{ ...withheld, mintExtensions: [feeToken] }], expect: 'Sellable', reasons: [], flag: { approximate: true } },
-  'someone else can close it: Blocked': { accounts: [{ closeAuthority: OTHER }], expect: 'Blocked', reasons: ['foreign-close-authority'] },
-  'one free account is enough: classified by its quote, the stuck part named': { accounts: [frozen, {}], expect: 'Sellable', reasons: ['frozen-with-balance'] },
-  'an unsupported extension keeps its price and quote, not offered here': { accounts: [unknownExtension], expect: 'Sellable', reasons: [], flag: { saleNotHere: 'Sellable elsewhere, not offered here: this token uses an extension this app does not support' } },
-  'a frozen account is Blocked also with an unsupported extension': { accounts: [{ ...unknownExtension, frozen: true }], expect: 'Blocked', reasons: ['frozen-with-balance'] },
-  'a confidential balance beside an open one follows the quote': { accounts: [{ program: 'token-2022', flags: [{ kind: 'confidential-balance', reason: 'r' }] }], expect: 'Sellable', reasons: [] },
-  'non-transferable: cannot be sold, and no quote is needed to say so': { accounts: [{ program: 'token-2022', condition: { kind: 'non-transferable' }, mintExtensions: [{ kind: 'nonTransferable' }] }], quote: 'none', expect: 'CantSellNow cannot-transfer' },
+  'a frozen balance is Blocked': { accounts: [frozen], expect: 'Blocked', blocks: ['frozen'] },
+  'a paused token is Blocked': { accounts: [{ program: 'token-2022', condition: { kind: 'paused-holding' }, mintExtensions: [{ kind: 'pausable', paused: true }] }], expect: 'Blocked', blocks: ['paused'] },
+  'a non-transferable token is Blocked': { accounts: [nonTransferable], expect: 'Blocked', blocks: ['non-transferable'] },
+  'so is a non-transferable account': { accounts: [{ program: 'token-2022', accountExtensions: [{ kind: 'nonTransferableAccount' }] }], expect: 'Blocked', blocks: ['non-transferable'] },
+  'fees that cannot be released do not stop a sale: a note on the rent': { accounts: [withheld], expect: 'Sellable', blocks: [], note: FEES_STUCK },
+  'fees that can be released need no note': { accounts: [{ ...withheld, mintExtensions: [feeToken] }], expect: 'Sellable', blocks: [], note: null, flag: { approximate: true } },
+  'someone else can close it: a note on the rent, classified by the quote': { accounts: [{ closeAuthority: OTHER }], expect: 'Sellable', blocks: [], note: OTHERS_CLOSE },
+  'the same with no quote': { accounts: [{ closeAuthority: OTHER }], quote: refused, expect: 'CantSellNow no-quote', note: OTHERS_CLOSE },
+  'one free account is enough: classified by its quote, the stuck part named': { accounts: [frozen, {}], expect: 'Sellable', blocks: ['frozen'] },
+  'an unsupported extension keeps its price and quote, not offered here': { accounts: [unknownExtension], expect: 'Sellable', blocks: [], flag: { saleNotHere: 'Sellable elsewhere, not offered here: this token uses an extension this app does not support' } },
+  'a frozen account is Blocked also with an unsupported extension': { accounts: [{ ...unknownExtension, frozen: true }], expect: 'Blocked', blocks: ['frozen'] },
+  'a confidential balance beside an open one follows the quote': { accounts: [{ program: 'token-2022', flags: [{ kind: 'confidential-balance', reason: 'r' }] }], expect: 'Sellable', blocks: [] },
   'under $0.05 is Dust even with a quote': { reading: priced('0.049'), expect: 'Dust' },
-  'so is under $0.05 at an old price': { reading: priced('0.01', { old: true }), quote: 'none', expect: 'Dust' },
+  'so is under $0.05 at an old price': { reading: priced('0.01', { old: true }), expect: 'Dust' },
   'exactly $0.05 is not dust': { reading: priced('0.05'), expect: 'Sellable' },
   'an old price with a quote is Sellable': { reading: priced('3', { old: true }), expect: 'Sellable' },
   'a plain refusal': { quote: refused, expect: 'CantSellNow no-quote' },
   'not this much at once': { quote: notAtOnce, expect: 'CantSellNow not-at-once' },
-  'unlisted, not asked yet': { reading: { marketData: 'unlisted', fetchedAt: NOW }, quote: { kind: 'skipped', reason: 'unlisted' }, expect: 'CantSellNow unlisted', flag: { unlisted: true } },
-  'unlisted, quoted at the burn step': { reading: { marketData: 'unlisted', fetchedAt: NOW }, expect: 'Sellable', flag: { unlisted: true } },
+  'unlisted, not asked yet': { reading: unlisted, quote: skippedUnlisted, expect: 'CantSellNow unlisted', flag: { unlisted: true } },
+  'unlisted, quoted at the burn step': { reading: unlisted, expect: 'Sellable', flag: { unlisted: true } },
+  'an unlisted collectible is not valued here': { accounts: [nft], reading: unlisted, expect: 'CantSellNow collectible', flag: { collectible: true, unlisted: true } },
+  'a listed token with no decimals is quoted like any other': { accounts: [{ decimals: 0, amount: 3n }], expect: 'Sellable', flag: { collectible: true } },
   'no reserve anywhere, not asked': { quote: { kind: 'skipped', reason: 'zero-reserve' }, expect: 'CantSellNow empty-pool' },
   'still waiting': { quote: 'none', expect: 'Unquoted waiting' },
   'an error is never a verdict': { quote: { kind: 'error', transient: true, code: 'timeout' }, expect: 'Unquoted error' },
   'CoinGecko could not be asked: the quote still decides': { reading: 'none', expect: 'Sellable', flag: { unlisted: false } },
-  'decimals 0 is a collectible': { accounts: [{ decimals: 0, amount: 1n }], reading: { marketData: 'unlisted', fetchedAt: NOW }, quote: { kind: 'skipped', reason: 'unlisted' }, expect: 'CantSellNow unlisted', flag: { collectible: true } },
   'wrapped SOL is SOL, offered nothing': { accounts: [{ mint: SOL_MINT, isNative: true, decimals: 9, amount: 1_000_000_000n }], expect: 'Sellable', flag: { wrappedSol: true, saleNotHere: null } },
 };
 
@@ -122,8 +139,21 @@ describe('one rule per row', () => {
   it.each(Object.entries(CASES))('%s', (_, c) => {
     const holding = one(c);
     expect(shown(holding)).toBe(c.expect);
-    if (c.reasons) expect(holding.blockedReasons).toEqual(c.reasons);
+    if (c.blocks) expect(holding.transferBlocks).toEqual(c.blocks);
+    if (c.note !== undefined) expect(holding.rentNotes).toEqual(c.note === null ? [] : [c.note]);
     if (c.flag) expect(holding.flags).toMatchObject(c.flag);
+    // "Could sell" counts it exactly when it is Sellable.
+    const { accounts, readings, quotes } = inputs(c);
+    const totals = aggregate({ reading: { accounts, pages: [] }, readings, quotes, solUsd: parseDecimal('100'), coingeckoUnavailable: false, nowMs: NOW });
+    expect(totals.couldSell.count).toBe(holding.status === 'Sellable' ? 1 : 0);
+  });
+
+  it('the planner asks nothing of an unlisted collectible, also when unlisted ones are asked for', () => {
+    const accounts = [account(1, nft), account(2), account(3, nft)];
+    const readings = [unlisted, unlisted, priced('9')];
+    const plan = planQuotes(holdingsOf(accounts).map((h, i) => valueHolding(h, readings[i]!)), { unlisted: true });
+    expect(plan.jobs.map((j) => j.mint)).toEqual([mint(3), mint(2)]);
+    expect(plan.skipped.get(mint(1) as Mint)).toEqual({ kind: 'skipped', reason: 'collectible' });
   });
 
   it('a collectible and wrapped SOL are never in a burn plan', () => {

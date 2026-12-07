@@ -1,0 +1,92 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/onchain/networks/solana/tokens/4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump/info",
+  "query": {},
+  "capturedAt": "2026-12-07T12:22:05.477Z",
+  "script": "test/live/r25.live.test.ts"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "access-control-allow-headers": "Origin, X-Requested-With, Content-Type, Accept, Authorization",
+   "access-control-allow-methods": "POST, PUT, DELETE, GET, OPTIONS",
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "link, per-page, total",
+   "cache-control": "max-age=30, public, must-revalidate, s-maxage=60",
+   "content-type": "application/json; charset=utf-8",
+   "vary": "Accept-Encoding, Origin"
+  },
+  "body": {
+   "data": {
+    "id": "solana_4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump",
+    "type": "token",
+    "attributes": {
+     "address": "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump",
+     "name": "ni hao cat",
+     "symbol": "mihao",
+     "decimals": 6,
+     "image_url": "https://coin-images.coingecko.com/coins/images/102180225/large/g1i6vgqt2s0oe4tclnb3j8zbg8jz.?1794394690",
+     "image": {
+      "thumb": "https://coin-images.coingecko.com/coins/images/102180225/thumb/g1i6vgqt2s0oe4tclnb3j8zbg8jz.?1794394690",
+      "small": "https://coin-images.coingecko.com/coins/images/102180225/small/g1i6vgqt2s0oe4tclnb3j8zbg8jz.?1794394690",
+      "large": "https://coin-images.coingecko.com/coins/images/102180225/large/g1i6vgqt2s0oe4tclnb3j8zbg8jz.?1794394690"
+     },
+     "banner_image_url": null,
+     "coingecko_coin_id": "ni-hao-cat-2",
+     "websites": [
+      "https://mihao.fun"
+     ],
+     "discord_url": null,
+     "farcaster_url": null,
+     "zora_url": null,
+     "telegram_handle": null,
+     "twitter_handle": "iamnihaocat",
+     "description": "you met me at a very chinese time in my life",
+     "gt_score": 85.97402597402598,
+     "gt_score_details": {
+      "pool": 77.143,
+      "transaction": 80,
+      "creation": 100,
+      "info": 100,
+      "holders": 93.75
+     },
+     "gt_verified": true,
+     "categories": [
+      "Pump Fun",
+      "Animal"
+     ],
+     "gt_category_ids": [
+      "pump-fun",
+      "animal"
+     ],
+     "holders": {
+      "count": 49062,
+      "distribution_percentage": {
+       "top_10": "25.6561",
+       "11_20": "9.8519",
+       "21_40": "11.2246",
+       "rest": "53.2674"
+      },
+      "last_updated": "2026-12-07T12:20:32Z"
+     },
+     "mint_authority": "no",
+     "freeze_authority": "no",
+     "is_honeypot": "unknown",
+     "is_nsfw": false,
+     "developer_address": "9tH2zRYdS3X7PEcsPno3GST1EHe8GX8CSNih1pKpamAp",
+     "developer_holding_percentage": "3.41",
+     "launchpad_details": {
+      "graduation_percentage": 100,
+      "completed": true,
+      "completed_at": "2026-10-25T16:43:14.000Z",
+      "migrated_destination_pool_address": "Ho1aSG6WGH1FfXdEHrK2f4Ggt1Hoxo9s5jcLMDqeyeBz"
+     }
+    }
+   }
+  }
+ }
+}

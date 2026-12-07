@@ -6,7 +6,7 @@ import { PRICE_IMPACT_CONFIRM_BPS, THRESHOLDS } from './constants';
 import type { QuoteResult } from './domain';
 import { holdingsOf, valueHolding, UNCHECKED, type MarketReading, type ValuedHolding } from './market';
 import { add, div, floorTo, fromBaseUnits, fromInteger, isZero, lt, mul, parseDecimal, roundHalfUp, sub, sum, ZERO, type Decimal } from './money';
-import { lamportsUsd, movableAccounts, saleNotHere } from './sellable';
+import { effectiveQuote, lamportsUsd, movableAccounts, saleNotHere } from './sellable';
 import type { UntrustedText } from './untrusted-text';
 import type { WalletReading } from './wallet-reading';
 
@@ -128,7 +128,7 @@ function byAddress(a: string, b: string): number {
 const named = (h: ValuedHolding): Named => ({ mint: h.mint, name: h.reading.marketData === 'read' ? h.reading.token.name : null, symbol: h.reading.marketData === 'read' ? h.reading.token.symbol : null });
 
 /** A sale under 3 % below listed is ordinary: no mark is put on it (SPEC 4.2's evidence rule). */
-const ordinary = (row: Pick<GapRow, 'outcome' | 'gapUsd' | 'listedUsd'>): boolean => row.outcome === 'sells' && lt(mul(row.gapUsd, fromInteger(10_000n)), mul(row.listedUsd, fromInteger(BigInt(THRESHOLDS.evidenceGapBps))));
+export const ordinaryGap = (row: Pick<GapRow, 'outcome' | 'gapUsd' | 'listedUsd'>): boolean => row.outcome === 'sells' && lt(mul(row.gapUsd, fromInteger(10_000n)), mul(row.listedUsd, fromInteger(BigInt(THRESHOLDS.evidenceGapBps))));
 
 function marksOf(facts: GapRow['facts'], listedUsd: Decimal, nowMs: number): GapMark[] {
   const marks: GapMark[] = [];
@@ -203,7 +203,7 @@ export function aggregate(input: AggregateInput): Valuation {
       listedCount += 1;
     }
 
-    const quote: QuoteResult = movableRaw === 0n ? { kind: 'skipped', reason: 'cannot-move' } : (input.quotes.get(holding.mint) ?? { kind: 'pending' });
+    const quote = effectiveQuote(holding, input.quotes);
     let noQuoteListed = stuckListed;
     let sellable = 0n;
     let outcome: GapRow['outcome'] | null = null;
@@ -252,7 +252,7 @@ export function aggregate(input: AggregateInput): Valuation {
       const gapUsd = sub(holding.listedValueUsd, sellableUsd);
       if (gapUsd.gt(GAP_FLOOR)) {
         const facts = { reserveUsd: reading.token.totalReserveUsd, volume24hUsd: reading.token.volume24hUsd, lastTradeAt: reading.price?.lastTradeAt ?? null, priceImpact: quote.kind === 'ok' ? quote.priceImpact : null };
-        rows.push({ ...named(holding), listedUsd: holding.listedValueUsd, sellableUsd, gapUsd, outcome, facts, marks: ordinary({ outcome, gapUsd, listedUsd: holding.listedValueUsd }) ? [] : marksOf(facts, holding.listedValueUsd, input.nowMs) });
+        rows.push({ ...named(holding), listedUsd: holding.listedValueUsd, sellableUsd, gapUsd, outcome, facts, marks: ordinaryGap({ outcome, gapUsd, listedUsd: holding.listedValueUsd }) ? [] : marksOf(facts, holding.listedValueUsd, input.nowMs) });
       }
     }
   }

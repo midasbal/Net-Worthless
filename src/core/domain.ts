@@ -107,7 +107,7 @@ export type MarketDataState = 'read' | 'unlisted' | 'unreadable' | 'unchecked';
 
 // ---- quotes ---------------------------------------------------------------------------------------------------
 
-export type SkipReason = 'dust' | 'unlisted' | 'zero-reserve' | 'cannot-move';
+export type SkipReason = 'dust' | 'unlisted' | 'collectible' | 'zero-reserve' | 'cannot-move';
 
 export type QuoteResult =
   | { readonly kind: 'pending' }

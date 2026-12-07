@@ -167,7 +167,7 @@ export const tokenInfoSchema = z
       attributes: z.object({
         address: mintString,
         gt_score: z.number().nullable().optional(),
-        holders: z.object({ count: z.number().int().nonnegative().nullable().optional(), distribution_percentage: z.object({ top_10: optionalDecimal.optional() }).optional() }).nullable().optional(),
+        holders: z.object({ count: z.number().int().nonnegative().nullable().optional(), last_updated: z.string().nullable().optional(), distribution_percentage: z.object({ top_10: optionalDecimal.optional() }).optional() }).nullable().optional(),
         mint_authority: authority,
         freeze_authority: authority,
       }),
@@ -177,6 +177,8 @@ export const tokenInfoSchema = z
     mint: a.address as Mint,
     gtScore: a.gt_score ?? null,
     holderCount: a.holders?.count ?? null,
+    /** When CoinGecko last counted the holders (ISO time); it can be days behind. */
+    holdersAsOf: a.holders?.last_updated ?? null,
     /** Percent of supply held by the top 10 holders. */
     top10SharePercent: a.holders?.distribution_percentage?.top_10 ?? null,
     mintAuthority: a.mint_authority,

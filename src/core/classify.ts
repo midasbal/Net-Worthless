@@ -1,10 +1,11 @@
-// R2.4: classification, stage 1 (SPEC 4.2 and 7; planning/R24_DESIGN.md). Pure: one status for each holding, by ordered rules,
-// from what the chain, CoinGecko and Jupiter said. `NoMarket` is not assigned here: only the burn gate can (R3.5).
+// R2.4: classification, stage 1 (SPEC 4.2 and 7; planning/R24_DESIGN.md, R25_DESIGN.md). Pure: one status for each holding, from
+// the quote that counts for it (`effectiveQuote`, which the totals use too), so a status and "could sell" cannot disagree.
+// `NoMarket` is not assigned here: only the burn gate can (R3.5).
 import type { Mint } from './address';
-import { analyzeAccount, holdingBlockers } from './closability';
-import type { BlockedReason, QuoteResult, Status, TokenAccount } from './domain';
+import { analyzeAccount, rentNote, transferBlocks, type TransferBlock } from './closability';
+import type { QuoteResult, Status, TokenAccount } from './domain';
 import { holdingsOf, valueHolding, UNCHECKED, type MarketReading, type ValuedHolding } from './market';
-import { isDust, movableAccounts, saleNotHere, SOL_MINT, transferFeeOn } from './sellable';
+import { effectiveQuote, movableAccounts, saleNotHere, SOL_MINT, transferFeeOn } from './sellable';
 
 /** Why a holding "can't sell now" or has no quote. The screen must say it: some of these never asked Jupiter. */
 export type StatusReason =
@@ -14,10 +15,10 @@ export type StatusReason =
   | 'not-at-once'
   /** CoinGecko does not list it; it is quoted when the burn step asks. */
   | 'unlisted'
+  /** An unlisted token with no decimals: not valued here (`COLLECTIBLE_ROW`). */
+  | 'collectible'
   /** CoinGecko reports no reserve in any pool; Jupiter was not asked. */
   | 'empty-pool'
-  /** The token cannot be transferred. */
-  | 'cannot-transfer'
   | 'waiting'
   | 'error';
 
@@ -38,9 +39,12 @@ export interface HoldingFlags {
 export interface ClassifiedHolding extends ValuedHolding {
   readonly status: Exclude<Status, 'NoMarket' | 'Empty'>;
   readonly why: StatusReason | null;
-  /** What holds some or all of the balance where it is. */
-  readonly blockedReasons: readonly BlockedReason[];
+  /** What stops some or all of the tokens from moving. */
+  readonly transferBlocks: readonly TransferBlock[];
+  /** Account notes: rent that cannot be recovered, in plain words. */
+  readonly rentNotes: readonly string[];
   readonly flags: HoldingFlags;
+  /** The quote that counts; one the holding is not quotable for is not carried. */
   readonly quote: QuoteResult;
 }
 
@@ -54,50 +58,48 @@ export interface Classification {
 
 type Verdict = Pick<ClassifiedHolding, 'status' | 'why'>;
 
-function verdict(holding: ValuedHolding, movable: boolean, allStuck: boolean, quote: QuoteResult): Verdict {
-  if (allStuck) return { status: 'Blocked', why: null };
-  if (isDust(holding)) return { status: 'Dust', why: null };
-  // Known from the chain alone: no quote could change it.
-  if (!movable) return { status: 'CantSellNow', why: 'cannot-transfer' };
+function verdict(quote: QuoteResult): Verdict {
   switch (quote.kind) {
     case 'ok':
       return { status: 'Sellable', why: null };
     case 'noQuote':
       return { status: 'CantSellNow', why: quote.scope === 'atAnySize' ? 'no-quote' : 'not-at-once' };
-    case 'skipped':
-      if (quote.reason === 'unlisted') return { status: 'CantSellNow', why: 'unlisted' };
-      if (quote.reason === 'zero-reserve') return { status: 'CantSellNow', why: 'empty-pool' };
-      // "dust" and "cannot-move" were decided above from the same facts; a stale skip is simply not answered yet.
-      return { status: 'Unquoted', why: 'waiting' };
     case 'pending':
       return { status: 'Unquoted', why: 'waiting' };
     case 'error':
       return { status: 'Unquoted', why: 'error' };
+    case 'skipped':
+      switch (quote.reason) {
+        case 'cannot-move':
+          return { status: 'Blocked', why: null };
+        case 'dust':
+          return { status: 'Dust', why: null };
+        case 'collectible':
+          return { status: 'CantSellNow', why: 'collectible' };
+        case 'unlisted':
+          return { status: 'CantSellNow', why: 'unlisted' };
+        case 'zero-reserve':
+          return { status: 'CantSellNow', why: 'empty-pool' };
+      }
   }
 }
 
 export function classify(accounts: readonly TokenAccount[], readings: ReadonlyMap<string, MarketReading>, quotes: ReadonlyMap<string, QuoteResult>): Classification {
   const holdings = holdingsOf(accounts).map((held): ClassifiedHolding => {
     const holding = valueHolding(held, readings.get(held.mint) ?? UNCHECKED);
-    const movable = movableAccounts(holding);
-    const blockers = holding.accounts.map(holdingBlockers);
-    const quote = quotes.get(holding.mint) ?? { kind: 'pending' };
+    const quote = effectiveQuote(holding, quotes);
     return {
       ...holding,
-      ...verdict(
-        holding,
-        movable.length > 0,
-        blockers.every((b) => b.length > 0),
-        quote,
-      ),
-      blockedReasons: [...new Set(blockers.flat())],
+      ...verdict(quote),
+      transferBlocks: [...new Set(holding.accounts.flatMap(transferBlocks))],
+      rentNotes: [...new Set(holding.accounts.flatMap((a) => rentNote(a) ?? []))],
       flags: {
         token2022: holding.accounts.some((a) => a.program === 'token-2022'),
         unlisted: holding.marketData === 'unlisted',
         collectible: holding.decimals === 0,
         approximate: transferFeeOn(holding.raw, holding.accounts[0]?.mintExtensions ?? []) > 0n,
         wrappedSol: holding.mint === (SOL_MINT as Mint),
-        saleNotHere: saleNotHere(movable),
+        saleNotHere: saleNotHere(movableAccounts(holding)),
       },
       quote,
     };

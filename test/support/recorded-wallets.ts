@@ -4,7 +4,11 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { createEnrichment } from '@client/enrichment';
+import { aggregate, type Valuation } from '@core/aggregate';
+import type { QuoteResult } from '@core/domain';
 import { holdingsOf, valueHolding, type MarketReading, type ValuedHolding } from '@core/market';
+import { parseDecimal } from '@core/money';
+import { planQuotes } from '@core/sellable';
 
 import { makeApi } from './api';
 import { FIXTURE_ROOT, loadFixture } from './fixtures';
@@ -37,4 +41,27 @@ export async function pricedWallets(): Promise<{ readonly at: number; readonly w
   const t22 = await wallet('t22');
   const many = await wallet('many');
   return { at, wallets: { t22, many, tidy: await wallet('tidy') } };
+}
+
+interface Quoted {
+  mint: string;
+  kind: 'ok' | 'notAtOnce';
+  sellableLamports?: string;
+  priceImpact?: string;
+}
+
+/**
+ * The totals of a recorded wallet once its quoting is over: the R2.2 answers, and an error for every holding that run did not
+ * reach (so no gap row is invented for them).
+ */
+export function finishedValuation(wallet: Awaited<ReturnType<typeof pricedWallets>>['wallets'][WalletId], id: WalletId, nowMs: number): Valuation {
+  const recorded = loadFixture('jupiter', 'r22-quoted-wallets').response.body as { solUsd: string; wallets: Record<WalletId, Quoted[]> };
+  const plan = planQuotes(wallet.valued);
+  const quotes = new Map<string, QuoteResult>(plan.skipped);
+  for (const job of plan.jobs) quotes.set(job.mint, { kind: 'error', transient: true, code: 'timeout' });
+  for (const q of recorded.wallets[id]) {
+    const lamports = BigInt(q.sellableLamports ?? '0') as never;
+    quotes.set(q.mint, q.kind === 'ok' ? { kind: 'ok', sellable: lamports, quotedOut: lamports, priceImpact: q.priceImpact ? parseDecimal(q.priceImpact) : null, quotedAt: nowMs as never, approximate: false } : { kind: 'noQuote', scope: 'atFullSize', part: null, quotedAt: nowMs as never });
+  }
+  return aggregate({ reading: wallet.reading, readings: new Map(wallet.valued.map((h) => [h.mint, h.reading])), quotes, solUsd: parseDecimal(recorded.solUsd), coingeckoUnavailable: false, nowMs });
 }

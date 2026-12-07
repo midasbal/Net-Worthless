@@ -309,6 +309,8 @@ export const PRICING = {
   tokenTtlMs: 30_000,
   solTtlMs: 60_000,
   concurrentBatches: 4,
+  /** Token information is asked for this many gap rows (SPEC 5). */
+  infoRows: 8,
 } as const;
 
 // R1.1 (planning/R11_DESIGN.md c, d): how much of a wallet the reader takes. Beyond the page cap the reading says so and is partial.

@@ -3,11 +3,11 @@
 exports[`the three example wallets, as recorded > counts by status 1`] = `
 {
   "many": {
-    "Blocked": 3,
-    "CantSellNow cannot-transfer": 2,
+    "Blocked": 5,
+    "CantSellNow collectible": 47,
     "CantSellNow empty-pool": 1,
     "CantSellNow not-at-once": 1,
-    "CantSellNow unlisted": 65,
+    "CantSellNow unlisted": 18,
     "Dust": 39,
     "Sellable": 29,
     "Unquoted waiting": 34,
@@ -15,7 +15,8 @@ exports[`the three example wallets, as recorded > counts by status 1`] = `
     "emptyAccounts": 249,
   },
   "t22": {
-    "CantSellNow unlisted": 2,
+    "CantSellNow collectible": 1,
+    "CantSellNow unlisted": 1,
     "Dust": 2,
     "Sellable": 6,
     "blockedAccounts": 0,

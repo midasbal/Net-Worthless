@@ -4,13 +4,14 @@
 // failed refresh leaves the earlier reading with its earlier time. A batch with no answer is "unchecked", never "unlisted".
 import * as z from 'zod/mini';
 
-import { MINT_LIST_MAX, PRICING } from '@core/constants';
+import { API, MINT_LIST_MAX, PRICING } from '@core/constants';
 import type { Clock, Fetch, Random, Sleep } from '@core/io';
 import { priceStatus, UNCHECKED, type MarketReading, type TokenFacts } from '@core/market';
-import { tryParseDecimal, type Decimal } from '@core/money';
+import { lt, parseDecimal, tryParseDecimal, ZERO, type Decimal } from '@core/money';
+import type { InfoReading, RiskFacts } from '@core/token-info';
 import { safeImageUrl, sanitizeTokenName, sanitizeTokenSymbol } from '@core/untrusted-text';
 
-import { createRpcCall, ReadError, type RpcCall } from './account-reader';
+import { createLookup, createRpcCall, ReadError, type RpcCall } from './account-reader';
 import { withRetries } from './simulation-gate';
 
 const decimal = z.nullable(z.string());
@@ -18,10 +19,27 @@ const pool = z.object({ address: z.string(), name: z.string(), createdAt: z.null
 const row = z.object({ mint: z.string(), name: z.string(), symbol: z.string(), decimals: z.number(), imageUrl: z.nullable(z.string()), priceUsd: decimal, totalReserveUsd: decimal, volume24hUsd: decimal, topPools: z.array(pool), lastTradeAt: z.nullable(z.number()) });
 const answer = z.object({ read: z.array(z.unknown()), unreadable: z.array(z.string()), unlisted: z.array(z.string()) });
 const solAnswer = z.object({ result: z.object({ value: z.string() }) });
+const authority = z.enum(['yes', 'no', 'unknown']);
+const infoAnswer = z.object({ mint: z.string(), gtScore: z.nullable(z.number()), holderCount: z.nullable(z.number()), holdersAsOf: z.nullable(z.string()), top10SharePercent: z.nullable(z.string()), mintAuthority: authority, freezeAuthority: authority });
 
 type Row = z.infer<typeof row>;
 
 const optional = (text: string | null): Decimal | null => (text === null ? null : (tryParseDecimal(text) ?? null));
+
+const HUNDRED = parseDecimal('100');
+/** A figure that cannot be right is not shown. */
+function riskFacts(a: z.infer<typeof infoAnswer>): RiskFacts {
+  const share = optional(a.top10SharePercent);
+  const asOf = a.holdersAsOf === null ? Number.NaN : Date.parse(a.holdersAsOf);
+  return {
+    holdersAsOf: Number.isNaN(asOf) ? null : asOf,
+    gtScore: a.gtScore !== null && a.gtScore >= 0 && a.gtScore <= 100 ? a.gtScore : null,
+    holderCount: a.holderCount !== null && Number.isSafeInteger(a.holderCount) && a.holderCount >= 0 ? a.holderCount : null,
+    top10SharePercent: share && !lt(share, ZERO) && !lt(HUNDRED, share) ? share : null,
+    mintAuthority: a.mintAuthority,
+    freezeAuthority: a.freezeAuthority,
+  };
+}
 
 const factsOf = (r: Row): TokenFacts => ({
   name: sanitizeTokenName(r.name),
@@ -69,6 +87,9 @@ export function createEnrichment(deps: EnrichmentDeps) {
   const post: RpcCall = withRetries(createRpcCall({ fetch: deps.fetch, ...origin, path: '/api/cg/tokens' }), deps);
   const cache = new Map<string, Exclude<MarketReading, { marketData: 'unchecked' }>>();
   let sol: SolPrice | null = null;
+  const lookup: RpcCall = withRetries(createLookup({ fetch: deps.fetch, ...origin, path: '/api/cg/token-info' }), deps);
+  const infoKept = new Map<string, Exclude<InfoReading, { state: 'unchecked' }>>();
+  const infoAsked = new Map<string, Promise<InfoReading>>();
 
   /** One batch: the rows by mint, and which mints have a broken row or none. Null when there was no usable answer. */
   async function ask(mints: readonly string[], inactiveSource: boolean, state: { unavailable: boolean }) {
@@ -142,6 +163,45 @@ export function createEnrichment(deps: EnrichmentDeps) {
     return { readings, unavailable: state.unavailable };
   }
 
+  /** One token's information. "None" is an answer and is kept like one; a failure is not kept. */
+  async function askInfo(mint: string, state: { unavailable: boolean }): Promise<InfoReading> {
+    if (state.unavailable) return { state: 'unchecked' };
+    try {
+      const parsed = z.safeParse(infoAnswer, await lookup({ mint }));
+      if (!parsed.success || parsed.data.mint !== mint) return { state: 'unchecked' };
+      const reading = { state: 'read' as const, facts: riskFacts(parsed.data), fetchedAt: deps.clock.now() };
+      infoKept.set(mint, reading);
+      return reading;
+    } catch (error) {
+      if (!(error instanceof ReadError)) throw error;
+      if (error.apiCode === 'coingecko_unavailable') state.unavailable = true;
+      if (error.apiCode !== 'not_found') return { state: 'unchecked' };
+      const reading = { state: 'none' as const, fetchedAt: deps.clock.now() };
+      infoKept.set(mint, reading);
+      return reading;
+    }
+  }
+
+  /** Token information (R2.5), each mint asked once: kept for the route's own cache time, and shared while in flight. */
+  async function info(mints: readonly string[], onProgress?: (readings: ReadonlyMap<string, InfoReading>) => void): Promise<{ readonly readings: ReadonlyMap<string, InfoReading>; readonly unavailable: boolean }> {
+    const state = { unavailable: false };
+    const readings = new Map<string, InfoReading>();
+    await pooled([...new Set(mints)], PRICING.concurrentBatches, async (mint) => {
+      const kept = infoKept.get(mint);
+      if (kept && deps.clock.now() - kept.fetchedAt < API.cacheSeconds.tokenInfo * 1000) readings.set(mint, kept);
+      else {
+        let asked = infoAsked.get(mint);
+        if (!asked) {
+          asked = askInfo(mint, state).finally(() => infoAsked.delete(mint));
+          infoAsked.set(mint, asked);
+        }
+        readings.set(mint, await asked);
+      }
+      onProgress?.(readings);
+    });
+    return { readings, unavailable: state.unavailable };
+  }
+
   /** SOL in USD. A failed refresh returns the earlier one with its time; null if there never was one. */
   async function solPrice(): Promise<SolPrice | null> {
     if (sol && deps.clock.now() - sol.fetchedAt < PRICING.solTtlMs) return sol;
@@ -156,5 +216,5 @@ export function createEnrichment(deps: EnrichmentDeps) {
     return sol;
   }
 
-  return { read, solPrice };
+  return { read, solPrice, info };
 }

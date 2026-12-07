@@ -1,0 +1,31 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/onchain/networks/solana/tokens/HkYhgs4mjTS4GwedGgeXwgcqNeuWceiMuVgPYA2ZZGwN/info",
+  "query": {},
+  "capturedAt": "2026-12-07T12:22:05.462Z",
+  "script": "test/live/r25.live.test.ts"
+ },
+ "response": {
+  "status": 404,
+  "headers": {
+   "access-control-allow-headers": "Origin, X-Requested-With, Content-Type, Accept, Authorization",
+   "access-control-allow-methods": "POST, PUT, DELETE, GET, OPTIONS",
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "link, per-page, total",
+   "cache-control": "max-age=30, public, must-revalidate, s-maxage=60",
+   "content-type": "application/json; charset=utf-8",
+   "vary": "Accept-Encoding, Origin"
+  },
+  "body": {
+   "status": {
+    "timestamp": "2026-12-07T12:22:05.276Z",
+    "error_code": 404,
+    "error_message": "Not found"
+   }
+  }
+ }
+}

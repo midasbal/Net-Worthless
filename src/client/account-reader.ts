@@ -38,33 +38,41 @@ export type RpcCall = (body: Readonly<Record<string, unknown>>) => Promise<unkno
 const errorEnvelope = z.object({ error: z.object({ code: z.string(), retryAfterMs: z.optional(z.number()), rpcCode: z.optional(z.number()) }) });
 const resultEnvelope = z.object({ result: z.unknown() });
 
-/** A caller for one of our POST routes (`/api/rpc` unless told otherwise): returns the `result`, or throws a ReadError. */
+/** One request to one of our own routes: returns the `result`, or throws a ReadError. */
+async function resultOf(fetch: Fetch, url: string, init: RequestInit): Promise<unknown> {
+  let response: Response;
+  let text: string | null;
+  try {
+    response = await fetch(url, init);
+    text = await readCapped(response, READER.maxAnswerBytes);
+  } catch {
+    throw new ReadError('network');
+  }
+  if (text === null) throw new ReadError('bad_answer');
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new ReadError('bad_answer');
+  }
+  if (!response.ok) {
+    const failed = z.safeParse(errorEnvelope, json);
+    throw failed.success ? new ReadError('api_error', failed.data.error.code, failed.data.error) : new ReadError('api_error');
+  }
+  const ok = z.safeParse(resultEnvelope, json);
+  if (!ok.success) throw new ReadError('bad_answer');
+  return ok.data.result;
+}
+
+/** A caller for one of our POST routes (`/api/rpc` unless told otherwise). */
 export function createRpcCall(options: { readonly fetch: Fetch; readonly origin?: string; readonly path?: '/api/rpc' | '/api/send' | '/api/cg/tokens' }): RpcCall {
   const url = `${options.origin ?? ''}${options.path ?? '/api/rpc'}`;
-  return async (body) => {
-    let response: Response;
-    let text: string | null;
-    try {
-      response = await options.fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
-      text = await readCapped(response, READER.maxAnswerBytes);
-    } catch {
-      throw new ReadError('network');
-    }
-    if (text === null) throw new ReadError('bad_answer');
-    let json: unknown;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      throw new ReadError('bad_answer');
-    }
-    if (!response.ok) {
-      const failed = z.safeParse(errorEnvelope, json);
-      throw failed.success ? new ReadError('api_error', failed.data.error.code, failed.data.error) : new ReadError('api_error');
-    }
-    const ok = z.safeParse(resultEnvelope, json);
-    if (!ok.success) throw new ReadError('bad_answer');
-    return ok.data.result;
-  };
+  return (body) => resultOf(options.fetch, url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
+}
+
+/** A caller for one of our GET routes that takes one public key in the query (SPEC A11). */
+export function createLookup(options: { readonly fetch: Fetch; readonly origin?: string; readonly path: '/api/cg/token-info' }): RpcCall {
+  return (query) => resultOf(options.fetch, `${options.origin ?? ''}${options.path}?${new URLSearchParams(query as Record<string, string>)}`, { method: 'GET' });
 }
 
 const wireAccount = z.object({ lamports: z.nullable(z.string()), owner: z.string(), data: z.tuple([z.string(), z.literal('base64')]) });
