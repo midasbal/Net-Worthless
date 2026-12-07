@@ -62,7 +62,8 @@ export function createBurnCheck(deps: BurnCheckDeps) {
       if (accountReasons(holding, wallet.ownerKind).length === 0 && answered) {
         // Asked here for every such holding, also dust and empty pools, which the first screen does not quote.
         const job = { mint, amount: baseUnits(holding.raw), extensions: holding.accounts[0].mintExtensions };
-        const { results } = await deps.quotes.run({ jobs: [job], skipped: new Map() });
+        // Asked every time: a burn cannot rest on an answer given before (the screen's quotes are kept a minute).
+        const { results } = await deps.quotes.run({ jobs: [job], skipped: new Map() }, { fresh: true });
         const result: QuoteResult = results.get(mint) ?? { kind: 'pending' };
         quote = { result, amount: holding.raw };
         // Nothing CoinGecko says could allow burning a program-minted token, so its pools are not read for it.

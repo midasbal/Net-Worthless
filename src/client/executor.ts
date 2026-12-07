@@ -84,6 +84,8 @@ export interface RunReport {
   readonly transactions: readonly TransactionReport[];
   readonly leftOut: readonly LeftOut[];
   readonly explanation: string;
+  /** A burn approval lapsed or no longer matched before the wallet was asked: gate again, never reuse it. */
+  readonly lapsed: boolean;
 }
 
 export interface ResumeReport {
@@ -449,7 +451,8 @@ export function createExecutor(deps: ExecutorDeps) {
   const finished = (owner: string, stage: RunReport['stage'], transactions: readonly TransactionReport[], leftOut: readonly LeftOut[], why: string): RunReport => {
     historyOf(owner).leftOut = leftOut;
     set({ stage, request: null, transactions });
-    return { stage, transactions, leftOut, explanation: stage === 'done' ? why : `${why} ${RUN_TEXT.signAgain}` };
+    const lapsed = leftOut.some((l) => l.reason === RUN_TEXT.checkLapsed) || transactions.some((t) => t.outcome === 'not-signed' && t.explanation === RUN_TEXT.checkLapsed);
+    return { stage, transactions, leftOut, explanation: stage === 'done' ? why : `${why} ${RUN_TEXT.signAgain}`, lapsed };
   };
 
   async function run(viewed: ViewedWallet, burns: readonly GateApproved[], only: ReadonlySet<string> | null): Promise<RunReport> {

@@ -32,13 +32,40 @@ const note = (line: string) => appendFileSync(NOTES, `${line}\n`);
 const used = () => (callCounts() as Record<string, number>)['helius:r41'] ?? 0;
 
 const io = createServerIo('direct', () => undefined);
-const counted = { ...io, fetch: (input: string | URL, init?: RequestInit) => (spend('helius:r41'), io.fetch(input, init)) };
+/** What one upstream request is for, from its own body. Never the URL: the key is in it. */
+function purposeOf(body: { method: string; params: unknown[] }): string {
+  if (body.method === 'getPriorityFeeEstimate') return 'the priority price the plan is built with';
+  if (body.method === 'getMultipleAccounts') return `${(body.params[0] as string[]).length} accounts as they are now`;
+  if (body.method !== 'simulateTransaction') return 'other';
+  const closes = closedAccountsOf(decodeTransaction(fromBase64(body.params[0] as string)));
+  return `simulating ${closes.length} closes from ${closes[0]?.slice(0, 6)}`;
+}
+// Every request that leaves for Helius is written down here, a client's own retry included.
+const counted = {
+  ...io,
+  fetch: async (input: string | URL, init?: RequestInit) => {
+    const number = spend('helius:r41');
+    const body = JSON.parse(String(init?.body)) as { method: string; params: unknown[] };
+    const line = `request ${number}: ${body.method}, ${purposeOf(body)}`;
+    try {
+      const response = await io.fetch(input, init);
+      note(`${line}: HTTP ${response.status}`);
+      return response;
+    } catch (error) {
+      note(`${line}: no response (${(error as Error).name})`);
+      throw error;
+    }
+  },
+};
 const clock = { now: () => Date.now() };
 const unused = createServerIo('framework', () => undefined);
 const routes = createApiRoutes({
   clock,
   limiter: createLimiter(clock),
-  log: () => undefined,
+  // Only what our own route refused or could not serve.
+  log: (line) => {
+    if (line.status !== 200) note(`  route: ${JSON.stringify(line)}`);
+  },
   helius: createHeliusClient({ apiKey: process.env['HELIUS_API_KEY'] ?? '', io: counted }),
   coingecko: createCoinGeckoClient({ apiKey: 'not-used-in-r41', io: unused }),
   jupiterBuild: createJupiterBuildClient({ apiKey: 'not-used-in-r41', io: unused }),

@@ -32,7 +32,8 @@ export function createQuoteScheduler(deps: QuoteSchedulerDeps) {
   /** By mint and amount, with when it was asked. */
   const cache = new Map<string, { readonly result: QuoteResult; readonly at: number }>();
 
-  async function run(plan: QuotePlan, options: { readonly onProgress?: (progress: QuoteProgress) => void; readonly signal?: AbortSignal } = {}): Promise<QuoteProgress> {
+  /** `fresh`: ask Jupiter now (the burn check, R4.2): no cached answer, and an earlier one does not stand in for an error. */
+  async function run(plan: QuotePlan, options: { readonly onProgress?: (progress: QuoteProgress) => void; readonly signal?: AbortSignal; readonly fresh?: boolean } = {}): Promise<QuoteProgress> {
     const results = new Map<Mint, QuoteResult>(plan.skipped);
     for (const job of plan.jobs) results.set(job.mint, { kind: 'pending' });
     let done = 0;
@@ -84,7 +85,7 @@ export function createQuoteScheduler(deps: QuoteSchedulerDeps) {
     for (let next = queue.shift(); next && !stopped(); next = queue.shift()) {
       const { job, again } = next;
       const key = `${job.mint}:${job.amount}`;
-      const known = cache.get(key);
+      const known = options.fresh ? undefined : cache.get(key);
       if (known && deps.clock.now() - known.at < MARKET_RECORD.quoteCacheMs) results.set(job.mint, known.result);
       else {
         try {

@@ -29,6 +29,9 @@ export interface Token {
   skipsHarvest?: boolean;
   /** The program refuses to close it with this code, though a read shows nothing wrong. */
   refuses?: number;
+  /** A classic mint of its own instead of the plain one, and who may mint it. */
+  mint?: string;
+  mintAuthority?: string;
 }
 
 export const FEE_MINT = addressFrom(12);
@@ -48,9 +51,11 @@ export function chain(tokens: Record<number, Token>, options: { owner?: string; 
     if (address === RENT_SYSVAR) return wire('Sysvar1111111111111111111111111111111111111', 1_009_200n, SYSVAR);
     if (address === PLAIN_MINT) return wire(TOKEN, 1_461_600n, mintBytes({ decimals: 6 }));
     if (address === FEE_MINT) return wire(TOKEN_2022, 1_461_600n, mintBytes({ decimals: 6, extensions: [EXT.transferFeeConfig()] }));
+    const own = [...state.values()].find((t) => t.mint === address);
+    if (own) return wire(TOKEN, 1_461_600n, mintBytes({ decimals: 6, ...(own.mintAuthority ? { mintAuthority: own.mintAuthority } : {}) }));
     for (const [n, t] of state) {
       if (account(n) !== address) continue;
-      const data = tokenAccountBytes({ mint: isFee(t) ? FEE_MINT : PLAIN_MINT, owner: OWNER_OF, amount: t.amount ?? 0n, ...(t.frozen ? { state: 'frozen' as const } : {}), ...(isFee(t) ? { extensions: [EXT.transferFeeAmount(t.withheld ?? 0n)] } : {}) });
+      const data = tokenAccountBytes({ mint: t.mint ?? (isFee(t) ? FEE_MINT : PLAIN_MINT), owner: OWNER_OF, amount: t.amount ?? 0n, ...(t.frozen ? { state: 'frozen' as const } : {}), ...(isFee(t) ? { extensions: [EXT.transferFeeAmount(t.withheld ?? 0n)] } : {}) });
       return wire(isFee(t) ? TOKEN_2022 : TOKEN, RENT, data);
     }
     return null;

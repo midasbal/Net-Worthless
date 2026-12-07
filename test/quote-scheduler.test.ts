@@ -209,6 +209,17 @@ describe('pace, progress and age', () => {
     expect(w.asked.length).toBeGreaterThan(1);
     expect(results(done, 1)[0]).toMatchObject({ kind: 'ok', sellable: 42n, quotedAt: T0 });
   });
+
+  it('for a burn (fresh) asks again at once, and an error is never covered by the earlier "no quote"', async () => {
+    let down = false;
+    const w = world(() => (down ? { status: 500 } : none));
+    const plan = planQuotes([holding(1)]);
+    await w.scheduler.run(plan);
+    await w.scheduler.run(plan, { fresh: true });
+    expect(w.asked).toHaveLength(2);
+    down = true;
+    expect(kinds(await w.scheduler.run(plan, { fresh: true }), 1)).toEqual(['error']);
+  });
 });
 
 describe('what may count towards a burn (SPEC 6)', () => {
