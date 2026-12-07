@@ -57,9 +57,10 @@ const sale = z.strictObject({
 });
 
 export const sendInput = z.discriminatedUnion('purpose', [
-  z.strictObject({ purpose: z.literal('close'), user: address, transaction: base64Transaction, plan: closePlan }),
-  z.strictObject({ purpose: z.literal('burn-close'), user: address, transaction: base64Transaction, plan: closePlan }),
-  z.strictObject({ purpose: z.literal('swap'), user: address, transaction: base64Transaction, sale }),
+  // `prepared` is the unsigned transaction the client handed to the wallet; `transaction` is what came back signed.
+  z.strictObject({ purpose: z.literal('close'), user: address, transaction: base64Transaction, prepared: base64Transaction, plan: closePlan }),
+  z.strictObject({ purpose: z.literal('burn-close'), user: address, transaction: base64Transaction, prepared: base64Transaction, plan: closePlan }),
+  z.strictObject({ purpose: z.literal('swap'), user: address, transaction: base64Transaction, prepared: base64Transaction, sale }),
 ]);
 export type SendInput = z.output<typeof sendInput>;
 

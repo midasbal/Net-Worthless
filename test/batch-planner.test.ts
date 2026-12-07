@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ReadError, type RpcCall } from '@client/account-reader';
 import { checkPlan, priorityEstimate } from '@client/plan-check';
-import { planBatches, planBatchesInSteps, priorityPrice, type BatchPlan, type PlannedTransaction } from '@core/batch-planner';
+import { planBatches, planBatchesInSteps, priorityPrice, raisedUnitLimit, type BatchPlan, type PlannedTransaction } from '@core/batch-planner';
 import { analyzeAccount } from '@core/closability';
 import { API, BATCH, PRIORITY_FEE_CAP_LAMPORTS, PROGRAM_IDS } from '@core/constants';
 import type { TokenAccount, TokenProgramKind } from '@core/domain';
@@ -100,8 +100,8 @@ function holds(t: PlannedTransaction): void {
 }
 
 describe('packing', () => {
-  it('by count: 24 closes, 10 burn+close pairs', () => {
-    expect(sizes(plan(many(50)).closes)).toEqual([24, 24, 2]);
+  it('closes are limited by bytes (17 of one program in 900), burn+closes of one mint by their count of 10', () => {
+    expect(sizes(plan(many(50)).closes)).toEqual([17, 17, 16]);
     const funded = many(25, () => ({ amount: 5n }));
     const p = plan(funded, { burns: funded });
     expect(sizes(p.burns)).toEqual([10, 10, 5]);
@@ -109,15 +109,15 @@ describe('packing', () => {
     all(p).forEach(holds);
   });
 
-  it('SPL and Token-2022 share a transaction, 24 at the byte limit', () => {
+  it('SPL and Token-2022 share a transaction, 16 at the byte limit (each program is another address)', () => {
     const p = plan(many(24, (i) => ({ program: i % 2 ? 'token' : 'token-2022' })));
-    expect(sizes(p.closes)).toEqual([24]);
+    expect(sizes(p.closes)).toEqual([16, 8]);
     all(p).forEach(holds);
   });
 
-  it('by bytes: accounts with a fee mint each fill a transaction at 12', () => {
+  it('by bytes: accounts with a fee mint each fill a transaction at 8', () => {
     const p = plan(many(30, (i) => ({ feeMint: i })));
-    expect(sizes(p.closes)).toEqual([12, 12, 6]);
+    expect(sizes(p.closes)).toEqual([8, 8, 8, 6]);
     all(p).forEach(holds);
   });
 
@@ -131,7 +131,7 @@ describe('packing', () => {
 
   it('a fee group too big for one transaction is split, and nothing is lost', () => {
     const p = plan(many(40, () => ({ feeMint: 1 })));
-    expect(sizes(p.closes)).toEqual([23, 17]);
+    expect(sizes(p.closes)).toEqual([15, 15, 10]);
     expect(p.totals.accounts).toBe(40);
     all(p).forEach(holds);
   });
@@ -173,13 +173,13 @@ describe('order, determinism, waves', () => {
     expect(p.closes.slice(1).flatMap((t) => t.accounts).every((a) => (a.lamports as bigint) <= poorestOfFirst)).toBe(true);
     // The burn returns more than any close and still comes after them: closes destroy nothing.
     expect(p.burns[0]?.netLamports).toBeGreaterThan(nets[0] as bigint);
-    expect(p.waves.flat().map((t) => t.purpose)).toEqual(['close', 'close', 'close', 'burn-close']);
+    expect(p.waves.flat().map((t) => t.purpose)).toEqual(['close', 'close', 'close', 'close', 'close', 'burn-close']);
   });
 
   it('cuts waves of at most eight that never mix closes and burns', () => {
     const funded = many(5, () => ({ amount: 1n }), 500);
     const p = plan([...many(24 * 9), ...funded], { burns: funded });
-    expect(p.waves.map((w) => w.length)).toEqual([8, 1, 1]);
+    expect(p.waves.map((w) => w.length)).toEqual([8, 5, 1]);
     expect(p.waves.every((w) => new Set(w.map((t) => t.purpose)).size === 1)).toBe(true);
   });
 });
@@ -187,16 +187,21 @@ describe('order, determinism, waves', () => {
 describe('fees and net amounts', () => {
   it('uses the estimate under the cap, the cap above it (and says so), and nothing without an estimate', () => {
     expect(priorityPrice(1_234.2, 10_000)).toEqual({ microLamportsPerUnit: 1_235n, slower: false });
-    expect(priorityPrice(5_000_000, 10_000)).toEqual({ microLamportsPerUnit: 5_000_000n, slower: false }); // exactly 50,000 lamports
-    expect(priorityPrice(5_000_001, 10_000)).toEqual({ microLamportsPerUnit: 5_000_000n, slower: true });
+    // A wallet may raise 10,000 units to 24,380 (+14,380, the one raise reported), so the cap is held there and not at 10,000.
+    expect(priorityPrice(2_050_861, 10_000)).toEqual({ microLamportsPerUnit: 2_050_861n, slower: false });
+    expect(priorityPrice(2_050_862, 10_000)).toEqual({ microLamportsPerUnit: 2_050_861n, slower: true });
     for (const none of [null, Number.NaN, -1]) expect(priorityPrice(none, 10_000)).toEqual({ microLamportsPerUnit: 0n, slower: true });
 
     const capped = plan(many(30), { estimate: 1e12 });
-    expect(capped.closes.every((t) => t.slower && t.feeLamports - 5_000n <= 50_000n && t.feeLamports - 5_000n > 49_000n)).toBe(true);
+    expect(capped.closes.every((t) => t.slower && t.maxFeeLamports - 5_000n <= 50_000n && t.maxFeeLamports - 5_000n > 49_000n && t.feeLamports < t.maxFeeLamports)).toBe(true);
     expect(capped.notices).toEqual([expect.stringMatching(/may take longer to land: the network is asking for a higher priority fee/)]);
     expect(plan(many(2), { estimate: null }).notices).toEqual([expect.stringMatching(/could not be estimated.*may take longer/)]);
     expect(plan(many(2)).notices).toEqual([]);
     all(capped).forEach(holds);
+  });
+
+  it('leaves room for a raised limit: the same ratio or the same difference as reported, whichever is more', () => {
+    expect([raisedUnitLimit(20_000), raisedUnitLimit(5_000), raisedUnitLimit(100_000), raisedUnitLimit(1_000_000)]).toEqual([34_380, 19_380, 171_900, 1_400_000]);
   });
 
   it('totals are the sums, and rent is the lamports of the accounts closed', () => {
@@ -266,7 +271,8 @@ describe('every planned transaction, for any wallet', () => {
     { requiredKeys: ['amount'] },
   );
 
-  it('is within every limit and passes verifyClosePlan; no account twice, none forgotten', () => {
+  // A hundred wallets of up to 70 accounts assemble thousands of transactions: a few seconds, more on a loaded machine.
+  it('is within every limit and passes verifyClosePlan; no account twice, none forgotten', { timeout: 30_000 }, () => {
     fc.assert(
       fc.property(fc.array(spec, { maxLength: 70 }), fc.option(fc.double({ min: 0, max: 1e12, noNaN: true }), { nil: null }), (specs, estimate) => {
         const accounts = specs.map((s, i) => account(i, s));

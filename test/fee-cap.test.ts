@@ -66,11 +66,11 @@ describe('the relay guard', () => {
     const sent = api.upstreamCalls.filter((c) => (c.body ?? '').includes('"sendTransaction"')).length;
     return { status: response.status, reasons: (await jsonOf(response)).error?.reasons, sent };
   };
-  const signed = (bytes: Uint8Array) => toBase64(signWith('one', bytes));
-  const closeBody = (price: bigint) => ({ purpose: 'close', user: SIGNER, transaction: signed(closeBytes(SIGNER, price)), plan: { closes: [{ account: addressFrom(10), program: 'token' }], burns: [] } });
+  const signed = (bytes: Uint8Array) => ({ transaction: toBase64(signWith('one', bytes)), prepared: toBase64(bytes) });
+  const closeBody = (price: bigint) => ({ purpose: 'close', user: SIGNER, ...signed(closeBytes(SIGNER, price)), plan: { closes: [{ account: addressFrom(10), program: 'token' }], burns: [] } });
   const saleBody = (price: bigint) => {
     const terms = swapKit.saleTerms();
-    return { purpose: 'swap', user: SIGNER, transaction: signed(saleBytes(SIGNER, price)), sale: { inputAccount: terms.inputAccount, inputMint: terms.inputMint, requestedAmount: terms.requestedAmount.toString(), minimumReceived: terms.minimumReceived.toString() } };
+    return { purpose: 'swap', user: SIGNER, ...signed(saleBytes(SIGNER, price)), sale: { inputAccount: terms.inputAccount, inputMint: terms.inputMint, requestedAmount: terms.requestedAmount.toString(), minimumReceived: terms.minimumReceived.toString() } };
   };
 
   it.each([

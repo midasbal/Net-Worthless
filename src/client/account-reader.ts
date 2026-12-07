@@ -12,7 +12,8 @@ import { readCapped } from '@core/http';
 import type { Clock, Fetch } from '@core/io';
 import { tryParseU64 } from '@core/money';
 import { bytesOfAddress, fromBase64 } from '@core/solana';
-import { buildWalletReading, mintsOf, type PageInfo, type RawChainAccount, type WalletReading } from '@core/wallet-reading';
+import { runPausing } from '@core/steps';
+import { ACCOUNTS_PER_STEP, mintSteps, readingSteps, type PageInfo, type RawChainAccount, type ReadingProgress, type WalletReading } from '@core/wallet-reading';
 
 export type ReadErrorCode = 'invalid_address' | 'api_error' | 'network' | 'bad_answer';
 
@@ -91,7 +92,7 @@ const compareBytes = (a: Uint8Array, b: Uint8Array): number => {
   return 0;
 };
 
-async function readPages(owner: string, program: TokenProgramKind, rpc: RpcCall): Promise<{ accounts: { program: TokenProgramKind; pubkey: string; chain: RawChainAccount }[]; page: PageInfo }> {
+async function readPages(owner: string, program: TokenProgramKind, rpc: RpcCall, pause: () => Promise<void>): Promise<{ accounts: { program: TokenProgramKind; pubkey: string; chain: RawChainAccount }[]; page: PageInfo }> {
   const accounts: { program: TokenProgramKind; pubkey: string; chain: RawChainAccount }[] = [];
   const slots: number[] = [];
   let key: string | null = null;
@@ -106,7 +107,8 @@ async function readPages(owner: string, program: TokenProgramKind, rpc: RpcCall)
     pages += 1;
     slots.push(answer.context.slot);
     const before: Uint8Array | null = highest;
-    for (const entry of answer.value.accounts) {
+    for (const [n, entry] of answer.value.accounts.entries()) {
+      if (n % ACCOUNTS_PER_STEP === 0) await pause();
       if (!isAddress(entry.pubkey)) throw new ReadError('bad_answer');
       const bytes = bytesOfAddress(entry.pubkey);
       if (before !== null && compareBytes(bytes, before) <= 0) outOfOrder = true;
@@ -131,14 +133,27 @@ async function pool<T>(tasks: readonly (() => Promise<T>)[], limit: number): Pro
   return results;
 }
 
+export interface ReadDeps {
+  readonly rpc: RpcCall;
+  readonly clock: Clock;
+  /** A turn for the page between steps of decoding a large wallet (`yieldToBrowser`); without it the work runs straight through. */
+  readonly pause?: () => Promise<void>;
+  /** Told the accounts read so far while paging, then how many are classified. */
+  readonly onProgress?: (progress: ReadingProgress) => void;
+}
+
+const noPause = (): Promise<void> => Promise.resolve();
+
 /** Reads and classifies every token account of `owner`, and the wallet's own SOL balance. Throws ReadError. */
-export async function readWallet(owner: string, deps: { readonly rpc: RpcCall; readonly clock: Clock }): Promise<WalletReading> {
+export async function readWallet(owner: string, deps: ReadDeps): Promise<WalletReading> {
   if (!isAddress(owner)) throw new ReadError('invalid_address');
   const { rpc } = deps;
-  const sets = await Promise.all((['token', 'token-2022'] as const).map((program) => readPages(owner, program, rpc)));
+  const pause = deps.pause ?? noPause;
+  const sets = await Promise.all((['token', 'token-2022'] as const).map((program) => readPages(owner, program, rpc, pause)));
   const tokenAccounts = sets.flatMap((s) => s.accounts);
+  deps.onProgress?.({ done: 0, total: tokenAccounts.length });
 
-  const wanted = [owner, ...mintsOf(tokenAccounts)];
+  const wanted = [owner, ...(await runPausing(mintSteps(tokenAccounts), pause))];
   const chunks: string[][] = [];
   for (let i = 0; i < wanted.length; i += READER.addressesPerRead) chunks.push(wanted.slice(i, i + READER.addressesPerRead));
   const answers = await pool(
@@ -150,10 +165,17 @@ export async function readWallet(owner: string, deps: { readonly rpc: RpcCall; r
     return a.value;
   });
   const mints = new Map<string, RawChainAccount | null>();
-  rows.forEach((row, i) => {
+  for (const [i, row] of rows.entries()) {
+    if (i % ACCOUNTS_PER_STEP === 0) await pause();
     if (i > 0) mints.set(wanted[i] as string, row === null ? null : toChain(row));
-  });
+  }
   const first = rows[0] ?? null;
-  return buildWalletReading({ owner, ownerAccount: first === null ? null : toChain(first), tokenAccounts, mints, pages: sets.map((s) => s.page), nowMs: deps.clock.now() });
+  const reading = await runPausing(
+    readingSteps({ owner, ownerAccount: first === null ? null : toChain(first), tokenAccounts, mints, pages: sets.map((s) => s.page), nowMs: deps.clock.now() }),
+    pause,
+    deps.onProgress,
+  );
+  deps.onProgress?.({ done: tokenAccounts.length, total: tokenAccounts.length });
+  return reading;
 }
 

@@ -35,8 +35,10 @@ export type Funding =
   | { readonly kind: 'needs-sol'; readonly shortfallLamports: bigint; readonly feeLamports: bigint; readonly rentMinimumLamports: bigint };
 
 export function fundingFor(wave: readonly PlannedTransaction[], balance: bigint, rentMinimum: bigint): Funding {
-  if (wave.every((t) => covers(balance, t.feeLamports, rentMinimum))) return { kind: 'covered' };
-  const affordable = wave.find((t) => covers(balance, t.feeLamports, rentMinimum));
+  // The fee that must be there is the one after a wallet has had its say about the compute limit.
+  const payable = (t: PlannedTransaction): boolean => covers(balance, t.maxFeeLamports, rentMinimum);
+  if (wave.every(payable)) return { kind: 'covered' };
+  const affordable = wave.find(payable);
   if (affordable) return { kind: 'bootstrap', transaction: affordable };
   // Without a priority fee only the signature is paid: slower to land, but it lowers what the user has to find.
   const first = wave[0] as PlannedTransaction;

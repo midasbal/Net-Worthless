@@ -81,15 +81,15 @@ describe('builders and decoder', () => {
 });
 
 describe('policy: closes and burns must match the consented plan', () => {
-  it('accepts a close batch of 24 mixed-program accounts and a burn+close batch of 10 pairs, within the planning size', () => {
+  it('accepts a close batch of 24 mixed-program accounts and a burn+close batch of 10 pairs (the policy limit is the network size)', () => {
     const closes = Array.from({ length: 24 }, (_, n) => close(n, { program: n % 2 === 0 ? 'token' : 'token-2022' }));
     const p = plan(Array.from({ length: 24 }, (_, n): [number, Program] => [n, n % 2 === 0 ? 'token' : 'token-2022']));
     const a = assemble([setComputeUnitLimit(100_000), setComputeUnitPrice(1000n), ...closes]);
-    expect(a.size).toBeLessThanOrEqual(BATCH.planningLimitBytes);
-    expect(verifyTransaction(decodeTransaction(a.bytes), closeOptions(p, { maxBytes: BATCH.planningLimitBytes }))).toEqual({ ok: true });
+    expect(a.size).toBeLessThanOrEqual(BATCH.maxTransactionBytes);
+    expect(verifyTransaction(decodeTransaction(a.bytes), closeOptions(p, { maxBytes: BATCH.maxTransactionBytes }))).toEqual({ ok: true });
     const pairs = Array.from({ length: 10 }, (_, n) => [burn(n), close(n)]).flat();
     const pp = plan(Array.from({ length: 10 }, (_, n) => n), Array.from({ length: 10 }, (_, n): [number, bigint, number] => [n, 5n, 6]));
-    expect(checkClose([setComputeUnitLimit(100_000), ...pairs], pp, { purpose: 'burn-close', maxBytes: BATCH.planningLimitBytes })).toEqual({ ok: true });
+    expect(checkClose([setComputeUnitLimit(100_000), ...pairs], pp, { purpose: 'burn-close', maxBytes: BATCH.maxTransactionBytes })).toEqual({ ok: true });
   });
 
   it('allows a harvest only when the plan names it', () => {
@@ -346,7 +346,7 @@ describe('packed batches', () => {
   const addresses = fc.uint8Array({ minLength: 32, maxLength: 32 }).map(base58Of32Bytes);
   const program = fc.constantFrom<Program>('token', 'token-2022');
 
-  it('property: batches within the caps stay inside the planning size and pass the policy', () => {
+  it('property: batches within the caps stay inside the network size and pass the policy', () => {
     fc.assert(
       fc.property(
         fc.uniqueArray(fc.record({ account: addresses, mint: addresses, program, decimals: fc.integer({ min: 0, max: 18 }), amount: fc.bigInt({ min: 1n, max: 18_446_744_073_709_551_615n }) }), { minLength: 1, maxLength: BATCH.maxClosesPerTransaction, selector: (i) => i.account }),
@@ -364,8 +364,8 @@ describe('packed batches', () => {
             burns: withBurn ? used.map((i) => approved({ account: i.account, mint: i.mint, rawAmount: i.amount, decimals: i.decimals, program: i.program })) : [],
           });
           const assembled = assemble(instructions);
-          expect(assembled.size).toBeLessThanOrEqual(BATCH.planningLimitBytes);
-          expect(verifyTransaction(decodeTransaction(assembled.bytes), closeOptions(consented, { purpose: withBurn ? 'burn-close' : 'close', maxBytes: BATCH.planningLimitBytes }))).toEqual({ ok: true });
+          expect(assembled.size).toBeLessThanOrEqual(BATCH.maxTransactionBytes);
+          expect(verifyTransaction(decodeTransaction(assembled.bytes), closeOptions(consented, { purpose: withBurn ? 'burn-close' : 'close', maxBytes: BATCH.maxTransactionBytes }))).toEqual({ ok: true });
         },
       ),
     );

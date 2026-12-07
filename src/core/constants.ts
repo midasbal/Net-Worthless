@@ -42,8 +42,11 @@ export const BATCH = {
   maxBurnClosePairsPerTransaction: 10,
   /** Hard ceiling for a serialised transaction: the network maximum, also the relay guard's ceiling. */
   maxTransactionBytes: 1232,
-  /** Size limit our own builds plan to (SPEC 9). Initial value; R1.4 may adjust it with measured evidence. */
-  planningLimitBytes: 1200,
+  /**
+   * Size limit our own builds plan to (SPEC 9): 332 bytes are left under the network maximum for what a wallet may add before
+   * signing (WALLET_SIGNING.md). A signed transaction is checked against the maximum. R1.10 may relax it on evidence.
+   */
+  planningLimitBytes: 900,
   maxReplansPerRun: 2,
   /** Compute-unit limit is this ratio of the simulated units (6/5 = 1.2), capped for swaps. */
   computeLimitRatio: { numerator: 6, denominator: 5 },
@@ -53,6 +56,20 @@ export const BATCH = {
   /** SetLoadedAccountsDataSizeLimit of a close or burn: three times the 1.4 MB measured, nearly all of it the Token-2022 program. */
   loadedAccountsDataLimitBytes: 4_194_304,
 } as const;
+
+// Lighthouse, the assertion program a wallet may add to what it signs. Its deployed bytes are frozen (no upgrade authority) and
+// match the verified build; instruction order from `programs/lighthouse/src/instruction.rs` at 90ac9750 of
+// https://github.com/Jac0xb/lighthouse. The discriminator is the first data byte: 0 MemoryWrite and 1 MemoryClose write and move
+// lamports; 2 to 17 are `Assert...`. 16 (merkle tree) is left out: it calls another program with accounts.
+export const LIGHTHOUSE: { readonly programId: string; readonly readOnlyAssertions: readonly number[] } = {
+  programId: 'L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95',
+  readOnlyAssertions: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17],
+};
+
+// A wallet may raise the compute-unit limit before signing (it keeps the price, so the fee rises). The largest raise reported is
+// 20,000 to 34,380 units in a Chrome Phantom session (https://github.com/x402-foundation/x402/issues/4437, cited in
+// planning/WALLET_SIGNING.md). One observation: R1.10 measures it on our own transactions.
+export const WALLET_LIMIT_RAISE = { from: 20_000, to: 34_380 } as const;
 
 // R1.4: compute-unit allowances per instruction, about twice the most seen in live simulations (planning/R14_DESIGN.md).
 export const COMPUTE_UNIT_ALLOWANCE = {

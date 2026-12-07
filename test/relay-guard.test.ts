@@ -31,10 +31,12 @@ const planBody = (user: string, closes: number[], burns: number[] = []) => ({
   harvests: [],
   user,
 });
-const closeRequest = (user: string, bytes: Uint8Array, closes: number[], burns: number[] = []) => {
+/** The bytes as they were before the wallet signed: the signature slot empty again. */
+const unsign = (bytes: Uint8Array): Uint8Array => (bytes[0] === 1 && bytes.length > 65 ? Uint8Array.from(bytes).fill(0, 1, 65) : bytes);
+const closeRequest = (user: string, bytes: Uint8Array, closes: number[], burns: number[] = [], prepared: Uint8Array = unsign(bytes)) => {
   const { user: _user, ...plan } = planBody(user, closes, burns);
   void _user;
-  return { purpose: burns.length > 0 ? 'burn-close' : 'close', user, transaction: toBase64(bytes), plan };
+  return { purpose: burns.length > 0 ? 'burn-close' : 'close', user, transaction: toBase64(bytes), prepared: toBase64(prepared), plan };
 };
 const post = (body: unknown, ip = '203.0.113.7') => request('POST', '/api/send', body, { ip });
 /** The recorded Jupiter sale for SIGNER (the recorded taker replaced by it), optionally mutated, signed with RFC 8032 vector one. */
@@ -46,7 +48,7 @@ function signedSale(mutate: (list: readonly InstructionSpec[]) => InstructionSpe
   const sale = { inputAccount: sourceAccount, inputMint: terms.inputMint, requestedAmount: terms.requestedAmount.toString(), minimumReceived: terms.minimumReceived.toString() };
   // A mutation that makes another account a required signer cannot be signed by one key: the signature step stops it.
   const signable = unsigned[0] === 1;
-  return { signable, tables: body.addressesByLookupTableAddress, request: { purpose: 'swap', user: SIGNER, transaction: toBase64(signable ? signWith('one', unsigned) : unsigned), sale } };
+  return { signable, tables: body.addressesByLookupTableAddress, request: { purpose: 'swap', user: SIGNER, transaction: toBase64(signable ? signWith('one', unsigned) : unsigned), prepared: toBase64(unsigned), sale } };
 }
 
 /** The status and our reason codes of an answer, read once. */
@@ -103,7 +105,7 @@ describe('the signature', () => {
     expect(await reasons(other)).toEqual(['signer_not_user']);
     const two = fixtureStep('jupiter', 'order-with-taker').response.body as { transaction: string };
     const { sale } = { sale: { inputAccount: addressFrom(5), inputMint: { address: MINT, token2022: false, transferHookProgram: null, unknownExtension: false }, requestedAmount: '1', minimumReceived: '1' } };
-    const got = await outcome(await api.routes.send(post({ purpose: 'swap', user: SIGNER, transaction: two.transaction, sale })));
+    const got = await outcome(await api.routes.send(post({ purpose: 'swap', user: SIGNER, transaction: two.transaction, prepared: two.transaction, sale })));
     expect(got.status).toBe(422);
     expect(got.reasons).toHaveLength(1);
     expect(sends(api.upstreamCalls)).toHaveLength(0);
@@ -125,6 +127,7 @@ describe('every crafted case of R0.6 is rejected by the production relay: real s
         purpose: c.purpose ?? 'close',
         user: SIGNER,
         transaction: toBase64(signable ? signWith('one', unsigned) : unsigned),
+        prepared: toBase64(unsigned),
         plan: {
           closes: c.plan.closes,
           burns: c.plan.burns.map((b) => ({ account: b.account, mint: b.mint, rawAmount: b.rawAmount.toString(), decimals: b.decimals, program: b.program })),
@@ -163,7 +166,7 @@ describe('size, tables, pacing', () => {
     expect([got.status, got.reasons]).toEqual([422, ['transaction_too_large']]);
     for (const transaction of ['A'.repeat(API.maxTransactionBase64Chars + 4), 'not base64 !!', '']) {
       const { plan } = closeRequest(SIGNER, new Uint8Array(10), [1]);
-      expect((await api.routes.send(post({ purpose: 'close', user: SIGNER, transaction, plan }))).status, transaction.slice(0, 12)).toBe(400);
+      expect((await api.routes.send(post({ purpose: 'close', user: SIGNER, transaction, prepared: transaction, plan }))).status, transaction.slice(0, 12)).toBe(400);
     }
     expect(api.upstreamCalls).toHaveLength(0);
   });

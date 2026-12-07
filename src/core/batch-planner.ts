@@ -5,10 +5,11 @@
 import type { Address } from './address';
 import { analyzeAccount } from './closability';
 import { closeTransaction, CloseTransactionError, computeBudgetInstructions, PLACEHOLDER_BLOCKHASH, type CloseTransaction } from './close-transaction';
-import { API, BATCH, COMPUTE_UNIT_ALLOWANCE, PRIORITY_FEE_CAP_LAMPORTS } from './constants';
+import { API, BATCH, COMPUTE_UNIT_ALLOWANCE, PRIORITY_FEE_CAP_LAMPORTS, WALLET_LIMIT_RAISE } from './constants';
 import type { EpochMs, TokenAccount } from './domain';
 import type { GateApproved } from './gate';
-import { assembleV0, decodeTransaction, feeLamportsOf, type ClosePlan, type InstructionSpec } from './solana';
+import { assembleV0, decodeTransaction, feeLamportsOf, priorityFeeLamports, type ClosePlan, type InstructionSpec } from './solana';
+import { runPausing, runToEnd } from './steps';
 import type { WalletReading } from './wallet-reading';
 
 export interface PlannedTransaction {
@@ -25,6 +26,8 @@ export interface PlannedTransaction {
   readonly microLamportsPerUnit: bigint;
   /** The signature fee and the priority fee. */
   readonly feeLamports: bigint;
+  /** The fee if a wallet raises the compute-unit limit as far as `raisedUnitLimit` before signing: what the funds rule reserves. */
+  readonly maxFeeLamports: bigint;
   /** The lamports of the accounts it closes. */
   readonly rentLamports: bigint;
   readonly netLamports: bigint;
@@ -52,10 +55,22 @@ export interface BatchPlan {
 const SLOWER_NOTICE = 'Some transactions may take longer to land: the network is asking for a higher priority fee than this app pays.';
 const NO_ESTIMATE_NOTICE = 'The priority fee could not be estimated, so none is added; transactions may take longer to land.';
 
-/** The price to set: the network's estimate, but never so high that the priority fee passes the cap (rounded down to stay under it). */
+/**
+ * The highest limit a wallet is expected to leave on a transaction we built with `units`. A guard's cost is added, but the one
+ * report gives a single before and after, so both the same ratio and the same difference are allowed for.
+ */
+export function raisedUnitLimit(units: number): number {
+  const { from, to } = WALLET_LIMIT_RAISE;
+  return Math.min(Math.max(Math.ceil((units * to) / from), units + (to - from)), BATCH.maxSwapComputeUnits);
+}
+
+/**
+ * The price to set: the network's estimate, but never so high that the priority fee could pass the cap, even after a wallet has
+ * raised the limit (rounded down to stay under it).
+ */
 export function priorityPrice(estimate: number | null, units: number): { readonly microLamportsPerUnit: bigint; readonly slower: boolean } {
   if (estimate === null || !Number.isFinite(estimate) || estimate < 0) return { microLamportsPerUnit: 0n, slower: true };
-  const cap = (BigInt(PRIORITY_FEE_CAP_LAMPORTS.closeOrBurn) * 1_000_000n) / BigInt(units);
+  const cap = (BigInt(PRIORITY_FEE_CAP_LAMPORTS.closeOrBurn) * 1_000_000n) / BigInt(raisedUnitLimit(units));
   const asked = BigInt(Math.ceil(estimate));
   return asked > cap ? { microLamportsPerUnit: cap, slower: true } : { microLamportsPerUnit: asked, slower: false };
 }
@@ -76,7 +91,8 @@ function finish(user: string, purpose: 'close' | 'burn-close', accounts: readonl
   const assembled = assembleV0({ feePayer: user, blockhash: PLACEHOLDER_BLOCKHASH, lastValidBlockHeight: 0n, instructions });
   const feeLamports = feeLamportsOf(decodeTransaction(assembled.bytes)); // the same reading of the fee as the delta check's
   const rentLamports = accounts.reduce((n, a) => n + (a.lamports ?? 0n), 0n);
-  return { purpose, user, accounts, instructions, plan, size: assembled.size, computeUnitLimit: units, microLamportsPerUnit, feeLamports, rentLamports, netLamports: rentLamports - feeLamports, slower };
+  const maxFeeLamports = feeLamports + priorityFeeLamports(microLamportsPerUnit, BigInt(raisedUnitLimit(units))) - priorityFeeLamports(microLamportsPerUnit, BigInt(units));
+  return { purpose, user, accounts, instructions, plan, size: assembled.size, computeUnitLimit: units, microLamportsPerUnit, feeLamports, maxFeeLamports, rentLamports, netLamports: rentLamports - feeLamports, slower };
 }
 
 /** The same transaction with another compute-unit limit (its price follows the cap again). */
@@ -157,12 +173,23 @@ function* pack(user: string, accounts: readonly TokenAccount[], burns: ReadonlyM
 
   let next = 0;
   let b = 0;
+  // How many accounts the last transaction came to hold. The next almost always holds the same, so that is tried first and then
+  // one more or fewer: the byte limit binds well before the count, and counting down from 24 assembled many that never fit.
+  let usual: number = cap;
   for (; next < singles.length; b += 1) {
     const bin = bins[b] ?? (bins[bins.push({ accounts: [], refused: 0 }) - 1] as (typeof bins)[number]);
-    let take = Math.min(cap - bin.accounts.length, singles.length - next);
-    while (take > 0 && !(yield* fits([...bin.accounts, ...singles.slice(next, next + take)]))) take -= 1;
+    const room = Math.min(cap - bin.accounts.length, singles.length - next);
+    const offered = (n: number) => [...bin.accounts, ...singles.slice(next, next + n)];
+    let take = Math.max(0, Math.min(room, usual - bin.accounts.length));
+    if (take === 0 || (yield* fits(offered(take)))) {
+      while (take < room && (yield* fits(offered(take + 1)))) take += 1;
+    } else {
+      do take -= 1;
+      while (take > 0 && !(yield* fits(offered(take))));
+    }
     bin.accounts.push(...singles.slice(next, next + take));
     next += take;
+    usual = bin.accounts.length;
     yield bin.accounts;
   }
   for (const bin of bins.slice(b)) yield bin.accounts; // fee transactions the singles never reached
@@ -239,27 +266,17 @@ function* planSteps(input: PlanInput): Generator<PlanProgress, BatchPlan, void> 
   };
 }
 
-export function planBatches(input: PlanInput): BatchPlan {
-  const steps = planSteps(input);
-  let step = steps.next();
-  while (!step.done) step = steps.next();
-  return step.value;
-}
+export const planBatches = (input: PlanInput): BatchPlan => runToEnd(planSteps(input));
 
 /**
  * The same plan, made in steps so that a large wallet never freezes the page: `pause` is awaited between steps (a turn for the
  * browser, injected), and `onProgress` is told each time more accounts are in finished transactions.
  */
-export async function planBatchesInSteps(input: PlanInput, host: { readonly pause: () => Promise<void>; readonly onProgress?: (progress: PlanProgress) => void }): Promise<BatchPlan> {
-  const steps = planSteps(input);
+export function planBatchesInSteps(input: PlanInput, host: { readonly pause: () => Promise<void>; readonly onProgress?: (progress: PlanProgress) => void }): Promise<BatchPlan> {
   let reported = -1;
-  for (;;) {
-    const step = steps.next();
-    if (step.done) return step.value;
-    if (step.value.done !== reported) {
-      reported = step.value.done;
-      host.onProgress?.(step.value);
-    }
-    await host.pause();
-  }
+  return runPausing(planSteps(input), host.pause, (progress) => {
+    if (progress.done === reported) return;
+    reported = progress.done;
+    host.onProgress?.(progress);
+  });
 }

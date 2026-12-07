@@ -95,17 +95,19 @@ describe('size and the relay with many fee mints', () => {
   const ownMint = (i: number) => addressFrom(500 + i);
   const sizeWithBudget = (t: CloseTransaction) => assemble([setComputeUnitLimit(200_000), setComputeUnitPrice(1n), ...t.instructions]).size;
 
-  it('bytes limit a harvest batch before the count of 24: 12 accounts with their own fee mints, 23 sharing one', () => {
-    expect(sizeWithBudget(group(12, ownMint))).toBeLessThanOrEqual(BATCH.planningLimitBytes);
-    expect(() => group(13, ownMint)).toThrow(expect.objectContaining({ code: 'too-large' }));
-    expect(sizeWithBudget(group(23, () => FEE_MINT))).toBeLessThanOrEqual(BATCH.planningLimitBytes);
-    expect(() => group(24, () => FEE_MINT)).toThrow(expect.objectContaining({ code: 'too-large' }));
-    expect(closeTransaction(USER, Array.from({ length: BATCH.maxClosesPerTransaction }, (_, i) => account(i))).instructions).toHaveLength(24); // no harvest: the full 24 fit
+  it('bytes limit a batch long before the count of 24: 17 plain closes, 15 sharing a fee mint, 8 with a fee mint each', () => {
+    const plain = (n: number) => closeTransaction(USER, Array.from({ length: n }, (_, i) => account(i)));
+    for (const [fits, build] of [[17, plain], [15, (n: number) => group(n, () => FEE_MINT)], [8, (n: number) => group(n, ownMint)]] as const) {
+      expect(sizeWithBudget(build(fits))).toBeLessThanOrEqual(BATCH.planningLimitBytes);
+      expect(() => build(fits + 1)).toThrow(expect.objectContaining({ code: 'too-large' }));
+    }
   });
 
-  it('the relay takes a plan with more harvests than the burn-pair cap', () => {
-    const t = group(11, ownMint);
-    const body = { purpose: 'close', user: USER, transaction: assemble(t.instructions).base64, plan: { closes: t.plan.closes, burns: [], harvests: t.plan.harvests } };
+  it('the relay takes a plan with more harvests than the burn-pair cap (a transaction within the network size can hold them)', () => {
+    const closes = Array.from({ length: 11 }, (_, i) => ({ account: addressFrom(100 + i), program: 'token-2022' }));
+    const harvests = closes.map((c, i) => ({ mint: addressFrom(500 + i), sources: [c.account] }));
+    const t = group(1, ownMint);
+    const body = { purpose: 'close', user: USER, transaction: assemble(t.instructions).base64, prepared: assemble(t.instructions).base64, plan: { closes, burns: [], harvests } };
     expect(sendInput.safeParse(body).success).toBe(true);
   });
 });

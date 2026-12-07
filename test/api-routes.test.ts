@@ -467,7 +467,7 @@ describe('error hygiene', () => {
 
   it.each(['A', 'AA', 'AAA', 'AAAAA', 'AAAA=', 'AA=A', '====', 'AA==AA==', 'AAAA AAAA', 'AA-_', 'é==é', 'AAAA\u0000', 'AAAA\n'])('a malformed base64 transaction %j is a 400, never a 500, on send and on simulate', async (text) => {
     const { routes, upstreamCalls } = makeApi({ helius: () => hel('rpc-getbalance') });
-    const send = await routes.send(request('POST', '/api/send', { purpose: 'close', user: WALLET, transaction: text, plan: { closes: [{ account: WALLET, program: 'token' }], burns: [] } }));
+    const send = await routes.send(request('POST', '/api/send', { purpose: 'close', user: WALLET, transaction: text, prepared: text, plan: { closes: [{ account: WALLET, program: 'token' }], burns: [] } }));
     const simulate = await routes.rpc(request('POST', '/api/rpc', { method: 'simulateTransaction', transaction: text }));
     expect([send.status, (await jsonOf(send)).error?.code, simulate.status, (await jsonOf(simulate)).error?.code]).toEqual([400, 'bad_request', 400, 'bad_request']);
     expect(upstreamCalls).toHaveLength(0);

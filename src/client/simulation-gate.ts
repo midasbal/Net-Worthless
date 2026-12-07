@@ -109,7 +109,7 @@ export async function prepareNextWave(owner: string, deps: GateDeps, options: Ga
 
   try {
     for (;;) {
-      const reading = await readWallet(owner, { rpc, clock: deps.clock });
+      const reading = await readWallet(owner, { rpc, clock: deps.clock, pause: deps.pause });
       for (const b of blamed) leftOut.set(b.account, reasonFor(b, reading));
       blamed = [];
       const estimate = await priorityEstimate(rpc, [owner, ...reading.accounts.slice(0, 19).map((a) => a.address)]);
@@ -140,7 +140,7 @@ export async function prepareNextWave(owner: string, deps: GateDeps, options: Ga
         if (funds.kind !== 'bootstrap') return { kind: 'ready', plan, wave: checked, bootstrap: false, notices: plan.notices, ...common() };
         // The order is only right if what the first one leaves behind pays for any of the others.
         const after = checked[0]?.walletAfter ?? 0n;
-        if (!plan.waves.flat().every((t) => covers(after, t.feeLamports, rentMinimum))) return stop('unexpected', 'the first transaction would not pay for the rest');
+        if (!plan.waves.flat().every((t) => covers(after, t.maxFeeLamports, rentMinimum))) return stop('unexpected', 'the first transaction would not pay for the rest');
         const slower = funds.transaction.microLamportsPerUnit === 0n && funds.transaction.slower;
         return { kind: 'ready', plan, wave: checked, bootstrap: true, notices: [BOOTSTRAP_NOTICE, ...(slower ? ['The first transaction carries no priority fee and may take longer to land.'] : plan.notices)], ...common() };
       }

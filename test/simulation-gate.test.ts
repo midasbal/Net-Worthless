@@ -235,33 +235,34 @@ describe('what stops it', () => {
 });
 
 describe('low SOL', () => {
-  // 24 closes and 2 closes: at 1,000,000 micro-lamports a unit the fees are 12,650 and 6,050 lamports.
+  // 17 closes and 9 closes. At 1,000,000 micro-lamports a unit the fees are 10,550 and 8,150 lamports; with the limit raised as
+  // far as a wallet is allowed for, 24,930 and 22,530: those are what the wallet must hold.
   const wallet = (balance: bigint) => chain(empties(26), { balance, estimate: 1_000_000 });
 
   it('covered: the whole wave', async () => {
-    const r = await gate(wallet(MINIMUM + 12_650n));
+    const r = await gate(wallet(MINIMUM + 24_930n));
     expect(r).toMatchObject({ kind: 'ready', bootstrap: false });
     expect(r.kind === 'ready' && r.wave).toHaveLength(2);
   });
 
   it('bootstrap: one affordable transaction alone, and the rest once its rent is in the wallet', async () => {
-    const c = wallet(MINIMUM + 6_050n);
+    const c = wallet(MINIMUM + 22_530n);
     const first = await gate(c);
     expect(first).toMatchObject({ kind: 'ready', bootstrap: true });
     if (first.kind !== 'ready') return;
-    expect(first.wave.map((x) => x.transaction.feeLamports)).toEqual([6_050n]);
+    expect(first.wave.map((x) => [x.transaction.feeLamports, x.transaction.maxFeeLamports])).toEqual([[8_150n, 22_530n]]);
     expect(first.notices[0]).toMatch(/one transaction goes first/);
     c.confirm(first);
     const second = await gate(c);
     expect(second).toMatchObject({ kind: 'ready', bootstrap: false });
-    expect(planned(second)).toHaveLength(24);
+    expect(planned(second)).toHaveLength(17);
   });
 
   it('below the priority fee: the first one goes without it', async () => {
     const r = await gate(wallet(MINIMUM + 5_000n));
     expect(r).toMatchObject({ kind: 'ready', bootstrap: true });
     if (r.kind !== 'ready') return;
-    expect(r.wave.map((x) => [x.transaction.feeLamports, x.transaction.accounts.length])).toEqual([[5_000n, 24]]);
+    expect(r.wave.map((x) => [x.transaction.feeLamports, x.transaction.accounts.length])).toEqual([[5_000n, 17]]);
     expect(r.notices[1]).toMatch(/no priority fee/);
   });
 

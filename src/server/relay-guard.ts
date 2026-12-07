@@ -6,9 +6,10 @@
 // our Helius key and budget relay only transactions this app could have built, signed by the key that pays for them, of
 // bounded size, at the pace the provider allows. It is an abuse control, and it says so in the answer it gives.
 //
-// Order, stopping at the first class of failure: size -> decode (with every lookup table read from the CHAIN through our RPC,
-// never from the caller) -> exactly one valid signature of the user over the message -> the R0.6 policy for the purpose with
-// the terms the client sent -> the send itself (one a second, preflight on).
+// Order, stopping at the first class of failure: size -> decode both transactions (with every lookup table read from the CHAIN
+// through our RPC, never from the caller) -> exactly one valid signature of the user over the signed message -> the R0.6 policy for
+// the purpose, with the terms the client sent, on the PREPARED transaction -> the signed one differs from it only as a wallet may
+// (`checkSignedAgainstPrepared`, the client's own comparison) -> the send itself (one a second, preflight on).
 import 'server-only';
 
 import { API, BATCH } from '@core/constants';
@@ -16,6 +17,7 @@ import { address, mint } from '@core/address';
 import { baseUnits, parseU64 } from '@core/money';
 import {
   ADDRESS_LOOKUP_TABLE_PROGRAM,
+  checkSignedAgainstPrepared,
   clientTerms,
   decodeTransaction,
   DecodeError,
@@ -56,11 +58,11 @@ function saleOf(input: Extract<SendInput, { purpose: 'swap' }>) {
   return clientTerms(terms);
 }
 
-/** Decodes the transaction; a lookup table it names is read from the chain, and a table that cannot be read rejects it. */
-async function decodeWithChainTables(bytes: Uint8Array, deps: RelayDeps): Promise<DecodedTransaction> {
-  const first = decodeTransaction(bytes);
-  if (first.lookupReferences.length === 0) return first;
-  const tables = [...new Set(first.lookupReferences.map((r) => r.table))];
+/** Decodes the transactions; a lookup table either names is read from the chain, and a table that cannot be read rejects them. */
+async function decodeWithChainTables(all: readonly Uint8Array[], deps: RelayDeps): Promise<DecodedTransaction[]> {
+  const first = all.map((bytes) => decodeTransaction(bytes));
+  const tables = [...new Set(first.flatMap((t) => t.lookupReferences.map((r) => r.table)))];
+  if (tables.length === 0) return first;
   if (tables.length > API.maxLookupTablesRead) throw new ApiError('rejected', { reasons: ['too_many_lookup_tables'] });
   const accounts = await deps.readAccounts(tables);
   let chain: ChainLookupTables;
@@ -76,17 +78,19 @@ async function decodeWithChainTables(bytes: Uint8Array, deps: RelayDeps): Promis
     if (error instanceof LookupTableError) throw new ApiError('rejected', { reasons: ['lookup_table_unreadable'] });
     throw error;
   }
-  return decodeTransaction(bytes, chain);
+  return all.map((bytes) => decodeTransaction(bytes, chain));
 }
 
 /** Runs every step and sends. Throws `ApiError('rejected', { reasons })` with our own fixed reason codes, or the send's UpstreamError. */
 export async function relayTransaction(input: SendInput, deps: RelayDeps): Promise<{ signature: string }> {
   const { bytes, canonical } = transactionBytes(input.transaction);
-  if (bytes.length > BATCH.maxTransactionBytes) throw new ApiError('rejected', { reasons: ['transaction_too_large'] });
+  const prepared = transactionBytes(input.prepared).bytes;
+  if (bytes.length > BATCH.maxTransactionBytes || prepared.length > BATCH.maxTransactionBytes) throw new ApiError('rejected', { reasons: ['transaction_too_large'] });
 
-  let decoded: DecodedTransaction;
+  let signed: DecodedTransaction;
+  let ours: DecodedTransaction;
   try {
-    decoded = await decodeWithChainTables(bytes, deps);
+    [signed, ours] = (await decodeWithChainTables([bytes, prepared], deps)) as [DecodedTransaction, DecodedTransaction];
   } catch (error) {
     if (error instanceof DecodeError) throw new ApiError('rejected', { reasons: ['undecodable'] });
     throw error;
@@ -95,8 +99,10 @@ export async function relayTransaction(input: SendInput, deps: RelayDeps): Promi
   const problem = await signatureProblem(bytes, input.user);
   if (problem !== null) throw new ApiError('rejected', { reasons: [problem] });
 
-  const verdict = input.purpose === 'swap' ? verifyForRelay(decoded, { purpose: 'swap', user: input.user, sale: saleOf(input) }) : verifyForRelay(decoded, { purpose: input.purpose, user: input.user, plan: planOf(input) });
+  const verdict = input.purpose === 'swap' ? verifyForRelay(ours, { purpose: 'swap', user: input.user, sale: saleOf(input) }) : verifyForRelay(ours, { purpose: input.purpose, user: input.user, plan: planOf(input) });
   if (!verdict.ok) throw new ApiError('rejected', { reasons: [...new Set(verdict.violations.map((v) => v.code))] });
+  const changes = checkSignedAgainstPrepared(ours, signed, input.purpose);
+  if (!changes.ok) throw new ApiError('rejected', { reasons: [...new Set(changes.violations.map((v) => v.code))] });
 
   // What was verified is what is sent: the canonical encoding of the decoded bytes, never the client's string.
   return { signature: await deps.send(canonical) };

@@ -4,6 +4,7 @@ import { address, mint, type Address } from './address';
 import type { AccountCondition, AccountFlag, DisplayAmount, EmptyBlockedReason, EpochMs, TokenAccount, TokenProgramKind, UnreadableReason } from './domain';
 import { baseUnits, lamports, type Lamports } from './money';
 import { decodeMintData, decodeTokenAccountData, tokenProgramOf, type AccountExtensionData, type DecodeFailure, type MintExtensionData, type RawMint } from './solana';
+import { runToEnd } from './steps';
 import { displayAmount } from './ui-amount';
 import { PROGRAM_IDS } from './constants';
 
@@ -209,15 +210,26 @@ export function countAccounts(accounts: readonly TokenAccount[]): ReadingCounts 
   };
 }
 
+/** How many accounts are worked on between two places where the page may be given a turn. */
+export const ACCOUNTS_PER_STEP = 250;
+
+/** Accounts classified, of the accounts read. */
+export interface ReadingProgress {
+  readonly done: number;
+  readonly total: number;
+}
+
 /** The distinct mint addresses of a set of raw token accounts, in first-seen order (what must be read next). Accounts that do not decode have none. */
-export function mintsOf(accounts: readonly { readonly program: TokenProgramKind; readonly chain: RawChainAccount }[]): string[] {
+export function* mintSteps(accounts: readonly { readonly program: TokenProgramKind; readonly chain: RawChainAccount }[]): Generator<ReadingProgress, string[], void> {
   const seen = new Set<string>();
-  for (const { program, chain } of accounts) {
+  for (const [n, { program, chain }] of accounts.entries()) {
+    if (n % ACCOUNTS_PER_STEP === 0) yield { done: 0, total: accounts.length };
     const decoded = decodeTokenAccountData(chain.data, program);
     if (decoded.ok) seen.add(decoded.value.mint);
   }
   return [...seen];
 }
+export const mintsOf = (accounts: readonly { readonly program: TokenProgramKind; readonly chain: RawChainAccount }[]): string[] => runToEnd(mintSteps(accounts));
 
 export interface ReadingInput {
   readonly owner: string;
@@ -235,8 +247,8 @@ const TRUNCATION_TEXT: Record<TokenProgramKind, string> = {
   'token-2022': 'This wallet has more than the maximum Token-2022 accounts this app reads. It shows the first ones; the rest are neither shown nor counted.',
 };
 
-/** Builds the reading of a wallet from what the RPC returned. */
-export function buildWalletReading(input: ReadingInput): WalletReading {
+/** Builds the reading of a wallet from what the RPC returned, in steps. */
+export function* readingSteps(input: ReadingInput): Generator<ReadingProgress, WalletReading, void> {
   const { nowMs } = input;
   const mintCache = new Map<string, MintRead>();
   const mintRead = (mintAddress: string): MintRead => {
@@ -262,7 +274,8 @@ export function buildWalletReading(input: ReadingInput): WalletReading {
   const seen = new Set<string>();
   let duplicates = 0;
   const accounts: TokenAccount[] = [];
-  for (const entry of input.tokenAccounts) {
+  for (const [n, entry] of input.tokenAccounts.entries()) {
+    if (n % ACCOUNTS_PER_STEP === 0) yield { done: n, total: input.tokenAccounts.length };
     if (seen.has(entry.pubkey)) {
       duplicates += 1;
       continue;
@@ -296,3 +309,6 @@ export function buildWalletReading(input: ReadingInput): WalletReading {
     notices,
   };
 }
+
+/** The same, without stopping. */
+export const buildWalletReading = (input: ReadingInput): WalletReading => runToEnd(readingSteps(input));
