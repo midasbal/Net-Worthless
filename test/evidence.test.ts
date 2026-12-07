@@ -106,7 +106,7 @@ const account = (patch: Record<string, unknown> = {}): TokenAccount =>
   ({
     ...{ address: mint(100), program: 'token', mint: mint(1), owner: mint(999), amount: 1_000_000n, decimals: 6, lamports: 2_000_000n },
     ...{ delegate: null, delegatedAmount: null, closeAuthority: null, frozen: false, isNative: false, condition: { kind: 'holding' }, explanation: '' },
-    ...{ flags: [], accountExtensions: [], mintExtensions: [], mintAuthorities: { mint: false, freeze: true }, display: null },
+    ...{ flags: [], accountExtensions: [], mintExtensions: [], mintAuthorities: { mint: false, freeze: true, mintByProgram: false }, display: null },
     ...patch,
   }) as unknown as TokenAccount;
 const priced = (usd: string, reserve = '5000'): MarketReading => ({

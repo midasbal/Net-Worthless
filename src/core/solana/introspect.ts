@@ -4,7 +4,7 @@
 import { PROGRAM_IDS } from '../constants';
 import type { DecodedInstruction, DecodedTransaction } from './types';
 
-const BASE_FEE_LAMPORTS_PER_SIGNATURE = 5_000n;
+export const BASE_FEE_LAMPORTS_PER_SIGNATURE = 5_000n;
 const MICRO_LAMPORTS_PER_LAMPORT = 1_000_000n;
 const DEFAULT_UNITS_PER_INSTRUCTION = 200_000;
 const MAX_UNITS = 1_400_000;

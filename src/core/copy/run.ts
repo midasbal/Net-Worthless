@@ -11,6 +11,7 @@ export const OUTCOME_TEXT = {
 
 export const RUN_TEXT = {
   heldReason: 'An earlier transaction for it may still land.',
+  checkLapsed: 'The burn check ran out or no longer matches, so nothing was burned for it. Check it again.',
   notRecorded: 'This browser could not keep a record of the sale, so it was not sent.',
   noNetwork: 'The network could not be reached. Nothing more was asked of your wallet.',
   /** Ends every run that did not finish. */

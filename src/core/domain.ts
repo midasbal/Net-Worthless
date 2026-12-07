@@ -89,7 +89,7 @@ export interface TokenAccount {
   readonly accountExtensions: readonly AccountExtensionData[];
   readonly mintExtensions: readonly MintExtensionData[];
   /** Whether the mint has these authorities, as read from the chain; null when the mint was not read. */
-  readonly mintAuthorities: { readonly mint: boolean; readonly freeze: boolean } | null;
+  readonly mintAuthorities: { readonly mint: boolean; readonly freeze: boolean; /** The mint authority is a program's address (off the curve). */ readonly mintByProgram: boolean } | null;
   readonly display: DisplayAmount | null;
 }
 

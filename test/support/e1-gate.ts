@@ -1,5 +1,6 @@
 // The research sample E1 as the burn gate sees it: one burnable account per token, CoinGecko's recorded pools, candles and
-// last-trade time, and Jupiter refusing (test-input: the research did not ask it about most of them).
+// last-trade time, and Jupiter refusing (test-input: the research did not ask it about most of them). Who can mint each token is
+// taken from the recorded wallets where `programMintedMints` is used; otherwise nobody's program (test-input).
 import type { TokenAccount } from '@core/domain';
 import { evaluateBurn, type GateVerdict } from '@core/gate/evaluator';
 import { holdingsOf, valueHolding, type MarketReading } from '@core/market';
@@ -8,6 +9,7 @@ import { marketFacts, type PoolRef } from '@core/market-record';
 import { fromJsonDouble, parseDecimal } from '@core/money';
 
 import { loadFixture } from './fixtures';
+import { readRecorded } from './reader';
 import { addressFrom } from './token-bytes';
 
 export interface Sample {
@@ -22,11 +24,18 @@ const fixture = loadFixture('coingecko', 'e1-markets');
 export const E1 = (fixture.response.body as { tokens: Sample[] }).tokens;
 export const E1_AT = Date.parse(fixture.provenance.capturedAt);
 
-export const burnableAccount = (mint: string, n = 0, amount = 1_000_000n, decimals = 6): TokenAccount =>
+/** The mints of the recorded wallets that a program can mint (29 of E1's 37 mints are in those recordings). */
+export async function programMintedMints(): Promise<ReadonlySet<string>> {
+  const found = new Set<string>();
+  for (const id of ['many', 'tidy', 't22'] as const) for (const a of (await readRecorded(id)).reading.accounts) if (a.mint && a.mintAuthorities?.mintByProgram) found.add(a.mint);
+  return found;
+}
+
+export const burnableAccount = (mint: string, n = 0, amount = 1_000_000n, decimals = 6, mintByProgram = false): TokenAccount =>
   ({
     ...{ address: addressFrom(5_000 + n), program: 'token', mint, owner: addressFrom(900), amount, decimals, lamports: 2_039_280n },
     ...{ delegate: null, delegatedAmount: null, closeAuthority: null, frozen: false, isNative: false, condition: { kind: 'holding' }, explanation: '' },
-    ...{ flags: [], accountExtensions: [], mintExtensions: [], mintAuthorities: null, display: null },
+    ...{ flags: [], accountExtensions: [], mintExtensions: [], mintAuthorities: { mint: mintByProgram, freeze: false, mintByProgram }, display: null },
   }) as unknown as TokenAccount;
 
 /** CoinGecko's pricing answer for a sample token: no row for one with no pool, else an old price with its last-trade time. */

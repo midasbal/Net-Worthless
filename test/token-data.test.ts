@@ -1,10 +1,14 @@
 // R1.1: token accounts and mints decoded from raw bytes written independently (test/support/token-bytes.ts), the recorded mints of a
 // real wallet, and every way the bytes can be wrong. An extension the app does not know is `unknown`, never dropped.
+// eslint-disable-next-line no-restricted-imports -- a program-derived address made by the library, to test the check against
+import { address as kitAddress, getProgramDerivedAddress } from '@solana/kit';
 import { describe, expect, it } from 'vitest';
 
+import { PROGRAM_IDS } from '@core/constants';
 import { decodeMintData, decodeTokenAccountData, tokenProgramOf } from '@core/solana';
 
 import { loadFixture } from './support/fixtures';
+import { signerAddress } from './support/signing';
 import { addressFrom, EXT, f64, mintBytes, TOKEN, TOKEN_2022, tlv, tokenAccountBytes, u16, u64, ZERO_KEY } from './support/token-bytes';
 
 const MINT = addressFrom(1);
@@ -95,8 +99,20 @@ describe('token accounts: Token-2022 extensions, each', () => {
 
 describe('mints: the base layout and every tracked extension', () => {
   it('reads decimals, supply and both authorities; a mint without a freeze authority has none', () => {
-    expect(decodeMintData(mintBytes({ decimals: 9, supply: 18_446_744_073_709_551_615n, mintAuthority: AUTH, freezeAuthority: HOOK }), 'token')).toEqual({ ok: true, value: { program: 'token', mintAuthority: AUTH, supply: 18_446_744_073_709_551_615n, decimals: 9, freezeAuthority: HOOK, extensions: [] } });
+    expect(decodeMintData(mintBytes({ decimals: 9, supply: 18_446_744_073_709_551_615n, mintAuthority: AUTH, freezeAuthority: HOOK }), 'token')).toEqual({ ok: true, value: { program: 'token', mintAuthority: AUTH, mintByProgram: expect.any(Boolean), supply: 18_446_744_073_709_551_615n, decimals: 9, freezeAuthority: HOOK, extensions: [] } });
     expect(decodeMintData(mintBytes({ decimals: 0 }), 'token')).toMatchObject({ ok: true, value: { mintAuthority: null, freezeAuthority: null, decimals: 0 } });
+  });
+
+  it('says whether a program can mint: off the curve yes, a keypair\u2019s public key or a revoked authority no', async () => {
+    // On the curve: the public keys of the RFC 8032 test vectors. Off it: Raydium AMM v4's authority (checked on chain, R4.1)
+    // and an address derived here from a program.
+    const [derived] = await getProgramDerivedAddress({ programAddress: kitAddress(PROGRAM_IDS.token), seeds: ['net worthless test'] });
+    const byProgram = (mintAuthority?: string) => {
+      const decoded = decodeMintData(mintBytes({ decimals: 6, ...(mintAuthority ? { mintAuthority } : {}) }), 'token');
+      return decoded.ok && decoded.value.mintByProgram;
+    };
+    expect([signerAddress('one'), signerAddress('two'), undefined].map(byProgram)).toEqual([false, false, false]);
+    expect(['5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1', derived].map(byProgram)).toEqual([true, true]);
   });
 
   it.each([

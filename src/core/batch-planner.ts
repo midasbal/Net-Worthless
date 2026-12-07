@@ -36,7 +36,7 @@ export interface PlannedTransaction {
   readonly slower: boolean;
 }
 
-export type ExclusionReason = 'blocked' | 'kept' | 'burn-not-approved' | 'costs-more-than-it-returns' | 'wallet-not-signable' | 'failed-simulation';
+export type ExclusionReason = 'blocked' | 'kept' | 'burn-not-approved' | 'costs-more-than-it-returns' | 'wallet-not-signable' | 'failed-simulation' | 'not-offered';
 
 export interface BatchPlan {
   readonly closes: readonly PlannedTransaction[];
@@ -204,6 +204,8 @@ export interface PlanInput {
   readonly priorityEstimate: number | null;
   /** Accounts the simulation gate found failing in this run (R1.5): planned around, not into. */
   readonly leaveOut?: ReadonlySet<string>;
+  /** When given, no account outside it is planned: what the caller offers, or what the user agreed to (R4.1). */
+  readonly only?: ReadonlySet<string>;
 }
 
 function* planSteps(input: PlanInput): Generator<PlanProgress, BatchPlan, void> {
@@ -221,6 +223,7 @@ function* planSteps(input: PlanInput): Generator<PlanProgress, BatchPlan, void> 
     const out = (reason: ExclusionReason) => excluded.push({ account: account.address, reason });
     // A never-funded wallet is planned like any other: whether it can pay the fee is the gate's question (R1.5).
     if (reading.ownerKind === 'program-owned') out('wallet-not-signable');
+    else if (input.only && !input.only.has(account.address)) out('not-offered');
     else if (input.leaveOut?.has(account.address)) out('failed-simulation');
     else if (closability.kind === 'close') toClose.push(account);
     else if (closability.kind === 'burn-close') {

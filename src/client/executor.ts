@@ -4,7 +4,7 @@
 // is signed over an account (or, for a sale, a mint) whose earlier signature is unresolved. Sentences are provisional copy.
 import * as z from 'zod/mini';
 
-import { type PlannedTransaction } from '@core/batch-planner';
+import type { BatchPlan, PlannedTransaction } from '@core/batch-planner';
 import { lastValidHeightOfSigned, mayResend, observe, type Settlement, type SignatureStatus } from '@core/confirmation';
 import { API, BATCH, EXECUTION, LIGHTHOUSE, UPSTREAM } from '@core/constants';
 import { backoffMs } from '@core/flow';
@@ -40,11 +40,15 @@ export interface Job {
   readonly prepare: (recent: Recent) => Recent & { readonly bytes: Uint8Array };
   /** The `plan` or `sale` that `/api/send` judges it by. */
   readonly terms: Readonly<Record<string, unknown>>;
+  /** When the first of its burn approvals lapses (epoch ms): from then the wallet is not asked. */
+  readonly expiresAt?: number;
   readonly tables?: ChainLookupTables;
 }
 
-export function jobOf(t: PlannedTransaction): Job {
+export function jobOf(t: PlannedTransaction, burns: readonly GateApproved[] = []): Job {
+  const lapses = burns.filter((b) => t.plan.burns.some((x) => x.account === b.account)).map((b) => b.expiresAt);
   return {
+    ...(lapses.length > 0 ? { expiresAt: Math.min(...lapses) } : {}),
     purpose: t.purpose,
     accounts: t.plan.closes.map((c) => c.account),
     prepare: (recent) => ({ ...recent, bytes: assembleV0({ feePayer: t.user, blockhash: recent.blockhash, lastValidBlockHeight: BigInt(recent.lastValidBlockHeight), instructions: t.instructions }).bytes }),
@@ -52,8 +56,25 @@ export function jobOf(t: PlannedTransaction): Job {
   };
 }
 
+/** What the wallet is being asked to sign, so the screen can say it while the request is open (R4.1). */
+export interface WalletRequest {
+  /** This request's number in the run, and how many are expected in all. */
+  readonly number: number;
+  readonly of: number;
+  readonly transactions: number;
+  readonly accounts: readonly string[];
+  readonly rentLamports: bigint;
+  readonly feeLamports: bigint;
+  readonly netLamports: bigint;
+}
+
+/** How many wallet requests a plan takes: one a wave, and one that goes first for lack of SOL is a request of its own. */
+export const requestsFor = (plan: BatchPlan, bootstrap: boolean): number => (bootstrap ? 1 + Math.ceil((plan.totals.transactions - 1) / BATCH.maxTransactionsPerWave) : plan.waves.length);
+
 export interface ExecutorState {
   readonly stage: RunStage;
+  /** Set while a run is asking the wallet and sending what it signed. */
+  readonly request: WalletRequest | null;
   /** Of the run in progress, or of the last one. */
   readonly transactions: readonly TransactionReport[];
 }
@@ -148,7 +169,7 @@ function failureText(error: unknown, instructions: readonly DecodedInstruction[]
 export function createExecutor(deps: ExecutorDeps) {
   const rpc = withRetries(deps.rpc, deps);
   const listeners = new Set<(state: ExecutorState) => void>();
-  let state: ExecutorState = { stage: 'idle', transactions: [] };
+  let state: ExecutorState = { stage: 'idle', request: null, transactions: [] };
   let busy = false;
   const set = (next: Partial<ExecutorState>) => {
     state = { ...state, ...next };
@@ -361,6 +382,8 @@ export function createExecutor(deps: ExecutorDeps) {
       if (!(error instanceof ReadError)) throw error;
       return giveBack('not-signed', RUN_TEXT.noNetwork);
     }
+    // The last moment before the wallet: the simulations and the blockhash took time.
+    if (free.some((j) => j.expiresAt !== undefined && deps.clock.now() >= j.expiresAt)) return giveBack('not-signed', RUN_TEXT.checkLapsed);
     const prepared = free.map((job) => job.prepare(recent));
     set({ stage: 'awaiting-signature' });
     const signed = await deps.session.sign(prepared.map((p, i) => ({ bytes: p.bytes, purpose: (free[i] as Job).purpose, ...((free[i] as Job).tables ? { tables: (free[i] as Job).tables as ChainLookupTables } : {}) })), viewed);
@@ -425,19 +448,20 @@ export function createExecutor(deps: ExecutorDeps) {
 
   const finished = (owner: string, stage: RunReport['stage'], transactions: readonly TransactionReport[], leftOut: readonly LeftOut[], why: string): RunReport => {
     historyOf(owner).leftOut = leftOut;
-    set({ stage, transactions });
+    set({ stage, request: null, transactions });
     return { stage, transactions, leftOut, explanation: stage === 'done' ? why : `${why} ${RUN_TEXT.signAgain}` };
   };
 
-  async function run(viewed: ViewedWallet, burns: readonly GateApproved[]): Promise<RunReport> {
+  async function run(viewed: ViewedWallet, burns: readonly GateApproved[], only: ReadonlySet<string> | null): Promise<RunReport> {
     const owner = viewed.address;
     const done: TransactionReport[] = [];
     const closedHere = new Set<string>();
     let leftOut: LeftOut[] = [];
     let rebuilds = 0;
+    let requests = 0;
     const anyConfirmed = () => done.some((t) => t.outcome === 'confirmed');
     const stopAt = (why: string) => finished(owner, anyConfirmed() ? 'partial' : 'failed', done, leftOut, why);
-    set({ stage: 'planning', transactions: [] });
+    set({ stage: 'planning', request: null, transactions: [] });
     try {
       for (;;) {
         const permission = deps.session.mayAct(viewed);
@@ -446,6 +470,7 @@ export function createExecutor(deps: ExecutorDeps) {
         const held = ledger.locks(owner).flatMap((p) => p.accounts);
         const gate = await prepareNextWave(owner, deps, {
           burns,
+          ...(only ? { only: () => only } : {}),
           // What this run has closed stays out even if a node that is behind still lists it.
           leftOut: [...leftOut.filter((l) => l.reason !== RUN_TEXT.heldReason), ...held.map((account) => ({ account, reason: RUN_TEXT.heldReason })), ...[...closedHere].map((account) => ({ account, reason: SAID.confirmed }))],
           rebuildsAllowed: Math.max(0, BATCH.maxReplansPerRun - rebuilds),
@@ -454,16 +479,20 @@ export function createExecutor(deps: ExecutorDeps) {
         rebuilds += gate.rebuilds;
         leftOut = [...new Map(gate.leftOut.filter((l) => !closedHere.has(l.account)).map((l) => [l.account, l])).values()];
         if (gate.kind === 'nothing-to-do') {
-          return held.length > 0
-            ? stopAt(RUN_TEXT.waitingOnEarlier)
-            : finished(owner, 'done', done, leftOut, done.length > 0 ? RUN_TEXT.done : RUN_TEXT.nothingToDo);
+          if (held.length > 0) return stopAt(RUN_TEXT.waitingOnEarlier);
+          if (leftOut.some((l) => l.reason === RUN_TEXT.checkLapsed)) return stopAt(RUN_TEXT.checkLapsed);
+          return finished(owner, 'done', done, leftOut, done.length > 0 ? RUN_TEXT.done : RUN_TEXT.nothingToDo);
         }
         if (gate.kind !== 'ready') return stopAt(gate.explanation);
 
         const planned = [...gate.plan.closes, ...gate.plan.burns].flatMap((t) => t.plan.closes.map((c) => c.account));
+        requests += 1;
+        const wave = gate.wave.map((c) => c.transaction);
+        const sum = (of: (t: PlannedTransaction) => bigint) => wave.reduce((n, t) => n + of(t), 0n);
+        set({ request: { number: requests, of: requests - 1 + requestsFor(gate.plan, gate.bootstrap), transactions: wave.length, accounts: wave.flatMap((t) => t.accounts.map((a) => a.address as string)), rentLamports: sum((t) => t.rentLamports), feeLamports: sum((t) => t.feeLamports), netLamports: sum((t) => t.netLamports) } });
         const reports = await submitJobs(
           viewed,
-          gate.wave.map((c) => jobOf(c.transaction)),
+          wave.map((t) => jobOf(t, burns)),
           planned,
         );
         done.push(...reports);
@@ -491,11 +520,16 @@ export function createExecutor(deps: ExecutorDeps) {
       return () => void listeners.delete(listener);
     },
     /** The whole cleanup, wave by wave, from fresh reads. */
-    run: (viewed: ViewedWallet, options: { readonly burns?: readonly GateApproved[] } = {}) => exclusive(() => run(viewed, options.burns ?? [])),
+    run: (viewed: ViewedWallet, options: { readonly burns?: readonly GateApproved[]; readonly only?: ReadonlySet<string> } = {}) => exclusive(() => run(viewed, options.burns ?? [], options.only ?? null)),
+    /** The accounts an earlier transaction may still act on, after asking the chain again. */
+    heldAccounts: async (owner: string): Promise<readonly string[]> => {
+      await release(owner);
+      return ledger.locks(owner).flatMap((p) => p.accounts);
+    },
     /** One signing request for transactions built elsewhere (a sale, R4.3). */
     submit: (viewed: ViewedWallet, jobs: readonly Job[]) =>
       exclusive(async () => {
-        set({ transactions: [] });
+        set({ request: null, transactions: [] });
         const reports = await submitJobs(viewed, jobs, []);
         const confirmed = reports.filter((r) => r.outcome === 'confirmed').length;
         set({ stage: confirmed === reports.length ? 'done' : confirmed > 0 ? 'partial' : 'failed', transactions: reports });

@@ -18,7 +18,7 @@ export { signatureOf, signatureProblem } from './signature';
 export type { SignatureProblem } from './signature';
 export { JupiterBuildError, jupiterBuildQuery, partsFromJupiterBuild } from './jupiter-build';
 export type { JupiterBuildParts } from './jupiter-build';
-export { priorityFeeLamports } from './introspect';
+export { BASE_FEE_LAMPORTS_PER_SIGNATURE, priorityFeeLamports } from './introspect';
 export { verifyClosePlan, verifyForRelay, verifySale } from './verify';
 export type {
   AccountRoleName,

@@ -4,138 +4,18 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { ReadError, type RpcCall } from '@client/account-reader';
 import { browserStore } from '@client/browser-store';
-import { createExecutor, type ExecutorDeps, type Job, type RunStage, type TabLocks } from '@client/executor';
-import { createWalletSession } from '@client/wallet/session';
+import { createExecutor, type Job, type RunStage, type TabLocks } from '@client/executor';
 import { lastValidHeightOfSigned, observe, PENDING, type SignatureStatus } from '@core/confirmation';
 import { EXECUTION, LIGHTHOUSE } from '@core/constants';
-import { createLedger, readRecord, RECORD_KEY, type RecordStore, type TabChannel } from '@core/run-record';
-import { assembleV0, base58Of32Bytes, bytesOfAddress, closeAccount, decodeTransaction, feeLamportsOf, fromBase64, setComputeUnitLimit, signatureOf, type InstructionSpec } from '@core/solana';
+import { createLedger, RECORD_KEY, type TabChannel } from '@core/run-record';
+import { assembleV0, base58Of32Bytes, bytesOfAddress, closeAccount, decodeTransaction, fromBase64, setComputeUnitLimit, type InstructionSpec } from '@core/solana';
 
-import { account, chain, PLAIN_MINT, RENT, type Token } from './support/chain-model';
-import { signerAddress, signWith } from './support/signing';
+import { account, PLAIN_MINT, RENT, type Token } from './support/chain-model';
+import { memory, OWNER, START_HEIGHT, world, type Answer, type Fate } from './support/execution-world';
+import { signWith } from './support/signing';
 import { addressFrom } from './support/token-bytes';
-import { registryDouble, signedByOne, walletDouble, type DoubleOptions } from './support/wallet-double';
-
-const OWNER = signerAddress('one');
-const T0 = 1_800_000_000_000;
-const BLOCK_MS = 400;
-const START_HEIGHT = 1_000;
-
-/** What happens to a transaction that was accepted. `late`: its status shows only once it is past expiry. */
-type Fate = 'lands' | 'fails' | 'lost' | 'late';
-/** What one send call answers. `drop`: no answer, though it left. `refuse`: the preflight. */
-type Answer = 'ok' | 'drop' | 'refuse' | 'busy' | 'policy';
-
-interface Sent {
-  readonly at: number;
-  readonly height: number;
-  readonly signature: string;
-  readonly transaction: string;
-}
-
-interface WorldOptions {
-  readonly fates?: readonly Fate[];
-  readonly answers?: readonly Answer[];
-  readonly wallet?: DoubleOptions;
-  readonly balance?: bigint;
-}
-
-function memory(): RecordStore & { data: Map<string, string>; broken: boolean } {
-  const data = new Map<string, string>();
-  const store = {
-    data,
-    broken: false,
-    getItem: (k: string) => data.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      if (store.broken) throw new Error('QuotaExceededError');
-      data.set(k, v);
-    },
-    removeItem: (k: string) => void data.delete(k),
-  };
-  return store;
-}
-
-async function world(tokens: Record<number, Token>, options: WorldOptions = {}) {
-  const model = chain(tokens, { owner: OWNER, ...(options.balance === undefined ? {} : { balance: options.balance }) });
-  let now = T0;
-  const height = () => START_HEIGHT + Math.floor((now - T0) / BLOCK_MS);
-  const sent: Sent[] = [];
-  /** Per signature: when it can land last, and what the chain says of it. */
-  const chainOf = new Map<string, { lastValid: number; status: (h: number) => SignatureStatus | null }>();
-  const issued: number[] = [];
-  const status = (err: unknown): SignatureStatus => ({ err, confirmationStatus: 'confirmed', confirmations: 1 });
-  const offline = { reads: false };
-  let answers = 0;
-  /** What `getTransaction` says of a transaction that ran. */
-  const records = new Map<string, unknown>();
-  const lamportsOf = async (keys: readonly string[]) => ((await model.rpc({ method: 'getMultipleAccounts', addresses: keys })) as { value: ({ lamports: string } | null)[] }).value.map((a) => a?.lamports ?? '0');
-  /** Applies it to the chain, as it would land or fail there, and records it. */
-  const ran = async (signature: string, transaction: string, error: unknown) => {
-    const tx = decodeTransaction(fromBase64(transaction));
-    const keys = tx.staticKeys;
-    const before = await lamportsOf(keys);
-    if (error === null) model.land(transaction);
-    const fee = feeLamportsOf(tx);
-    const after = error === null ? await lamportsOf(keys) : before.map((l, i) => (keys[i] === OWNER ? String(BigInt(l) - fee) : l));
-    records.set(signature, { meta: { err: error, fee: Number(fee), preBalances: before, postBalances: after }, transaction: { signatures: [signature], message: { accountKeys: keys.map((pubkey) => ({ pubkey })) } } });
-  };
-
-  const rpc: RpcCall = async (body) => {
-    if (offline.reads) throw new ReadError('network');
-    const method = body['method'];
-    if (method === 'getLatestBlockhash') {
-      issued.push(height() + 150);
-      // A new one each time, as the network gives: the same instructions then make a different signature.
-      return { value: { blockhash: addressFrom(900_000 + issued.length), lastValidBlockHeight: height() + 150 } };
-    }
-    if (method === 'getBlockHeight') return height();
-    if (method === 'getSignatureStatuses') return { value: (body['signatures'] as string[]).map((s) => chainOf.get(s)?.status(height()) ?? null) };
-    if (method === 'getTransaction') return records.get(String(body['signature'])) ?? null;
-    if (method === 'getBalance') return { value: (await lamportsOf([OWNER]))[0] };
-    return model.rpc(body);
-  };
-
-  const send: RpcCall = async (body) => {
-    const transaction = String(body['transaction']);
-    const signature = signatureOf(fromBase64(transaction));
-    sent.push({ at: now, height: height(), signature, transaction });
-    const answer = options.answers?.[answers++] ?? 'ok';
-    if (answer === 'busy') throw new ReadError('api_error', 'rate_limited', { retryAfterMs: 5_000 });
-    if (answer === 'policy') throw new ReadError('api_error', 'rejected');
-    if (answer === 'refuse') throw new ReadError('api_error', 'rpc_error', { rpcCode: -32002 });
-    if (!chainOf.has(signature)) {
-      const fate = options.fates?.[chainOf.size] ?? 'lands';
-      const lastValid = issued.at(-1) ?? 0;
-      const error = fate === 'fails' ? { InstructionError: [3, { Custom: 11 }] } : null;
-      if (fate !== 'lost') await ran(signature, transaction, error);
-      chainOf.set(signature, { lastValid, status: (h) => (fate === 'lost' || (fate === 'late' && h <= lastValid + 6) ? null : status(error)) });
-    }
-    if (answer === 'drop') throw new ReadError('network');
-    return { signature };
-  };
-
-  const wallet = walletDouble(options.wallet);
-  const session = createWalletSession(registryDouble([wallet.wallet]).registry);
-  await session.connect('Phantom', OWNER);
-  const storage = memory();
-  const sleeps = { crashAfter: Number.POSITIVE_INFINITY };
-  const deps: ExecutorDeps = {
-    rpc,
-    send,
-    storage,
-    session,
-    clock: { now: () => now },
-    sleep: async (ms) => {
-      now += ms;
-      if (sent.length >= sleeps.crashAfter) throw new Error('the tab was closed');
-    },
-    random: () => 0.5,
-    pause: async () => {},
-  };
-  return { model, deps, storage, wallet, sent, chainOf, offline, sleeps, height, executor: () => createExecutor(deps), pass: (blocks: number) => void (now += blocks * BLOCK_MS), pending: () => readRecord(storage, OWNER).pending };
-}
+import { signedByOne } from './support/wallet-double';
 
 const viewed = { address: OWNER, ownerKind: 'wallet' as const };
 const SIGN_AGAIN = 'To continue, start again: your wallet will ask you to sign again.';

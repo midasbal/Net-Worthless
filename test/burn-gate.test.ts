@@ -35,7 +35,7 @@ const account = (patch: Record<string, unknown> = {}): TokenAccount =>
   ({
     ...{ address: addressFrom(100), program: 'token', mint: MINT, owner: OWNER, amount: 1_000_000n, decimals: 6, lamports: 2_039_280n },
     ...{ delegate: null, delegatedAmount: null, closeAuthority: null, frozen: false, isNative: false, condition: { kind: 'holding' }, explanation: '' },
-    ...{ flags: [], accountExtensions: [], mintExtensions: [], mintAuthorities: null, display: null },
+    ...{ flags: [], accountExtensions: [], mintExtensions: [], mintAuthorities: { mint: false, freeze: false, mintByProgram: false }, display: null },
     ...patch,
   }) as unknown as TokenAccount;
 
@@ -141,6 +141,10 @@ const CASES: Record<string, [Case, string]> = {
   'the issuer must sign a burn': [{ accounts: [{ program: 'token-2022', flags: [{ kind: 'permissioned-burn', authority: addressFrom(7), reason: 'r' }] }] }, 'account'],
   'an extension this app does not know': [{ accounts: [{ program: 'token-2022', condition: { kind: 'unknown-extension', where: 'mint', typeIds: [99] } }] }, 'account'],
   'a program-owned wallet': [{ ownerKind: 'program-owned' }, 'program-owned'],
+  // Who can still mint it.
+  'minted by a program, although both signals hold': [{ accounts: [{ mintAuthorities: { mint: true, freeze: false, mintByProgram: true } }] }, 'program-minted'],
+  'minted by a wallet': [{ accounts: [{ mintAuthorities: { mint: true, freeze: false, mintByProgram: false } }] }, 'eligible quiet-pools'],
+  'the mint was not read': [{ accounts: [{ mintAuthorities: null }] }, 'account'],
   'the wallet read a minute ago': [{ readAt: NOW - 60_000 }, 'account-stale'],
 };
 
@@ -298,7 +302,7 @@ describe('an approval', () => {
 
 describe('gathering the evidence', () => {
   const mint = (n: number) => addressFrom(n) as Mint;
-  function world(options: { sells?: Set<string>; frozen?: Set<string> } = {}) {
+  function world(options: { sells?: Set<string>; frozen?: Set<string>; programMinted?: Set<string> } = {}) {
     let now = NOW;
     const asked = { quotes: [] as string[], pools: [] as string[], wallet: 0 };
     const quotes = createQuoteScheduler({
@@ -318,7 +322,7 @@ describe('gathering the evidence', () => {
       clock: { now: () => now },
       sleep: async (ms: number) => void (now += ms),
     });
-    const accounts = Array.from({ length: 20 }, (_, i) => account({ address: addressFrom(100 + i), mint: mint(i + 1), frozen: options.frozen?.has(mint(i + 1)) ?? false }));
+    const accounts = Array.from({ length: 20 }, (_, i) => account({ address: addressFrom(100 + i), mint: mint(i + 1), frozen: options.frozen?.has(mint(i + 1)) ?? false, mintAuthorities: { mint: true, freeze: false, mintByProgram: options.programMinted?.has(mint(i + 1)) ?? false } }));
     const check = createBurnCheck({
       wallet: async () => ((asked.wallet += 1), { accounts, ownerKind: 'wallet', readAt: now }),
       market: async (mints) => new Map(mints.map((m) => [m, { marketData: 'unlisted', fetchedAt: now } as MarketReading])),
@@ -335,6 +339,13 @@ describe('gathering the evidence', () => {
     const verdicts = await w.check([mint(1), mint(2), mint(3)]);
     expect([1, 2, 3].map((n) => reasons(verdicts.get(mint(n))))).toEqual(['eligible no-pool', 'sells', 'frozen']);
     expect([w.asked.quotes, w.asked.pools]).toEqual([[mint(1), mint(2)], [mint(1)]]);
+  });
+
+  it('asks Jupiter about a program-minted token, so that a sale is still found, but never reads its pools', async () => {
+    const w = world({ programMinted: new Set([mint(1), mint(2)]), sells: new Set([mint(2)]) });
+    const verdicts = await w.check([mint(1), mint(2)]);
+    expect([reasons(verdicts.get(mint(1))), reasons(verdicts.get(mint(2)))]).toEqual(['program-minted', 'program-minted sells']);
+    expect([w.asked.quotes.length > 0, w.asked.pools]).toEqual([true, []]);
   });
 
   it('keeps CoinGecko’s evidence for the run: checking again before a burn asks only the quote and the account', async () => {

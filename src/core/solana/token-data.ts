@@ -3,6 +3,7 @@
 // file. An extension this app does not know (a type id beyond the codecs', or a value that does not fit its layout) is kept as
 // `unknown` with its type id, never dropped.
 import { AccountState, ExtensionType, getExtensionDecoder, getMintDecoder, getTokenDecoder } from '@solana-program/token-2022';
+import { address, isOffCurveAddress } from '@solana/kit';
 
 import { PROGRAM_IDS } from '../constants';
 import { fromDoubleExact, type Decimal } from '../money';
@@ -117,6 +118,11 @@ export interface RawTokenAccount {
 export interface RawMint {
   readonly program: TokenProgramName;
   readonly mintAuthority: string | null;
+  /**
+   * The mint authority is off the Ed25519 curve, so it has no private key and only a program can sign for it (a program-derived
+   * address). Kit's own check: `isOffCurveAddress` (@solana/addresses, src/curve.ts). False when the authority was revoked.
+   */
+  readonly mintByProgram: boolean;
   readonly supply: bigint;
   readonly decimals: number;
   readonly freezeAuthority: string | null;
@@ -249,7 +255,9 @@ export function decodeMintData(bytes: Uint8Array, program: TokenProgramName): De
     const twice = seenTwice(entries);
     for (const entry of entries) extensions.push(twice.has(entry.typeId) ? { kind: 'unknown', typeId: entry.typeId } : mintExtension(bytes.subarray(entry.start, entry.end), entry.typeId));
   }
-  return { ok: true, value: { program, mintAuthority: option(base.mintAuthority), supply: base.supply, decimals: base.decimals, freezeAuthority: option(base.freezeAuthority), extensions } };
+  const mintAuthority = option(base.mintAuthority);
+  const mintByProgram = mintAuthority !== null && isOffCurveAddress(address(mintAuthority));
+  return { ok: true, value: { program, mintAuthority, mintByProgram, supply: base.supply, decimals: base.decimals, freezeAuthority: option(base.freezeAuthority), extensions } };
 }
 
 function mintExtension(entry: Uint8Array, typeId: number): MintExtensionData {

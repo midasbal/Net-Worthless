@@ -17,7 +17,7 @@ import type { WalletReading } from '@core/wallet-reading';
 import { ReadError, readWallet, type RpcCall } from './account-reader';
 import { checkTransaction, priorityEstimate, readRows, writableOf, type CheckedTransaction } from './plan-check';
 import { RENT_STAYS } from '@core/copy/accounts';
-import { ALREADY_CLOSED, needsSol, PLAN_NOTICE, STOPPED_TEXT } from '@core/copy/run';
+import { ALREADY_CLOSED, needsSol, PLAN_NOTICE, RUN_TEXT, STOPPED_TEXT } from '@core/copy/run';
 
 export interface LeftOut {
   readonly account: string;
@@ -50,6 +50,8 @@ export interface GateDeps {
 
 export interface GateOptions {
   readonly burns?: readonly GateApproved[];
+  /** The accounts that may be planned, chosen from each new reading (R4.1); all of them when absent. */
+  readonly only?: (reading: WalletReading) => ReadonlySet<string>;
   readonly leftOut?: readonly LeftOut[];
   /** What is left of the run's re-plans (SPEC 9 (3): two in all). */
   readonly rebuildsAllowed?: number;
@@ -113,9 +115,12 @@ export async function prepareNextWave(owner: string, deps: GateDeps, options: Ga
       blamed = [];
       const estimate = await priorityEstimate(rpc, [owner, ...reading.accounts.slice(0, 19).map((a) => a.address)]);
       const plan = await planBatchesInSteps(
-        { reading, burns: options.burns ?? [], nowMs: deps.clock.now(), priorityEstimate: estimate, leaveOut: new Set(leftOut.keys()) },
+        { reading, burns: options.burns ?? [], nowMs: deps.clock.now(), priorityEstimate: estimate, leaveOut: new Set(leftOut.keys()), ...(options.only ? { only: options.only(reading) } : {}) },
         { pause: deps.pause, ...(options.onProgress ? { onProgress: options.onProgress } : {}) },
       );
+      // A burn that was asked for and is not planned is said, never dropped in silence: the approval lapsed or the account moved.
+      const asked = new Set((options.burns ?? []).map((b) => b.account as string));
+      for (const e of plan.excluded) if (e.reason === 'burn-not-approved' && asked.has(e.account)) leftOut.set(e.account, RUN_TEXT.checkLapsed);
       const wave = plan.waves[0];
       if (!wave) return { kind: 'nothing-to-do', plan, ...common() };
 

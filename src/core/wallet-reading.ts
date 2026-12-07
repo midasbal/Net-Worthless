@@ -99,7 +99,7 @@ export function classifyTokenAccount(input: {
     isNative: raw.nativeReserve !== null,
     accountExtensions: raw.extensions,
     mintExtensions,
-    mintAuthorities: mintData === null ? null : { mint: mintData.mintAuthority !== null, freeze: mintData.freezeAuthority !== null },
+    mintAuthorities: mintData === null ? null : { mint: mintData.mintAuthority !== null, freeze: mintData.freezeAuthority !== null, mintByProgram: mintData.mintByProgram },
     flags: flagsOf(raw.extensions, mintExtensions),
   };
   const display: DisplayAmount | null = mintData === null ? null : displayAmount(raw.amount, mintData.decimals, mintExtensions, nowMs);

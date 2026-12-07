@@ -2,7 +2,7 @@
 // gate's own verdict, so never before CoinGecko's pools were read; everything else keeps the status stage 1 gave it.
 import { classify, type Classification, type ClassifiedHolding } from './classify';
 import { MARKET_RECORD } from './constants';
-import { CHECKED_ROW } from './copy/gate';
+import { CHECKED_ROW, KEEP_REASON } from './copy/gate';
 import type { QuoteResult, TokenAccount } from './domain';
 import { madeByGate } from './gate';
 import type { GateVerdict } from './gate/evaluator';
@@ -54,6 +54,8 @@ export function classifyChecked(accounts: readonly TokenAccount[], readings: Rea
 /** The sentence a checked row adds; null where the check has nothing to add. */
 export function checkedRowText(holding: CheckedHolding): string | null {
   const checkedAt = holding.check?.evidence.quotedAt ?? null;
+  // Said whatever Jupiter answered, except beside a sale: it tells the holder where the money may be.
+  if (holding.status !== 'Sellable' && holding.check?.kind === 'keep' && holding.check.reasons.includes('program-minted')) return KEEP_REASON['program-minted'];
   if (holding.status === 'NoMarket' && checkedAt !== null) return CHECKED_ROW.noMarket(new Date(checkedAt).toISOString().slice(0, 10));
   return holding.status === 'CantSellNow' && holding.why === 'no-quote' && holding.check?.kind === 'keep' ? CHECKED_ROW.unclear : null;
 }

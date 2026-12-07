@@ -12,6 +12,7 @@ export const KEEP_REASON = {
   collectible: 'Collectibles are never burned here.',
   'wrapped-sol': 'Wrapped SOL is SOL and is never burned.',
   account: 'This account cannot be burned and closed by this app.',
+  'program-minted': 'Minted by a program: it may be a pool share or a receipt. Withdraw it through the app that issued it instead.',
   'program-owned': 'This address cannot sign, so nothing is burned for it.',
   'account-stale': 'The wallet was read too long ago to burn from.',
   'no-market-data': "CoinGecko's data for this token was not read.",

@@ -6,7 +6,7 @@ import type { Mint } from '@core/address';
 import { MARKET_RECORD } from '@core/constants';
 import type { QuoteResult } from '@core/domain';
 import { quoteAllowsBurn } from '@core/gate';
-import { accountReasons, evaluateBurn, type GateInput, type GateVerdict } from '@core/gate/evaluator';
+import { accountReasons, evaluateBurn, mintedByProgram, type GateInput, type GateVerdict } from '@core/gate/evaluator';
 import type { Clock } from '@core/io';
 import { holdingsOf, UNCHECKED, valueHolding, type MarketReading } from '@core/market';
 import type { RecordReading } from '@core/market-analysis';
@@ -65,7 +65,8 @@ export function createBurnCheck(deps: BurnCheckDeps) {
         const { results } = await deps.quotes.run({ jobs: [job], skipped: new Map() });
         const result: QuoteResult = results.get(mint) ?? { kind: 'pending' };
         quote = { result, amount: holding.raw };
-        if (quoteAllowsBurn(result, holding.marketData)) market = await pools(mint);
+        // Nothing CoinGecko says could allow burning a program-minted token, so its pools are not read for it.
+        if (quoteAllowsBurn(result, holding.marketData) && !mintedByProgram(holding)) market = await pools(mint);
       }
       verdicts.set(mint, evaluateBurn({ holding, ownerKind: wallet.ownerKind, readAt: wallet.readAt, quote, market, nowMs: deps.clock.now() }));
     }

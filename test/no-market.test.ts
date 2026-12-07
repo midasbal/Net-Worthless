@@ -11,7 +11,7 @@ import { div, fromBaseUnits, parseDecimal } from '@core/money';
 import { checkedRowText, classifyChecked, withCheckedQuotes, type CheckedHolding } from '@core/no-market';
 import { planQuotes } from '@core/sellable';
 
-import { burnableAccount, E1, E1_AT, e1Reading, e1Verdict } from './support/e1-gate';
+import { burnableAccount, E1, E1_AT, e1Reading, e1Verdict, programMintedMints } from './support/e1-gate';
 import { loadFixture } from './support/fixtures';
 import { readRecorded } from './support/reader';
 import { addressFrom } from './support/token-bytes';
@@ -21,8 +21,10 @@ const refused = (at: number): QuoteResult => ({ kind: 'noQuote', scope: 'atAnySi
 const sells = (at: number): QuoteResult => ({ kind: 'ok', sellable: 1_000n as never, quotedOut: 1_000n as never, priceImpact: null, quotedAt: at as never, approximate: false });
 const shown = (h: CheckedHolding) => (h.why ? `${h.status} ${h.why}` : h.status);
 
+const PROGRAM_MINTED = await programMintedMints();
+
 describe('the research sample E1: final statuses', () => {
-  const accounts = E1.map((t, i) => burnableAccount(t.mint, i));
+  const accounts = E1.map((t, i) => burnableAccount(t.mint, i, 1_000_000n, 6, PROGRAM_MINTED.has(t.mint)));
   const readings = new Map(E1.map((t) => [t.mint, e1Reading(t)]));
   // The first screen asks Jupiter about what CoinGecko lists; an unlisted token waits for the burn step.
   const screen = new Map<string, QuoteResult>(E1.map((t) => [t.mint, t.pools.length === 0 ? { kind: 'skipped', reason: 'unlisted' } : refused(E1_AT)]));
@@ -38,11 +40,13 @@ describe('the research sample E1: final statuses', () => {
     expect(Object.values(before).filter((s) => s === 'CantSellNow unlisted')).toHaveLength(20);
   });
 
-  it('after it, the unlisted and the long-quiet are "No market"; the trading, fading and doubtful stay', () => {
+  it('after it, the unlisted and the long-quiet that no program can mint are "No market"; the rest stay', () => {
     const after = statuses(checks);
-    const noMarket = E1.filter((t) => after[t.name] === 'NoMarket').map((t) => (t.pools.length === 0 ? 'no pool' : t.name));
-    expect([noMarket.filter((n) => n === 'no pool').length, noMarket.filter((n) => n !== 'no pool').sort()]).toEqual([20, ['46B1ka', '6dSYvK', '88AYm3', 'sSTREAM', 'xWHALES']]);
-    expect(E1.filter((t) => after[t.name] === 'CantSellNow no-quote').map((t) => t.name).sort()).toEqual(['4uCRv6', 'CEyqpX', 'EBztaE', 'EPCT', 'GOFX', 'GuwRqN', 'LDT', 'ORCA look-alike', 'RTX', 'SOBB', 'UST', 'VALOR']);
+    const noMarket = E1.filter((t) => after[t.name] === 'NoMarket');
+    expect([noMarket.filter((t) => t.pools.length === 0).length, noMarket.filter((t) => t.pools.length > 0).map((t) => t.name).sort()]).toEqual([13, ['46B1ka', '6dSYvK', '88AYm3']]);
+    expect(E1.filter((t) => after[t.name] === 'CantSellNow no-quote' && t.pools.length > 0).map((t) => t.name).sort()).toEqual(['4uCRv6', 'CEyqpX', 'EBztaE', 'EPCT', 'GOFX', 'GuwRqN', 'LDT', 'ORCA look-alike', 'RTX', 'SOBB', 'UST', 'VALOR', 'sSTREAM', 'xWHALES']);
+    // The seven with no pool that a program can still mint: quoted, refused and kept.
+    expect(E1.filter((t) => t.pools.length === 0 && after[t.name] !== 'NoMarket').map((t) => [after[t.name], PROGRAM_MINTED.has(t.mint)])).toEqual(Array.from({ length: 7 }, () => ['CantSellNow no-quote', true]));
   });
 });
 
@@ -51,7 +55,8 @@ describe('the research sample D10: final statuses', () => {
     MEW: 'Sellable', CLOUD: 'Sellable', 'hyloSOL+': 'Sellable', cbBTC: 'Sellable', KET: 'Sellable', DBR: 'Sellable', IQ50: 'Sellable',
     xORCA: 'Sellable', FAF: 'Sellable', BERN: 'Sellable', TripleT: 'Sellable', CASHCAT: 'Sellable', PENGU: 'Sellable',
     USD1: 'Dust', VALOR: 'Dust',
-    xWHALES: 'NoMarket', sSTREAM: 'NoMarket',
+    // xWHALES and sSTREAM are minted by a program, so they are kept (R4.1). Both were "No market" under R3.5's rules.
+    xWHALES: 'CantSellNow no-quote', sSTREAM: 'CantSellNow no-quote',
     RTX: 'CantSellNow no-quote', GOFX: 'CantSellNow no-quote', EPCT: 'CantSellNow no-quote', UST: 'CantSellNow no-quote',
     SOBB: 'CantSellNow no-quote', LDT: 'CantSellNow no-quote',
   };
@@ -81,7 +86,9 @@ describe('the research sample D10: final statuses', () => {
         }),
     );
     const result = classifyChecked(accounts, readings, screen, checks, E1_AT);
-    expect(Object.fromEntries(result.holdings.map((h) => [rows.find((r) => r.mint === h.mint)!.symbol, shown(h)]))).toEqual(EXPECTED);
+    const symbol = (h: CheckedHolding) => rows.find((r) => r.mint === h.mint)!.symbol;
+    expect(Object.fromEntries(result.holdings.map((h) => [symbol(h), shown(h)]))).toEqual(EXPECTED);
+    expect(checkedRowText(result.holdings.find((h) => symbol(h) === 'sSTREAM')!)).toBe('Minted by a program: it may be a pool share or a receipt. Withdraw it through the app that issued it instead.');
   });
 });
 

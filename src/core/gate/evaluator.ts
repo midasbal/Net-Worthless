@@ -70,6 +70,18 @@ export function accountReasons(holding: ValuedHolding, ownerKind: OwnerKind): Ke
   return [...reasons];
 }
 
+/**
+ * A program can still mint it: pool shares and deposit receipts look like this, and neither signal can tell, since such a token has
+ * no market and no route by its nature. Kept (the builder's decision, R4.1). Jupiter is still asked, CoinGecko's pools are not.
+ */
+export const mintedByProgram = (holding: ValuedHolding): boolean => holding.accounts.some((a) => a.mintAuthorities?.mintByProgram === true);
+
+function mintReasons(holding: ValuedHolding): KeepReason[] {
+  if (mintedByProgram(holding)) return ['program-minted'];
+  // A mint that was not read says nothing about who can mint it.
+  return holding.accounts.some((a) => a.mintAuthorities === null) ? ['account'] : [];
+}
+
 function quoteReasons({ holding, quote, nowMs }: GateInput): KeepReason[] {
   if (!quote || quote.result.kind === 'pending' || quote.result.kind === 'skipped') return ['not-asked'];
   const { result } = quote;
@@ -128,7 +140,7 @@ export function evaluateBurn(input: GateInput): GateVerdict {
   const { holding, ownerKind, readAt, quote, market, nowMs } = input;
   const { reading } = holding;
   const cg = marketSignal(input);
-  const found = [...accountReasons(holding, ownerKind), ...(nowMs - readAt >= MARKET_RECORD.gateFreshMs ? (['account-stale'] as const) : []), ...quoteReasons(input), ...cg.reasons];
+  const found = [...new Set([...accountReasons(holding, ownerKind), ...mintReasons(holding)]), ...(nowMs - readAt >= MARKET_RECORD.gateFreshMs ? (['account-stale'] as const) : []), ...quoteReasons(input), ...cg.reasons];
   // The check stops at the first thing that keeps a token: what was then never asked is not a reason of its own.
   const decided = found.filter((r) => r !== 'not-asked' && r !== 'record-not-read');
   const reasons = decided.length > 0 ? decided : found;
