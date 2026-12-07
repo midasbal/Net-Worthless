@@ -1,5 +1,6 @@
-// R1.2: what can legally happen to each token account (planning/R12_DESIGN.md). Pure, over the reader's `TokenAccount`: the reader
-// states the facts, this module takes the decisions. A snapshot: every transaction is still simulated before it is signed (R1.5).
+// R1.2 and R1.3: what can legally happen to each token account (planning/R12_DESIGN.md, R13_DESIGN.md). Pure, over the reader's
+// `TokenAccount`: the reader states the facts, this module takes the decisions. A snapshot: every transaction is still simulated
+// before it is signed (R1.5), and that simulation is the per-mint proof of a harvest (amendment A1).
 import { VERIFIED_TRANSFER_HOOK_PROGRAMS } from './constants';
 import type { AccountFlag, BlockedReason, EmptyBlockedReason, TokenAccount } from './domain';
 
@@ -7,10 +8,10 @@ import type { AccountFlag, BlockedReason, EmptyBlockedReason, TokenAccount } fro
 export type KeepReason = 'native-sol' | 'collectible' | 'burn-refused';
 
 export type Closability =
-  /** Empty and nothing in the way: CloseAccount returns its lamports. */
-  | { readonly kind: 'close' }
+  /** Empty and nothing in the way: CloseAccount returns its lamports. `harvest`: withheld fees are moved to the mint first. */
+  | { readonly kind: 'close'; readonly harvest: boolean }
   /** Burning the whole balance and then closing would succeed. The burn gate (R3.4) and the user's consent still apply. */
-  | { readonly kind: 'burn-close' }
+  | { readonly kind: 'burn-close'; readonly harvest: boolean }
   /** Neither a close nor a burn, because of the account or its token. Every reason is listed. */
   | { readonly kind: 'blocked'; readonly reasons: readonly BlockedReason[] }
   | { readonly kind: 'keep'; readonly reason: KeepReason };
@@ -32,12 +33,15 @@ export const SALE_NOT_HERE = {
   transferHook: `${NOT_HERE}this token has a transfer hook`,
 } as const;
 
+/** Every keep and blocked explanation says what happens to the rent. */
+const RENT_STAYS = 'Its rent stays in the account.';
+
 /** The blockers this module words itself; for the other two the reader's sentence is the specific one. */
 type OwnBlocker = Exclude<BlockedReason, 'unreadable' | 'unsupported-extension'>;
 const BLOCKED_TEXT: Record<OwnBlocker, string> = {
   'frozen-with-balance': "The token's issuer froze it, so nothing can be moved or burned.",
   paused: 'The issuer has paused this token, so nothing can be moved or burned until it is unpaused.',
-  'withheld-transfer-fee': 'It holds transfer fees that have to be moved out before it can be closed.',
+  'withheld-transfer-fee': 'It holds transfer fees that cannot be moved out, because its token no longer has a transfer-fee setting.',
   'foreign-close-authority': 'Someone else can close this account, and only they can.',
   'confidential-balance': 'It has a confidential balance or fee that has to be cleared before it can be closed.',
 };
@@ -50,6 +54,23 @@ const FROM_EMPTY: Record<EmptyBlockedReason, OwnBlocker> = {
 
 const BURN_REFUSED: readonly AccountFlag['kind'][] = ['permissioned-burn', 'confidential-mint-burn', 'confidential-balance'];
 
+const withheld = (a: TokenAccount): boolean => a.accountExtensions.some((e) => e.kind === 'transferFeeAmount' && e.withheldAmount > 0n);
+const feeConfig = (a: TokenAccount) => a.mintExtensions.find((e) => e.kind === 'transferFeeConfig');
+/** HarvestWithheldTokensToMint needs no signature and ignores freeze and pause; it needs the mint and its fee setting. */
+const harvestable = (a: TokenAccount): boolean => withheld(a) && feeConfig(a) !== undefined;
+
+function harvestText(a: TokenAccount, purpose: 'close' | 'burn-close'): string {
+  const config = feeConfig(a);
+  const own = config?.kind === 'transferFeeConfig' && config.withdrawWithheldAuthority === a.owner;
+  if (purpose === 'close') {
+    return own
+      ? "Closable after releasing the token's fees. They are moved to the token, where you can still withdraw them as its fee authority; then closing the account returns its rent."
+      : "Closable after releasing the token's fees, which were taken from earlier transfers and were never yours. They are moved to the token, then closing the account returns its rent.";
+  }
+  const burned = "Burning the whole balance, releasing the token's fees and closing the account returns its rent.";
+  return own ? `${burned} You can still withdraw the released fees as the token's fee authority.` : `${burned} The fees were taken from earlier transfers and were never yours.`;
+}
+
 const isPaused = (a: TokenAccount): boolean => a.mintExtensions.some((e) => e.kind === 'pausable' && e.paused);
 const isNonTransferable = (a: TokenAccount): boolean => a.mintExtensions.some((e) => e.kind === 'nonTransferable') || a.accountExtensions.some((e) => e.kind === 'nonTransferableAccount');
 
@@ -57,31 +78,38 @@ function holdingBlockers(a: TokenAccount): OwnBlocker[] {
   const reasons: OwnBlocker[] = [];
   if (a.frozen) reasons.push('frozen-with-balance');
   if (isPaused(a)) reasons.push('paused');
-  if (a.accountExtensions.some((e) => e.kind === 'transferFeeAmount' && e.withheldAmount > 0n)) reasons.push('withheld-transfer-fee');
+  if (withheld(a) && !harvestable(a)) reasons.push('withheld-transfer-fee');
   if (a.closeAuthority !== null && a.closeAuthority !== a.owner) reasons.push('foreign-close-authority');
   return reasons;
 }
 
-const blocked = (reasons: readonly OwnBlocker[]): { closability: Closability; explanation: string } => ({
-  closability: { kind: 'blocked', reasons },
-  explanation: reasons.map((r) => BLOCKED_TEXT[r]).join(' '),
-});
-const keep = (reason: KeepReason, explanation: string): { closability: Closability; explanation: string } => ({ closability: { kind: 'keep', reason }, explanation });
+type Outcome = { readonly closability: Closability; readonly explanation: string };
 
-function closabilityOf(a: TokenAccount): { closability: Closability; explanation: string } {
+const blocked = (a: TokenAccount, reasons: readonly OwnBlocker[]): Outcome => ({
+  closability: { kind: 'blocked', reasons },
+  // A closed mint leaves no decimals: that, not a missing fee setting, is then why the fees are stuck.
+  explanation: [...reasons.map((r) => (r === 'withheld-transfer-fee' && a.decimals === null ? 'It holds transfer fees that cannot be moved out, because its token no longer exists.' : BLOCKED_TEXT[r])), RENT_STAYS].join(' '),
+});
+const keep = (reason: KeepReason, explanation: string): Outcome => ({ closability: { kind: 'keep', reason }, explanation });
+
+function closabilityOf(a: TokenAccount): Outcome {
   const { condition } = a;
   // The reader's own sentence is the most specific one for what it could not read or does not know.
-  if (condition.kind === 'unreadable') return { closability: { kind: 'blocked', reasons: ['unreadable'] }, explanation: a.explanation };
-  if (condition.kind === 'unknown-extension') return { closability: { kind: 'blocked', reasons: ['unsupported-extension'] }, explanation: a.explanation };
-  if (a.isNative) return keep('native-sol', 'It is a wrapped-SOL account, which this app shows but does not close.');
-  if (condition.kind === 'closable-empty' || condition.kind === 'frozen-empty') return { closability: { kind: 'close' }, explanation: a.explanation };
-  if (condition.kind === 'empty-blocked') return blocked(condition.reasons.map((r) => FROM_EMPTY[r]));
+  if (condition.kind === 'unreadable') return { closability: { kind: 'blocked', reasons: ['unreadable'] }, explanation: `${a.explanation} ${RENT_STAYS}` };
+  if (condition.kind === 'unknown-extension') return { closability: { kind: 'blocked', reasons: ['unsupported-extension'] }, explanation: `${a.explanation} ${RENT_STAYS}` };
+  if (a.isNative) return keep('native-sol', 'It is a wrapped-SOL account, which this app shows but does not close, so its rent stays in the account.');
+  if (condition.kind === 'closable-empty' || condition.kind === 'frozen-empty') return { closability: { kind: 'close', harvest: false }, explanation: a.explanation };
+  const harvest = harvestable(a);
+  if (condition.kind === 'empty-blocked') {
+    const reasons = condition.reasons.filter((r) => !(r === 'withheld-fees' && harvest)).map((r) => FROM_EMPTY[r]);
+    return reasons.length > 0 ? blocked(a, reasons) : { closability: { kind: 'close', harvest: true }, explanation: harvestText(a, 'close') };
+  }
   const reasons = holdingBlockers(a);
-  if (reasons.length > 0) return blocked(reasons);
-  if (a.decimals === 0) return keep('collectible', 'It has no decimals, so it may be a collectible or a credential; this app never burns it.');
+  if (reasons.length > 0) return blocked(a, reasons);
+  if (a.decimals === 0) return keep('collectible', 'Collectibles are never burned by this app, so its rent stays in the account.');
   const refusal = a.flags.find((f) => BURN_REFUSED.includes(f.kind));
-  if (refusal) return keep('burn-refused', refusal.reason);
-  return { closability: { kind: 'burn-close' }, explanation: 'Burning the whole balance and closing the account returns its rent.' };
+  if (refusal) return keep('burn-refused', `${refusal.reason} ${RENT_STAYS}`);
+  return { closability: { kind: 'burn-close', harvest }, explanation: harvest ? harvestText(a, 'burn-close') : 'Burning the whole balance and closing the account returns its rent.' };
 }
 
 function saleOf(a: TokenAccount): SaleEligibility {

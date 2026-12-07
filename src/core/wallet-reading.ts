@@ -132,7 +132,7 @@ export function classifyTokenAccount(input: {
       return { ...common, display, condition: { kind: 'empty-blocked', reasons }, explanation: `${reasons.map((r) => sentence[r]).join('; ')}.` };
     }
     const gone = mintClosed ? 'Its token no longer exists; closing the account returns its rent.' : null;
-    if (frozen) return { ...common, display, condition: { kind: 'frozen-empty' }, explanation: gone ?? 'It is empty and frozen; a frozen empty account can still be closed.' };
+    if (frozen) return { ...common, display, condition: { kind: 'frozen-empty' }, explanation: gone ?? 'It is empty and frozen; a frozen empty account can still be closed, which returns its rent.' };
     return { ...common, display, condition: { kind: 'closable-empty' }, explanation: gone ?? (raw.nativeReserve !== null ? 'It is an empty wrapped-SOL account; closing it returns all of its lamports.' : 'It is empty; closing it returns its rent.') };
   }
   if (frozen) return { ...common, display, condition: { kind: 'frozen-holding' }, explanation: 'It holds tokens and is frozen by the token issuer, so nothing can be moved.' };

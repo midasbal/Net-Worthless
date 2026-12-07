@@ -47,7 +47,7 @@ const burn = z.strictObject({ account: address, mint, rawAmount: u64, decimals: 
 const closePlan = z.strictObject({
   closes: z.array(z.strictObject({ account: address, program })).min(1).max(BATCH.maxClosesPerTransaction),
   burns: z.array(burn).max(BATCH.maxBurnClosePairsPerTransaction),
-  harvests: z.array(z.strictObject({ mint, sources: z.array(address).min(1).max(BATCH.maxClosesPerTransaction) })).max(BATCH.maxBurnClosePairsPerTransaction).default([]),
+  harvests: z.array(z.strictObject({ mint, sources: z.array(address).min(1).max(BATCH.maxClosesPerTransaction) })).max(BATCH.maxClosesPerTransaction).default([]), // one per fee mint: up to one per close
 });
 const sale = z.strictObject({
   inputAccount: address,

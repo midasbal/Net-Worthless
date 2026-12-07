@@ -1,0 +1,42 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-07T05:54:34.219Z",
+  "script": "test/live/r13.live.test.ts",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "simulateTransaction",
+   "params": [
+    "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAQABBDfjhI1CCSRDdj3pJD7QcH0r1yrXqtooVkBXdTmK4AtxgKatkKHBJbBlSg9r5ZhLgia8X3jfnB0mxU/4dMKTOAa3guIuoCil/2JIqWoDDAfEbQlP6jCbq9gqYmrMehWevwbd9uHudY/eGEJdvORszdq2GvxNg7kNJ/69+SjYoYv8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMBAgAKD6aGAAAAAAAAAgMCAgECGgQDAwEAAAEJAA==",
+    {
+     "encoding": "base64",
+     "sigVerify": false,
+     "replaceRecentBlockhash": true,
+     "commitment": "confirmed",
+     "accounts": {
+      "encoding": "base64",
+      "addresses": [
+       "4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW",
+       "9fCbaX96No6P54Kk8qcEMmtni48TpbXUb43eSxV5UWHT",
+       "DMMN3GPnmaejWSgmMK2vEu7N3whPC1HjmkXHWGcCcjen"
+      ]
+     }
+    }
+   ]
+  },
+  "note": "R1.3: burn-close with a harvest for 9fCbaX96No6P54Kk8qcEMmtni48TpbXUb43eSxV5UWHT, with the post-state of the wallet, the account and the mint"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "bodyText": "{\"jsonrpc\":\"2.0\",\"result\":{\"context\":{\"apiVersion\":\"4.5.0-rc.1\",\"slot\":478475787},\"value\":{\"accounts\":[{\"data\":[\"\",\"base64\"],\"executable\":false,\"lamports\":164074210,\"owner\":\"11111111111111111111111111111111\",\"rentEpoch\":18446744073709551615,\"space\":0},{\"data\":[\"\",\"base64\"],\"executable\":false,\"lamports\":0,\"owner\":\"11111111111111111111111111111111\",\"rentEpoch\":18446744073709551615,\"space\":0},{\"data\":[\"AAAAAGRgHUtUpyKvU3ZN1+2eytOloQpZ4eAAG7xNVahRzf0xz5z5m3uRGwACAQAAAABkYB1LVKcir1N2TdftnsrTpaEKWeHgABu8TVWoUc39MQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEAbAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA1OJ3OBG8CAAiAgAAAAAAACQclgHZoRsAkAEiAgAAAAAAACQclgHZoRsAkAE=\",\"base64\"],\"executable\":false,\"lamports\":316968498,\"owner\":\"TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\",\"rentEpoch\":18446744073709551615,\"space\":278}],\"err\":null,\"fee\":5000,\"innerInstructions\":null,\"loadedAccountsDataSize\":1382877,\"loadedAddresses\":{\"readonly\":[],\"writable\":[]},\"logs\":[\"Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb invoke [1]\",\"Program log: Instruction: BurnChecked\",\"Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb consumed 2241 of 600000 compute units\",\"Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb success\",\"Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb invoke [1]\",\"Program log: TransferFeeInstruction: HarvestWithheldTokensToMint\",\"Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb consumed 1729 of 597759 compute units\",\"Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb success\",\"Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb invoke [1]\",\"Program log: Instruction: CloseAccount\",\"Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb consumed 1705 of 596030 compute units\",\"Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb success\"],\"postBalances\":[164074210,0,316968498,75027702],\"postTokenBalances\":[],\"preBalances\":[161921610,2157600,316968498,75027702],\"preTokenBalances\":[{\"accountIndex\":1,\"mint\":\"DMMN3GPnmaejWSgmMK2vEu7N3whPC1HjmkXHWGcCcjen\",\"owner\":\"4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW\",\"programId\":\"TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\",\"uiTokenAmount\":{\"amount\":\"34470\",\"decimals\":2,\"uiAmount\":344.7,\"uiAmountString\":\"344.7\"}}],\"replacementBlockhash\":{\"blockhash\":\"6exzTtkc2esw5Atq97Ana3B7NkLLLuSdwYAUX8cHFyiE\",\"lastValidBlockHeight\":456484934},\"returnData\":null,\"unitsConsumed\":5675}},\"id\":1}\n"
+ }
+}

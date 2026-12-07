@@ -34,8 +34,11 @@ function analyze(c: Case): AccountAnalysis {
   );
 }
 
-const close = { kind: 'close' };
-const burn = { kind: 'burn-close' };
+const close = { kind: 'close', harvest: false };
+const burn = { kind: 'burn-close', harvest: false };
+const harvestClose = { kind: 'close', harvest: true };
+const harvestBurn = { kind: 'burn-close', harvest: true };
+const RENT_STAYS = /rent stays in the account\.$/i;
 const blocked = (...reasons: string[]) => ({ kind: 'blocked', reasons });
 const keep = (reason: string) => ({ kind: 'keep', reason });
 const held = 5n;
@@ -49,7 +52,13 @@ const TABLE: readonly [string, Case, object, 'possible' | 'not-here' | 'none'][]
   ['empty with a delegate', { account: { delegate: AUTH, delegatedAmount: 5n } }, close, 'none'],
   ['empty, the owner as close authority', { account: { closeAuthority: WALLET } }, close, 'none'],
   ['empty, someone else as close authority', { account: { closeAuthority: AUTH } }, blocked('foreign-close-authority'), 'none'],
-  ['empty with a withheld fee', { mint: fee, account: withheld }, blocked('withheld-transfer-fee'), 'none'],
+  ['empty with a withheld fee', { mint: fee, account: withheld }, harvestClose, 'none'],
+  ['empty, frozen, with a withheld fee (harvest ignores a freeze)', { mint: fee, account: { ...withheld, state: 'frozen' } }, harvestClose, 'none'],
+  ['empty with a withheld fee of a paused mint (harvest ignores a pause)', { mint: [...fee, EXT.pausableConfig(true)], account: withheld }, harvestClose, 'none'],
+  ['empty with a withheld fee, someone else as close authority', { mint: fee, account: { ...withheld, closeAuthority: AUTH } }, blocked('foreign-close-authority'), 'none'],
+  ['empty with a withheld fee and a confidential balance', { mint: fee, account: { extensions: [EXT.transferFeeAmount(7n), EXT.confidentialTransferAccount([33])] } }, blocked('confidential-balance'), 'none'],
+  ['withheld fee, but the mint has no fee setting', { mint: [EXT.metadataPointer()], account: withheld }, blocked('withheld-transfer-fee'), 'none'],
+  ['withheld fee, but the mint is closed', { program: 'token-2022', noMint: true, account: withheld }, blocked('withheld-transfer-fee'), 'none'],
   ['empty with a confidential balance', { account: { extensions: [EXT.confidentialTransferAccount([33])] } }, blocked('confidential-balance'), 'none'],
   ['empty of a paused mint', { mint: [EXT.pausableConfig(true)] }, close, 'none'],
   ['empty of a closed mint', { program: 'token-2022', noMint: true }, close, 'none'],
@@ -60,9 +69,11 @@ const TABLE: readonly [string, Case, object, 'possible' | 'not-here' | 'none'][]
   ['holding with a delegate', { amount: held, account: { delegate: AUTH, delegatedAmount: 5n } }, burn, 'possible'],
   ['frozen holding', { amount: held, account: { state: 'frozen' } }, blocked('frozen-with-balance'), 'none'],
   ['paused holding', { amount: held, mint: [EXT.pausableConfig(true)] }, blocked('paused'), 'none'],
-  ['holding with a withheld fee', { amount: held, mint: fee, account: withheld }, blocked('withheld-transfer-fee'), 'possible'],
+  ['holding with a withheld fee', { amount: held, mint: fee, account: withheld }, harvestBurn, 'possible'],
+  ['holding with a withheld fee and no fee setting', { amount: held, mint: [EXT.metadataPointer()], account: withheld }, blocked('withheld-transfer-fee'), 'possible'],
+  ['collectible holding with a withheld fee', { amount: 1n, decimals: 0, mint: fee, account: withheld }, keep('collectible'), 'possible'],
   ['holding, someone else as close authority', { amount: held, account: { closeAuthority: AUTH } }, blocked('foreign-close-authority'), 'possible'],
-  ['every blocker at once', { amount: held, mint: [...fee, EXT.pausableConfig(true)], account: { ...withheld, state: 'frozen', closeAuthority: AUTH } }, blocked('frozen-with-balance', 'paused', 'withheld-transfer-fee', 'foreign-close-authority'), 'none'],
+  ['every blocker at once', { amount: held, mint: [...fee, EXT.pausableConfig(true)], account: { ...withheld, state: 'frozen', closeAuthority: AUTH } }, blocked('frozen-with-balance', 'paused', 'foreign-close-authority'), 'none'],
   ['non-transferable holding', { amount: held, mint: [EXT.nonTransferable()] }, burn, 'none'],
   ['holding of a hooked token', { amount: held, mint: [EXT.transferHook(HOOK)] }, burn, 'not-here'],
   ['holding of a hook with no program', { amount: held, mint: [EXT.transferHook(null)] }, burn, 'possible'],
@@ -89,6 +100,29 @@ describe('closability, case by case', () => {
     expect(result.closability).toEqual(closability);
     expect(result.sale.kind).toBe(sale);
     expect(result.explanation).toMatch(/\.$/);
+    // Whatever stays behind, the sentence says what happens to the rent.
+    if (result.closability.kind === 'blocked' || result.closability.kind === 'keep') expect(result.explanation).toMatch(RENT_STAYS);
+    else expect(result.explanation).toMatch(/returns its rent/);
+  });
+
+  it('says why a collectible keeps its rent', () => {
+    expect(analyze({ amount: 1n, decimals: 0 }).explanation).toBe('Collectibles are never burned by this app, so its rent stays in the account.');
+  });
+
+  it('says that released fees were never the user\'s, unless the user is the fee authority', () => {
+    const owned = [EXT.transferFeeConfig({ withdraw: WALLET })];
+    expect(analyze({ mint: fee, account: withheld }).explanation).toMatch(/^Closable after releasing the token's fees.*never yours/);
+    expect(analyze({ amount: held, mint: fee, account: withheld }).explanation).toMatch(/never yours/);
+    for (const amount of [0n, held]) {
+      const { explanation } = analyze({ amount, mint: owned, account: withheld });
+      expect(explanation).toMatch(/you can still withdraw/i);
+      expect(explanation).not.toMatch(/never yours/);
+    }
+  });
+
+  it('says why stuck fees are stuck', () => {
+    expect(analyze({ mint: [EXT.metadataPointer()], account: withheld }).explanation).toBe('It holds transfer fees that cannot be moved out, because its token no longer has a transfer-fee setting. Its rent stays in the account.');
+    expect(analyze({ program: 'token-2022', noMint: true, account: withheld }).explanation).toBe('It holds transfer fees that cannot be moved out, because its token no longer exists. Its rent stays in the account.');
   });
 
   it('says why a sale is not offered here', () => {
@@ -103,14 +137,17 @@ describe('closability, case by case', () => {
 });
 
 describe('the recorded 423 accounts of a real wallet', () => {
-  it('248 close (one of them frozen), the withheld and frozen ones are blocked, nothing else is lost', async () => {
+  it('249 close (one frozen, one after a harvest), 122 can burn and close (one with a harvest), 3 frozen are blocked', async () => {
     const { reading } = await readRecorded('many');
     const count: Record<string, number> = {};
+    let harvests = 0;
     for (const account of reading.accounts) {
       const { closability } = analyzeAccount(account);
+      if ((closability.kind === 'close' || closability.kind === 'burn-close') && closability.harvest) harvests += 1;
       const key = closability.kind === 'blocked' ? `blocked:${closability.reasons.join('+')}` : closability.kind === 'keep' ? `keep:${closability.reason}` : closability.kind;
       count[key] = (count[key] ?? 0) + 1;
     }
-    expect(count).toEqual({ close: 248, 'burn-close': 121, 'keep:collectible': 49, 'blocked:frozen-with-balance': 3, 'blocked:withheld-transfer-fee': 2 }); // 423 in all
+    expect(count).toEqual({ close: 249, 'burn-close': 122, 'keep:collectible': 49, 'blocked:frozen-with-balance': 3 }); // 423 in all
+    expect(harvests).toBe(2);
   });
 });

@@ -106,6 +106,7 @@ let pre: Map<string, Wire | null>;
 
 const closeOf = (a: TokenAccount) => closeAccount({ account: a.address, destination: USER, owner: USER, program: a.program });
 const burnOf = (a: TokenAccount) => burnChecked({ account: a.address, mint: a.mint as string, authority: USER, amount: a.amount as bigint, decimals: a.decimals as number, program: a.program });
+const withheld = (a: TokenAccount) => a.accountExtensions.some((e) => e.kind === 'transferFeeAmount' && e.withheldAmount > 0n);
 const blockedBy = (a: TokenAccount, reason: string) => {
   const c = analyzeAccount(a).closability;
   return c.kind === 'blocked' && c.reasons.includes(reason as never);
@@ -115,7 +116,8 @@ describe('R1.2 live: the outcomes of a real wallet, proven by simulation', { tim
   beforeAll(async () => {
     const { reading } = await readRecorded('many');
     const of = (predicate: (a: TokenAccount) => boolean) => reading.accounts.filter(predicate);
-    const kind = (a: TokenAccount) => analyzeAccount(a).closability.kind;
+    // Accounts with withheld fees need a harvest first (R1.3, r13.live.test.ts); here they are tried without one.
+    const kind = (a: TokenAccount) => (withheld(a) ? 'withheld' : analyzeAccount(a).closability.kind);
     const hooked = (a: TokenAccount) => a.accountExtensions.some((e) => e.kind === 'transferHookAccount');
     const nonTransferable = of((a) => a.condition.kind === 'non-transferable').slice(0, 1); // legality only: the app keeps it (0 decimals)
     const t22 = of((a) => a.program === 'token-2022' && kind(a) === 'burn-close').sort((a, b) => Number(hooked(b)) - Number(hooked(a)));
@@ -124,8 +126,8 @@ describe('R1.2 live: the outcomes of a real wallet, proven by simulation', { tim
       burnT22: [...nonTransferable, ...t22].slice(0, BATCH.maxBurnClosePairsPerTransaction),
       burnSpl: of((a) => a.program === 'token' && kind(a) === 'burn-close').slice(0, BATCH.maxBurnClosePairsPerTransaction),
       frozen: of((a) => blockedBy(a, 'frozen-with-balance'))[0] as TokenAccount,
-      withheldEmpty: of((a) => blockedBy(a, 'withheld-transfer-fee') && a.amount === 0n)[0] as TokenAccount,
-      withheldHeld: of((a) => blockedBy(a, 'withheld-transfer-fee') && a.amount !== 0n)[0] as TokenAccount,
+      withheldEmpty: of((a) => withheld(a) && a.amount === 0n)[0] as TokenAccount,
+      withheldHeld: of((a) => withheld(a) && a.amount !== 0n)[0] as TokenAccount,
     };
     const all = [...wanted.closes, ...wanted.burnT22, ...wanted.burnSpl, wanted.frozen, wanted.withheldEmpty, wanted.withheldHeld];
     const mintsNeeded = [...wanted.burnT22, ...wanted.burnSpl, wanted.frozen, wanted.withheldEmpty, wanted.withheldHeld].map((a) => a.mint as string);
@@ -190,7 +192,7 @@ describe('R1.2 live: the outcomes of a real wallet, proven by simulation', { tim
     });
   }
 
-  it('the blocked ones really fail: frozen (custom 17), withheld fee empty and funded (custom 35)', async () => {
+  it('these really fail: frozen (custom 17), and without a harvest a withheld fee, empty and funded (custom 35)', async () => {
     const frozen = await simulate([burnOf(chosen.frozen), closeOf(chosen.frozen)]);
     const empty = await simulate([closeOf(chosen.withheldEmpty)]);
     const held = await simulate([burnOf(chosen.withheldHeld), closeOf(chosen.withheldHeld)]);
