@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createWalletSession, type Prepared, type SessionState, type ViewedWallet } from '@client/wallet/session';
 import { computeBudgetInstructions } from '@core/close-transaction';
 import { LIGHTHOUSE } from '@core/constants';
-import { assembleV0, closeAccount, setComputeUnitLimit, setComputeUnitPrice, type InstructionSpec } from '@core/solana';
+import { assembleV0, closeAccount, setComputeUnitLimit, type InstructionSpec } from '@core/solana';
 
 import { signerAddress, signWith } from './support/signing';
 import { addressFrom, BLOCKHASH } from './support/solana';
@@ -140,8 +140,8 @@ describe('signing', () => {
   });
 
   it('refuses the whole batch when one transaction came back changed, and says what changed', async () => {
-    const [limit, , loaded, close] = ours(2) as [InstructionSpec, InstructionSpec, InstructionSpec, InstructionSpec];
-    const changed = signWith('one', assemble([limit, setComputeUnitPrice(2_000n), loaded, close]));
+    const [limit, price, , close] = ours(2) as [InstructionSpec, InstructionSpec, InstructionSpec, InstructionSpec];
+    const changed = signWith('one', assemble([limit, price, close])); // the loaded-data limit dropped
     const { result } = await sign({ sign: async (inputs) => (await signedByOne(inputs)).map((o, i) => (i === 1 ? { signedTransaction: changed } : o)) });
     expect(result).toMatchObject({ kind: 'refused', reason: 'changed', details: ['signed_instruction_differs'] });
   });

@@ -6,7 +6,7 @@ import * as z from 'zod/mini';
 
 import { withComputeUnitLimit, type BatchPlan, type PlannedTransaction } from '@core/batch-planner';
 import { PLACEHOLDER_BLOCKHASH } from '@core/close-transaction';
-import { API, BATCH } from '@core/constants';
+import { API, BATCH, WALLET_GUARD_UNITS } from '@core/constants';
 import { tryParseU64 } from '@core/money';
 import { accountStateFromRaw, assembleV0, base58Of32Bytes, clientTerms, decodeTransaction, fromBase64, verifyClosePlan, writableAccountsOf, type StateMap } from '@core/solana';
 
@@ -89,9 +89,9 @@ async function simulate(rpc: RpcCall, t: PlannedTransaction) {
   return { tx, addresses, err: err ?? null, outOfUnits, used: unitsConsumed ?? null, post: accounts ?? null };
 }
 
-/** used x 6/5 <= limit (SPEC 9 (5)). */
-const hasHeadroom = (used: number, limit: number): boolean => used * BATCH.computeLimitRatio.numerator <= limit * BATCH.computeLimitRatio.denominator;
-const withHeadroom = (used: number): number => Math.min(Math.ceil((used * BATCH.computeLimitRatio.numerator) / BATCH.computeLimitRatio.denominator), BATCH.maxSwapComputeUnits);
+/** What a limit must be for these units: 6/5 of them (SPEC 9 (5)) and the room kept for a wallet's assertions. */
+const withHeadroom = (used: number): number => Math.min(Math.ceil((used * BATCH.computeLimitRatio.numerator) / BATCH.computeLimitRatio.denominator) + WALLET_GUARD_UNITS, BATCH.maxSwapComputeUnits);
+const hasHeadroom = (used: number, limit: number): boolean => limit >= withHeadroom(used);
 
 /** Simulates one planned transaction against `rows` read just before, and judges it. */
 export async function checkTransaction(rpc: RpcCall, planned: PlannedTransaction, estimate: number | null, rows: Rows): Promise<CheckedTransaction> {

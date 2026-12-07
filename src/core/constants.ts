@@ -71,6 +71,36 @@ export const LIGHTHOUSE: { readonly programId: string; readonly readOnlyAssertio
 // planning/WALLET_SIGNING.md). One observation: R1.10 measures it on our own transactions.
 export const WALLET_LIMIT_RAISE = { from: 20_000, to: 34_380 } as const;
 
+// Every transaction we plan carries room for the assertions a wallet may add, so that it need not raise the limit: three real ones
+// used 1,412 + 1,818 + 4,954 = 8,184 units on one of our own transactions (R1.6, live), and that figure is doubled, since reports
+// name up to nine. It costs only the priority fee on the units (164 lamports a transaction at 10,000 micro-lamports).
+export const WALLET_GUARD_UNITS = 16_400;
+
+// R1.7: the execution state machine (planning/R17_DESIGN.md).
+export const EXECUTION = {
+  /** Between two looks at the block height and the signature statuses. */
+  pollMs: 2_000,
+  /** The same signed bytes are sent again this often while they are still valid and nothing is seen of them. */
+  resendMs: 8_000,
+  /** The relay's pace, kept by the client too (Helius free plan). */
+  sendSpacingMs: 1_000,
+  /** After the preflight refused a first send: once more, for a node that is behind. */
+  preflightRetryMs: 2_000,
+  /** Past expiry with no status: looked at again no sooner than this before it is called not landed. */
+  recheckMs: 5_000,
+  /** Without any answer from the network for this long, the run stops and leaves them unresolved. */
+  giveUpMs: 120_000,
+  /** How long a blockhash is valid, in blocks, and the slack added when a wallet replaced ours and its height is unknown. */
+  blockhashValidBlocks: 150,
+  replacedBlockhashSlack: 30,
+  /** A send is made only if the height last read is at least this far from expiry (it is up to a poll old). */
+  resendMarginBlocks: 10,
+  /** And only while that reading is this fresh. */
+  heightMaxAgeMs: 4_000,
+  /** The longest anything is watched in one go, whatever the answers; then it stays unresolved. */
+  maxSettleMs: 300_000,
+} as const;
+
 // R1.4: compute-unit allowances per instruction, about twice the most seen in live simulations (planning/R14_DESIGN.md).
 export const COMPUTE_UNIT_ALLOWANCE = {
   computeBudgetInstruction: 150,
@@ -239,13 +269,14 @@ export const TEXT_LIMITS = { tokenName: 64, tokenSymbol: 16, generic: 128 } as c
 // per-IP limits per instance (requests a minute), cache lifetimes of the public GET routes, and the relay's own caps.
 export const API = {
   bodyCapBytes: { rpc: 16_384, send: 16_384, build: 2_048, coingecko: 8_192 },
-  perMinute: { rpc: 120, coingecko: 120, build: 10, send: 6, health: 30 },
+  /** `send` matches the pace the relay itself keeps (one a second): a run sends a wave and re-sends what is slow to land (R1.7). */
+  perMinute: { rpc: 120, coingecko: 120, build: 10, send: 60, health: 30 },
   /**
    * The one Vercel WAF rate-limit rule (Hobby allows one; R0.10): requests a minute per IP on `/api/`, across instances. It is the sum of the
    * per-instance limits above, rounded up: the most one client can use legitimately in a minute, so the rule catches only what
-   * crosses instances. The stricter `send` and `build` limits exist per instance only.
+   * crosses instances. The stricter `build` limit exists per instance only.
    */
-  wafPerMinutePerIp: 300,
+  wafPerMinutePerIp: 360,
   limiterMaxKeys: 5_000,
   /** `s-maxage` in seconds (SPEC 10); `stale-while-revalidate` is twice it. */
   cacheSeconds: { tokenInfo: 300, tokenPools: 300, poolOhlcv: 3_600, solPrice: 60 },

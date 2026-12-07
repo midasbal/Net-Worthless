@@ -38,9 +38,9 @@ export type RpcCall = (body: Readonly<Record<string, unknown>>) => Promise<unkno
 const errorEnvelope = z.object({ error: z.object({ code: z.string(), retryAfterMs: z.optional(z.number()), rpcCode: z.optional(z.number()) }) });
 const resultEnvelope = z.object({ result: z.unknown() });
 
-/** A caller for `POST /api/rpc`: returns the `result`, or throws a ReadError. */
-export function createRpcCall(options: { readonly fetch: Fetch; readonly origin?: string }): RpcCall {
-  const url = `${options.origin ?? ''}/api/rpc`;
+/** A caller for one of our POST routes (`/api/rpc` unless told otherwise): returns the `result`, or throws a ReadError. */
+export function createRpcCall(options: { readonly fetch: Fetch; readonly origin?: string; readonly path?: '/api/rpc' | '/api/send' }): RpcCall {
+  const url = `${options.origin ?? ''}${options.path ?? '/api/rpc'}`;
   return async (body) => {
     let response: Response;
     let text: string | null;

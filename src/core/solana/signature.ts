@@ -1,6 +1,9 @@
 // The signature of a transaction we are asked to relay (roadmap R0.8). Kit's decoder gives the signature slots and the exact
 // message bytes; the check is Ed25519 over those bytes with the user's own public key (the address).
-import { getPublicKeyFromAddress, getTransactionDecoder, verifySignature, type Address, type SignatureBytes } from '@solana/kit';
+import { getBase58Decoder, getPublicKeyFromAddress, getTransactionDecoder, verifySignature, type Address, type SignatureBytes } from '@solana/kit';
+
+/** The transaction's identifier: its first signature, in base58. Call it only with bytes that passed `signatureProblem`. */
+export const signatureOf = (signed: Uint8Array): string => getBase58Decoder().decode(signed.subarray(1, 65));
 
 export type SignatureProblem = 'undecodable' | 'signer_count' | 'signer_not_user' | 'signature_missing' | 'signature_invalid';
 

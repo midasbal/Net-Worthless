@@ -14,7 +14,7 @@ export type { SimulationProblem } from './simulation';
 export { checkSignedAgainstPrepared, isReadOnlyAssertion } from './signed';
 export { SolanaSignTransaction } from './wallet-features';
 export type { SolanaSignTransactionFeature, SolanaSignTransactionInput, SolanaSignTransactionOutput } from './wallet-features';
-export { signatureProblem } from './signature';
+export { signatureOf, signatureProblem } from './signature';
 export type { SignatureProblem } from './signature';
 export { JupiterBuildError, jupiterBuildQuery, partsFromJupiterBuild } from './jupiter-build';
 export type { JupiterBuildParts } from './jupiter-build';

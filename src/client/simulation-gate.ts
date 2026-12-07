@@ -52,6 +52,8 @@ export interface GateOptions {
   /** What is left of the run's re-plans (SPEC 9 (3): two in all). */
   readonly rebuildsAllowed?: number;
   readonly onProgress?: (progress: PlanProgress) => void;
+  /** Told when it starts reading and planning, and when it starts simulating. */
+  readonly onStage?: (stage: 'planning' | 'simulating') => void;
 }
 
 const STOPPED: Record<StopCause, string> = {
@@ -109,6 +111,7 @@ export async function prepareNextWave(owner: string, deps: GateDeps, options: Ga
 
   try {
     for (;;) {
+      options.onStage?.('planning');
       const reading = await readWallet(owner, { rpc, clock: deps.clock, pause: deps.pause });
       for (const b of blamed) leftOut.set(b.account, reasonFor(b, reading));
       blamed = [];
@@ -132,6 +135,7 @@ export async function prepareNextWave(owner: string, deps: GateDeps, options: Ga
         return { kind: 'needs-sol', shortfallLamports: funds.shortfallLamports, explanation, ...common() };
       }
 
+      options.onStage?.('simulating');
       const checked: CheckedTransaction[] = [];
       // A transaction sent without a priority fee stays without one, also if its compute limit has to be raised.
       for (const t of funds.kind === 'bootstrap' ? [funds.transaction] : wave) checked.push(await checkTransaction(rpc, t, t.microLamportsPerUnit === 0n ? null : estimate, rows));

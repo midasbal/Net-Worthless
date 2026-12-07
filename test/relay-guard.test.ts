@@ -187,15 +187,17 @@ describe('size, tables, pacing', () => {
     expect(smuggled.status).toBe(400);
   });
 
-  it('sends go out one a second, and one client gets six a minute', async () => {
+  it('sends go out one a second, and one client gets as many a minute as that pace allows', async () => {
     const api = makeApi({ helius: chain() });
     const bytes = signWith('one', assemble(SIGNER, [close(SIGNER, 1)]).bytes);
     for (let i = 0; i < 2; i += 1) expect((await api.routes.send(post(closeRequest(SIGNER, bytes, [1])))).status).toBe(200);
     expect(api.t.sleeps).toContain(1_000); // the second send waited for the provider's one-a-second limit
     const limited = makeApi({ helius: chain() });
-    for (let i = 0; i < API.perMinute.send; i += 1) await limited.routes.send(post(closeRequest(SIGNER, bytes, [1])));
-    const seventh = await limited.routes.send(post(closeRequest(SIGNER, bytes, [1])));
-    expect([seventh.status, (await jsonOf(seventh)).error?.code]).toEqual([429, 'rate_limited']);
+    // Requests the guard refuses still count, and make no wait that would refill the allowance.
+    for (let i = 0; i < API.perMinute.send; i += 1) expect((await limited.routes.send(post(closeRequest(SIGNER, bytes, [2])))).status).toBe(422);
+    const over = await limited.routes.send(post(closeRequest(SIGNER, bytes, [1])));
+    expect([over.status, (await jsonOf(over)).error?.code]).toEqual([429, 'rate_limited']);
+    expect(API.perMinute.send).toBe(60);
   });
 
   it('the answer to a rejection names our own reason codes and nothing the caller sent', async () => {

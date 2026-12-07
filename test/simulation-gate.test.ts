@@ -1,129 +1,14 @@
-// R1.5: the simulation gate. The chain here is a small model written for the test: it refuses what the token programs refuse
-// (codes 11, 17, 35, a gone account) and applies the runtime's fee-payer rule. It lets the gate's loop run; that the real chain
-// answers the same way is what the live run shows.
+// R1.5: the simulation gate, over the chain model of test/support/chain-model.ts.
 import { describe, expect, it } from 'vitest';
 
 import { ReadError, type RpcCall } from '@client/account-reader';
 import { prepareNextWave, type GateOptions, type GateResult } from '@client/simulation-gate';
-import { PROGRAM_IDS, RENT_SYSVAR } from '@core/constants';
 import { covers, walletRentMinimum } from '@core/funding';
 import { createGateApproved } from '@core/gate-factory';
 import { blameOf } from '@core/simulation-failure';
-import { closeAccount, closedAccountsOf, decodeTransaction, feeLamportsOf, fromBase64, harvestWithheldTokensToMint, setComputeUnitLimit, toBase64 } from '@core/solana';
+import { closeAccount, harvestWithheldTokensToMint, setComputeUnitLimit } from '@core/solana';
 
-import { addressFrom, EXT, mintBytes, TOKEN, TOKEN_2022, tokenAccountBytes, u64 } from './support/token-bytes';
-
-const OWNER = addressFrom(10);
-const RENT = 2_039_280n;
-/** 6,960 lamports per byte-year, 1 year: an empty account's minimum is 890,880. */
-const SYSVAR = (() => {
-  const years = new Uint8Array(8);
-  new DataView(years.buffer).setFloat64(0, 1, true);
-  return Uint8Array.from([...u64(6_960n), ...years, 50]);
-})();
-const MINIMUM = 890_880n;
-
-interface Token {
-  amount?: bigint;
-  frozen?: boolean;
-  withheld?: bigint;
-  /** A Token-2022 account of the fee mint (it can hold withheld fees). */
-  fee?: boolean;
-  /** The harvest passes over it without failing, as the program does with a wrong source. */
-  skipsHarvest?: boolean;
-  /** The program refuses to close it with this code, though a read shows nothing wrong. */
-  refuses?: number;
-}
-
-const FEE_MINT = addressFrom(12);
-const PLAIN_MINT = addressFrom(11);
-const account = (n: number) => addressFrom(10_000 + n);
-
-function chain(tokens: Record<number, Token>, options: { balance?: bigint; estimate?: number; afterFirstRead?: (c: Map<number, Token>) => void; shortBy?: bigint; simulationError?: unknown; units?: number } = {}) {
-  const state = new Map(Object.entries(tokens).map(([n, t]) => [Number(n), { ...t }]));
-  let balance = options.balance ?? 1_000_000_000n;
-  let reads = 0;
-  const calls: string[] = [];
-  const isFee = (t: Token) => t.fee === true || t.withheld !== undefined;
-  const wireOf = (address: string, over?: bigint): unknown => {
-    const wire = (owner: string, lamports: bigint, data: Uint8Array) => ({ lamports: String(lamports), owner, data: [toBase64(data), 'base64'] });
-    if (address === OWNER) return (over ?? balance) === 0n ? null : wire(PROGRAM_IDS.system, over ?? balance, new Uint8Array(0));
-    if (address === RENT_SYSVAR) return wire('Sysvar1111111111111111111111111111111111111', 1_009_200n, SYSVAR);
-    if (address === PLAIN_MINT) return wire(TOKEN, 1_461_600n, mintBytes({ decimals: 6 }));
-    if (address === FEE_MINT) return wire(TOKEN_2022, 1_461_600n, mintBytes({ decimals: 6, extensions: [EXT.transferFeeConfig()] }));
-    for (const [n, t] of state) {
-      if (account(n) !== address) continue;
-      const data = tokenAccountBytes({ mint: isFee(t) ? FEE_MINT : PLAIN_MINT, owner: OWNER, amount: t.amount ?? 0n, ...(t.frozen ? { state: 'frozen' as const } : {}), ...(isFee(t) ? { extensions: [EXT.transferFeeAmount(t.withheld ?? 0n)] } : {}) });
-      return wire(isFee(t) ? TOKEN_2022 : TOKEN, RENT, data);
-    }
-    return null;
-  };
-
-  function simulate(base64: string, addresses: string[]) {
-    const tx = decodeTransaction(fromBase64(base64));
-    const fee = feeLamportsOf(tx);
-    const fail = (err: unknown) => ({ value: { err, logs: [], unitsConsumed: 100, accounts: null } });
-    if (options.simulationError !== undefined) return fail(options.simulationError);
-    if (balance === 0n) return fail('AccountNotFound');
-    if (!covers(balance, fee, MINIMUM)) return fail(balance < fee ? 'InsufficientFundsForFee' : { InsufficientFundsForRent: { account_index: 0 } });
-    const after = new Map([...state].map(([n, t]) => [account(n), { ...t }]));
-    let wallet = balance - fee;
-    for (const [index, instruction] of tx.instructions.entries()) {
-      const refuse = (code: number | string) => fail({ InstructionError: [index, typeof code === 'number' ? { Custom: code } : code] });
-      const [kind, sub] = instruction.data;
-      if (instruction.programId === PROGRAM_IDS.computeBudget) continue;
-      if (kind === 26 && sub === 4) {
-        for (const source of instruction.accounts.slice(1)) {
-          const t = after.get(source.address);
-          if (t && !t.skipsHarvest) t.withheld = 0n;
-        }
-        continue;
-      }
-      const address = instruction.accounts[0]?.address as string;
-      const t = after.get(address);
-      if (!t) return refuse('IncorrectProgramId');
-      if (kind === 15) {
-        if (t.frozen) return refuse(17);
-        const amount = new DataView(instruction.data.buffer, instruction.data.byteOffset).getBigUint64(1, true);
-        if ((t.amount ?? 0n) < amount) return refuse(1);
-        t.amount = (t.amount ?? 0n) - amount;
-      } else {
-        if ((t.amount ?? 0n) !== 0n) return refuse(11);
-        if ((t.withheld ?? 0n) > 0n) return refuse(35);
-        if (t.refuses !== undefined) return refuse(t.refuses);
-        after.delete(address);
-        wallet += RENT;
-      }
-    }
-    const closed = new Set(closedAccountsOf(tx));
-    return { value: { err: null, logs: [], unitsConsumed: options.units ?? 100, accounts: addresses.map((a) => (closed.has(a) ? null : a === OWNER ? wireOf(OWNER, wallet - (options.shortBy ?? 0n)) : wireOf(a))) } };
-  }
-
-  const rpc: RpcCall = async (body) => {
-    const method = String(body['method']);
-    calls.push(method);
-    if (method === 'getTokenAccountsByOwnerV2') {
-      const mine = [...state].filter(([, t]) => (isFee(t) ? 'token-2022' : 'token') === body['program']);
-      return { context: { slot: 1 }, value: { accounts: mine.map(([n]) => ({ pubkey: account(n), account: wireOf(account(n)) })), paginationKey: null } };
-    }
-    if (method === 'getMultipleAccounts') return { value: (body['addresses'] as string[]).map((a) => wireOf(a)) };
-    if (method === 'getPriorityFeeEstimate') {
-      reads += 1;
-      if (reads === 1) options.afterFirstRead?.(state);
-      return { priorityFeeEstimate: options.estimate ?? 1_000 };
-    }
-    return simulate(String(body['transaction']), body['accounts'] as string[]);
-  };
-  /** As if the wave had been signed and had confirmed. */
-  const confirm = (result: GateResult) => {
-    if (result.kind !== 'ready') throw new Error(result.kind);
-    for (const { transaction, walletAfter } of result.wave) {
-      for (const c of transaction.plan.closes) for (const n of state.keys()) if (account(n) === c.account) state.delete(n);
-      balance = walletAfter as bigint;
-    }
-  };
-  return { rpc, calls, state, confirm };
-}
+import { account, chain, FEE_MINT, MINIMUM, OWNER, PLAIN_MINT, SYSVAR, type Token } from './support/chain-model';
 
 const gate = (c: { rpc: RpcCall }, options: GateOptions = {}, sleeps: number[] = []) =>
   prepareNextWave(OWNER, { rpc: c.rpc, clock: { now: () => 1_800_000_000_000 }, sleep: async (ms) => void sleeps.push(ms), random: () => 0.5, pause: async () => {} }, options);
@@ -235,22 +120,22 @@ describe('what stops it', () => {
 });
 
 describe('low SOL', () => {
-  // 17 closes and 9 closes. At 1,000,000 micro-lamports a unit the fees are 10,550 and 8,150 lamports; with the limit raised as
-  // far as a wallet is allowed for, 24,930 and 22,530: those are what the wallet must hold.
+  // 17 closes and 9 closes. Limits with the guard room are 21,950 and 19,550 units, so at 1,000,000 micro-lamports a unit the
+  // fees are 26,950 and 24,550 lamports; with the limit raised as far as a wallet is allowed for, 42,733 and 38,930.
   const wallet = (balance: bigint) => chain(empties(26), { balance, estimate: 1_000_000 });
 
   it('covered: the whole wave', async () => {
-    const r = await gate(wallet(MINIMUM + 24_930n));
+    const r = await gate(wallet(MINIMUM + 42_733n));
     expect(r).toMatchObject({ kind: 'ready', bootstrap: false });
     expect(r.kind === 'ready' && r.wave).toHaveLength(2);
   });
 
   it('bootstrap: one affordable transaction alone, and the rest once its rent is in the wallet', async () => {
-    const c = wallet(MINIMUM + 22_530n);
+    const c = wallet(MINIMUM + 38_930n);
     const first = await gate(c);
     expect(first).toMatchObject({ kind: 'ready', bootstrap: true });
     if (first.kind !== 'ready') return;
-    expect(first.wave.map((x) => [x.transaction.feeLamports, x.transaction.maxFeeLamports])).toEqual([[8_150n, 22_530n]]);
+    expect(first.wave.map((x) => [x.transaction.feeLamports, x.transaction.maxFeeLamports])).toEqual([[24_550n, 38_930n]]);
     expect(first.notices[0]).toMatch(/one transaction goes first/);
     c.confirm(first);
     const second = await gate(c);
@@ -269,7 +154,7 @@ describe('low SOL', () => {
   it('the one without a priority fee keeps it off when its compute limit has to be raised', async () => {
     const r = await gate(chain(empties(26), { balance: MINIMUM + 5_000n, estimate: 1_000_000, units: 20_000 }));
     expect(r).toMatchObject({ kind: 'ready', bootstrap: true });
-    expect(r.kind === 'ready' && r.wave.map((x) => [x.limitRaised, x.transaction.computeUnitLimit, x.transaction.feeLamports])).toEqual([[true, 24_000, 5_000n]]);
+    expect(r.kind === 'ready' && r.wave.map((x) => [x.limitRaised, x.transaction.computeUnitLimit, x.transaction.feeLamports])).toEqual([[true, 24_000 + 16_400, 5_000n]]);
   });
 
   it('below that: exactly how much SOL, and why', async () => {

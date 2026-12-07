@@ -5,7 +5,7 @@
 import type { Address } from './address';
 import { analyzeAccount } from './closability';
 import { closeTransaction, CloseTransactionError, computeBudgetInstructions, PLACEHOLDER_BLOCKHASH, type CloseTransaction } from './close-transaction';
-import { API, BATCH, COMPUTE_UNIT_ALLOWANCE, PRIORITY_FEE_CAP_LAMPORTS, WALLET_LIMIT_RAISE } from './constants';
+import { API, BATCH, COMPUTE_UNIT_ALLOWANCE, PRIORITY_FEE_CAP_LAMPORTS, WALLET_GUARD_UNITS, WALLET_LIMIT_RAISE } from './constants';
 import type { EpochMs, TokenAccount } from './domain';
 import type { GateApproved } from './gate';
 import { assembleV0, decodeTransaction, feeLamportsOf, priorityFeeLamports, type ClosePlan, type InstructionSpec } from './solana';
@@ -78,6 +78,7 @@ export function priorityPrice(estimate: number | null, units: number): { readonl
 function allowance(plan: ClosePlan): number {
   const u = COMPUTE_UNIT_ALLOWANCE;
   const total =
+    WALLET_GUARD_UNITS +
     3 * u.computeBudgetInstruction +
     plan.closes.reduce((n, c) => n + u.close[c.program], 0) +
     plan.burns.reduce((n, b) => n + u.burn[b.program], 0) +

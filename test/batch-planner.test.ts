@@ -8,7 +8,7 @@ import { ReadError, type RpcCall } from '@client/account-reader';
 import { checkPlan, priorityEstimate } from '@client/plan-check';
 import { planBatches, planBatchesInSteps, priorityPrice, raisedUnitLimit, type BatchPlan, type PlannedTransaction } from '@core/batch-planner';
 import { analyzeAccount } from '@core/closability';
-import { API, BATCH, PRIORITY_FEE_CAP_LAMPORTS, PROGRAM_IDS } from '@core/constants';
+import { API, BATCH, PRIORITY_FEE_CAP_LAMPORTS, PROGRAM_IDS, WALLET_GUARD_UNITS } from '@core/constants';
 import type { TokenAccount, TokenProgramKind } from '@core/domain';
 import { createGateApproved } from '@core/gate-factory';
 import { accountStateFromRaw, assembleV0, base58Of32Bytes, clientTerms, closedAccountsOf, computeBudgetOf, decodeMintData, decodeTransaction, feeLamportsOf, fromBase64, toBase64, verifyClosePlan, writableAccountsOf, type StateMap } from '@core/solana';
@@ -185,6 +185,14 @@ describe('order, determinism, waves', () => {
 });
 
 describe('fees and net amounts', () => {
+  it('every planned limit keeps room for a wallet\'s assertions beside what our own instructions are allowed', () => {
+    const funded = many(2, () => ({ amount: 4n }), 300);
+    const p = plan([...many(3), account(9, { feeMint: 1 }), ...funded], { burns: funded });
+    const own = (t: PlannedTransaction) => 450 + t.plan.closes.reduce((n, c) => n + (c.program === 'token' ? 300 : 4_000), 0) + t.plan.burns.length * 500 + (t.plan.harvests ?? []).reduce((n, h) => n + 3_000 + 1_500 * h.sources.length, 0);
+    expect(WALLET_GUARD_UNITS).toBeGreaterThanOrEqual(2 * 8_184); // twice the three assertions measured
+    expect(all(p).map((t) => t.computeUnitLimit - own(t))).toEqual(all(p).map(() => WALLET_GUARD_UNITS));
+  });
+
   it('uses the estimate under the cap, the cap above it (and says so), and nothing without an estimate', () => {
     expect(priorityPrice(1_234.2, 10_000)).toEqual({ microLamportsPerUnit: 1_235n, slower: false });
     // A wallet may raise 10,000 units to 24,380 (+14,380, the one raise reported), so the cap is held there and not at 10,000.
@@ -317,13 +325,14 @@ describe('the check of a plan (client)', () => {
     expect(limits).toHaveLength(3);
   });
 
-  it('raises a limit that leaves no 1.2 x headroom, or that runs out, to 1.2 x the measured units', async () => {
+  it('raises a limit that leaves no room, or that runs out, to 1.2 x the measured units and the guard room', async () => {
     const planned = small().closes[0]?.computeUnitLimit as number;
     for (const behaviour of [{ used: () => planned }, { used: () => planned, err: (limit: number) => (limit <= planned ? { InstructionError: [3, 'ComputationalBudgetExceeded'] } : null) }]) {
       const { rpc, limits } = rpcFor(behaviour);
       const [checked] = await checkPlan(small(), { rpc });
-      expect([checked?.failure, checked?.limitRaised, checked?.transaction.computeUnitLimit]).toEqual([null, true, Math.ceil(planned * 1.2)]);
-      expect(limits).toEqual([planned, BATCH.maxSwapComputeUnits, Math.ceil(planned * 1.2)]);
+      const raised = Math.ceil(planned * 1.2) + WALLET_GUARD_UNITS;
+      expect([checked?.failure, checked?.limitRaised, checked?.transaction.computeUnitLimit]).toEqual([null, true, raised]);
+      expect(limits).toEqual([planned, BATCH.maxSwapComputeUnits, raised]);
     }
   });
 

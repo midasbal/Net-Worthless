@@ -45,18 +45,20 @@ const CHANGES: readonly (readonly [string, string, Uint8Array])[] = [
   ['instructions reordered', 'signed_instruction_differs', assemble([limit, price, loaded, second, first])],
   ['an account swapped', 'signed_instruction_differs', assemble([limit, price, loaded, first, close(3)])],
   ['the rent sent elsewhere', 'signed_instruction_differs', assemble([limit, price, loaded, first, closeAccount({ account: addressFrom(2), destination: addressFrom(7), owner: SIGNER, program: 'token' })])],
-  ['the price raised', 'signed_instruction_differs', assemble([limit, setComputeUnitPrice(10_001n), loaded, first, second])],
+  ['a price whose fee is above the cap', 'priority_fee_exceeds_cap', assemble([limit, setComputeUnitPrice(3_000_000n), loaded, first, second])],
+  ['the price instruction removed', 'signed_instruction_differs', assemble([limit, loaded, first, second])],
   ['the loaded-data limit changed', 'signed_instruction_differs', assemble([limit, price, { ...loaded, data: Uint8Array.of(4, 0, 0, 0, 4) }, first, second])],
   ['the limit lowered', 'compute_limit_lowered', assemble(withLimit(UNITS - 1))],
   ['the limit above the network maximum', 'compute_limit_too_high', assemble(withLimit(BATCH.maxSwapComputeUnits + 1))],
-  ['the blockhash replaced', 'signed_header_differs', assemble(OURS, '2'.repeat(32))],
   ['a Lighthouse MemoryWrite', 'wallet_addition_not_allowed', assemble([...OURS, guard(hex('00ff00000100'))])],
   ['a Lighthouse MemoryClose', 'wallet_addition_not_allowed', assemble([...OURS, guard(hex('01ff00'))])],
   ['the assertion that calls another program (16)', 'wallet_addition_not_allowed', assemble([...OURS, guard(Uint8Array.of(16, 0))])],
   ['a Lighthouse number that does not exist', 'wallet_addition_not_allowed', assemble([...OURS, guard(Uint8Array.of(18, 0))])],
   ['an instruction of another program added', 'wallet_addition_not_allowed', assemble([...OURS, { programId: 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', accounts: [], data: Uint8Array.of(1) }])],
   ['a second close added', 'wallet_addition_not_allowed', assemble([...OURS, close(3)])],
-  ['an assertion before our instructions', 'signed_instruction_differs', assemble([guard(PAYER_GUARD), ...OURS])],
+  ['ours reordered around an assertion', 'signed_instruction_differs', assemble([limit, price, loaded, second, guard(PAYER_GUARD), first])],
+  ['a MemoryWrite before our instructions', 'wallet_addition_not_allowed', assemble([guard(hex('00ff00000100')), ...OURS])],
+  ['another program between our instructions', 'signed_instruction_differs', assemble([limit, price, loaded, first, { programId: 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', accounts: [], data: Uint8Array.of(1) }, second])],
   ['an assertion that makes another account writable', 'wallet_addition_not_allowed', assemble([...OURS, guard(TOKEN_GUARD, addressFrom(9), 'writable')])],
 ];
 
@@ -66,6 +68,18 @@ describe('the comparison', () => {
     expect(verdict(assemble(guarded))).toEqual({ ok: true });
     expect(verdict(assemble([...withLimit(BATCH.maxSwapComputeUnits, [...computeBudgetInstructions(UNITS, 1n), close(1), close(2)]), guard(PAYER_GUARD)]), assemble([...computeBudgetInstructions(UNITS, 1n), close(1), close(2)]))).toEqual({ ok: true }); // up to the network maximum
     expect(verdict(assemble([...OURS, guard(TOKEN_GUARD, addressFrom(9))]))).toEqual({ ok: true }); // a new account, read only
+  });
+
+  it('accepts assertions before and between our instructions, as long as ours keep their order', () => {
+    expect(verdict(assemble([guard(PAYER_GUARD), ...OURS]))).toEqual({ ok: true });
+    expect(verdict(assemble([guard(PAYER_BALANCE_GUARD), limit, price, guard(PAYER_GUARD), loaded, first, guard(TOKEN_GUARD, addressFrom(2)), second, guard(PAYER_GUARD)]))).toEqual({ ok: true });
+  });
+
+  it('accepts a replaced blockhash, and another price whose fee stays within the cap, up or down', () => {
+    expect(verdict(assemble(OURS, '2'.repeat(32)))).toEqual({ ok: true });
+    // 20,000 units: 2,500,000 micro-lamports a unit is exactly the 50,000-lamport cap.
+    for (const asked of [0n, 10_001n, 2_500_000n]) expect(verdict(assemble([limit, setComputeUnitPrice(asked), loaded, first, second])), String(asked)).toEqual({ ok: true });
+    expect(codes(verdict(assemble([limit, setComputeUnitPrice(2_500_001n), loaded, first, second])))).toEqual(['priority_fee_exceeds_cap']);
   });
 
   it.each(CHANGES)('refuses %s', (_name, code, signed) => {
@@ -108,8 +122,9 @@ describe('the relay runs the same comparison', () => {
     return { status: response.status, reasons: (await jsonOf(response)).error?.reasons as string[] | undefined, sent: api.upstreamCalls.filter((c) => (c.body ?? '').includes('"sendTransaction"')) };
   };
 
-  it('sends a guarded transaction, exactly the signed bytes', async () => {
-    const signed = assemble(guarded);
+  it('sends a guarded transaction with a new blockhash and price, exactly the signed bytes', async () => {
+    const [raisedLimit, , ...rest] = guarded as [InstructionSpec, InstructionSpec, ...InstructionSpec[]];
+    const signed = assemble([guard(PAYER_GUARD), raisedLimit, setComputeUnitPrice(20_000n), ...rest], '2'.repeat(32));
     const got = await send(prepared, signed);
     expect([got.status, got.sent.length]).toEqual([200, 1]);
     expect(got.sent[0]?.body).toContain(toBase64(signWith('one', signed)));
