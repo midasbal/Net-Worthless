@@ -3,6 +3,7 @@
 // the full raw balance read from the chain and the mint's decimals. Nothing outside the evaluator may create one.
 import type { Address, Mint } from './address';
 import type { Brand } from './brand';
+import type { MarketDataState, QuoteResult } from './domain';
 import type { BaseUnits } from './money';
 
 export interface GateApprovedFacts {
@@ -15,3 +16,11 @@ export interface GateApprovedFacts {
 }
 
 export type GateApproved = Brand<GateApprovedFacts, 'GateApproved'>;
+
+/**
+ * The only quote result that may count towards a burn: a positive "no quote", with the smaller sizes refused too, for a token
+ * CoinGecko answered about (a row, or none). An error, a refusal we do not know, "not at once", a pending or skipped holding,
+ * an unreadable or unchecked row: never. This is one of the gate's conditions, not the gate (SPEC 6; R3.4).
+ */
+export const quoteAllowsBurn = (quote: QuoteResult, marketData: MarketDataState): boolean =>
+  (marketData === 'read' || marketData === 'unlisted') && quote.kind === 'noQuote' && quote.scope === 'atAnySize' && quote.partsRefused;

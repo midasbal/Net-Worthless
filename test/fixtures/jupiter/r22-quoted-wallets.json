@@ -1,0 +1,313 @@
+{
+ "provenance": {
+  "upstream": "jupiter",
+  "kind": "test-input",
+  "origin": "https://api.jup.ag",
+  "method": "GET",
+  "path": "/swap/v2/order",
+  "query": {},
+  "capturedAt": "2026-12-07T10:55:00.000Z",
+  "script": "derived from the R2.2 live run (test/live/r22.live.test.ts) and the R2.3 re-check of one holding (test/live/r23.live.test.ts)",
+  "note": "Per holding, what the quote was worth in lamports (the run did not keep raw answers). Only 4mAeCB top 30 were quoted. Price impact only where it was noted that day."
+ },
+ "response": {
+  "status": 200,
+  "headers": {},
+  "body": {
+   "solUsd": "61.89",
+   "wallets": {
+    "many": [
+     {
+      "mint": "6NwarBvDkXhByqVp2Qkq5i9XbtA2B3Bwe8SWGu9vpump",
+      "raw": "950079647",
+      "kind": "ok",
+      "sellableLamports": "29893766"
+     },
+     {
+      "mint": "CLoUDKc4Ane7HeQcPpE3YHnznRxhMimJ4MyaUqyHFzAu",
+      "raw": "4500473993511",
+      "kind": "ok",
+      "sellableLamports": "3559474651"
+     },
+     {
+      "mint": "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS",
+      "raw": "359902867",
+      "kind": "ok",
+      "sellableLamports": "109322458"
+     },
+     {
+      "mint": "2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv",
+      "raw": "2249982812",
+      "kind": "ok",
+      "sellableLamports": "127723909"
+     },
+     {
+      "mint": "Dfh5DzRgSvvCFDoYc2ciTkMrbDfRKybA4SoFbPmApump",
+      "raw": "820610887",
+      "kind": "ok",
+      "sellableLamports": "134271619"
+     },
+     {
+      "mint": "SNS8DJbHc34nKySHVhLGMUUE72ho6igvJaxtq9T3cX3",
+      "raw": "921915850",
+      "kind": "ok",
+      "sellableLamports": "67385419"
+     },
+     {
+      "mint": "HnnGv3HrSqjRpgdFmx7vQGjntNEoex1SU4e9Lxcxuihz",
+      "raw": "3007493315",
+      "kind": "ok",
+      "sellableLamports": "73561879380"
+     },
+     {
+      "mint": "EchesyfXePKdLtoiZSL8pBe8Myagyy8ZRqsACNCFGnvp",
+      "raw": "250317554",
+      "kind": "ok",
+      "sellableLamports": "42385678"
+     },
+     {
+      "mint": "FAFxVxnkzZHMCodkWyoccgUNgVScqMw2mhhQBYDFjFAF",
+      "raw": "522278605608",
+      "kind": "ok",
+      "sellableLamports": "587764538"
+     },
+     {
+      "mint": "LFG1ezantSY2LPX8jRz2qa31pPEhpwN9msFDzZw4T9Q",
+      "raw": "1245031676960882",
+      "kind": "ok",
+      "sellableLamports": "41529057"
+     },
+     {
+      "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      "raw": "32282745027443",
+      "kind": "ok",
+      "sellableLamports": "10169040152"
+     },
+     {
+      "mint": "9vMJfxuKxXBoEa7rM12mYLMwTacLMLDJqHozw96WQL8i",
+      "raw": "18196931324",
+      "kind": "ok",
+      "sellableLamports": "924637956"
+     },
+     {
+      "mint": "CashcatZMRn4Jv8sPQZUSsbTLi2PcPe1ssqbHcnaJqSS",
+      "raw": "24417159952",
+      "kind": "ok",
+      "sellableLamports": "200608998"
+     },
+     {
+      "mint": "CvB1ztJvpYQPvdPBePtRzjL4aQidjydtUz61NWgcgQtP",
+      "raw": "67156178296",
+      "kind": "notAtOnce",
+      "partAmount": "28950750591",
+      "partLamports": "222488216"
+     },
+     {
+      "mint": "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+      "raw": "144945068",
+      "kind": "ok",
+      "sellableLamports": "98136607"
+     },
+     {
+      "mint": "ADNScivK6Pt2XsfsufuyUiZaKbRww5JANDvZ7texDid1",
+      "raw": "95444588594",
+      "kind": "ok",
+      "sellableLamports": "19314521"
+     },
+     {
+      "mint": "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs",
+      "raw": "95273",
+      "kind": "ok",
+      "sellableLamports": "22736071"
+     },
+     {
+      "mint": "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij",
+      "raw": "5495",
+      "kind": "ok",
+      "sellableLamports": "42214063"
+     },
+     {
+      "mint": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL",
+      "raw": "9447966385",
+      "kind": "ok",
+      "sellableLamports": "24296949"
+     },
+     {
+      "mint": "Saber2gLauYim4Mvftnrasomsv6NvAuncvMEZwcLpD1",
+      "raw": "58655877087",
+      "kind": "ok",
+      "sellableLamports": "29019642"
+     },
+     {
+      "mint": "F6v4wfAdJB8D8p77bMXZgYt8TDKsYxLYxH5AFhUkYx9W",
+      "raw": "70579897824",
+      "kind": "ok",
+      "sellableLamports": "45084102"
+     },
+     {
+      "mint": "hy1opf2bqRDwAxoktyWAj6f3UpeHcLydzEdKjMYGs2u",
+      "raw": "1478655054",
+      "kind": "ok",
+      "sellableLamports": "1474901632"
+     },
+     {
+      "mint": "4sWNB8zGWHkh6UnmwiEtzNxL4XrN7uK9tosbESbJFfVs",
+      "raw": "24459483505",
+      "kind": "ok",
+      "sellableLamports": "4071939570"
+     },
+     {
+      "mint": "MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5",
+      "raw": "2309750011",
+      "kind": "ok",
+      "sellableLamports": "99143219"
+     },
+     {
+      "mint": "CRMaDAzKCWYbhUfsKYA8448vaA1qUzCETd7gNBDzQ1ks",
+      "raw": "34255283921686",
+      "kind": "ok",
+      "sellableLamports": "2087072"
+     },
+     {
+      "mint": "xorcaYqbXUNz3474ubUMJAdu2xgPsew3rUCe5ughT3N",
+      "raw": "21236499",
+      "kind": "ok",
+      "sellableLamports": "639255489"
+     },
+     {
+      "mint": "9cRCn9rGT8V2imeM2BaKs13yhMEais3ruM3rPvTGpump",
+      "raw": "241241138",
+      "kind": "ok",
+      "sellableLamports": "65074596"
+     },
+     {
+      "mint": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+      "raw": "1867782568",
+      "kind": "ok",
+      "sellableLamports": "195804295"
+     },
+     {
+      "mint": "G5bStqnKXv11fmPvMaagUbZi86BGnpf9zZtyPQtAdaos",
+      "raw": "36830102354367",
+      "kind": "ok",
+      "sellableLamports": "33087588"
+     },
+     {
+      "mint": "J8PSdNP3QewKq2Z1JJJFDMaqF7KcaiJhR7gbr5KZpump",
+      "raw": "8550745053",
+      "kind": "ok",
+      "sellableLamports": "223436757"
+     }
+    ],
+    "tidy": [
+     {
+      "mint": "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs",
+      "raw": "729145",
+      "kind": "ok",
+      "sellableLamports": "174008719"
+     },
+     {
+      "mint": "6GmAFSYs4gk3FDao5FzzySQpPZaWsa4rUJHacpMpUNgx",
+      "raw": "4993163755",
+      "kind": "ok",
+      "sellableLamports": "3803224"
+     },
+     {
+      "mint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+      "raw": "83898502",
+      "kind": "ok",
+      "sellableLamports": "169596617"
+     },
+     {
+      "mint": "AUuCEHQ7sm2i5GmaHrpE961voWcTY8U6mgrkhcV7pump",
+      "raw": "1866596521",
+      "kind": "ok",
+      "sellableLamports": "74946689"
+     },
+     {
+      "mint": "5UUH9RTDiSpq6HKS6bp4NdU9PNJpXRXuiw6ShBTBhgH2",
+      "raw": "366790522",
+      "kind": "ok",
+      "sellableLamports": "121017958"
+     },
+     {
+      "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "raw": "51699384",
+      "kind": "ok",
+      "sellableLamports": "835570280"
+     },
+     {
+      "mint": "Ai66LHZG9MCzg1WKdawwqduVAXpNDUuV8M3uyq5ppump",
+      "raw": "406261209",
+      "kind": "ok",
+      "sellableLamports": "118484007"
+     },
+     {
+      "mint": "2j5SaS7xy776qCBpyPQbZjyQSAtKiFgrwjfErthnW2ZM",
+      "raw": "361698988",
+      "kind": "ok",
+      "sellableLamports": "67761627"
+     },
+     {
+      "mint": "8qaUqpEvLPLL7Yy8Qrh9U3Bm2XfQgaHRRSc3iDe7pump",
+      "raw": "820608340",
+      "kind": "ok",
+      "sellableLamports": "956053"
+     },
+     {
+      "mint": "9Pq7aLAbhDG2tTnS22cm6kuysZVcZpLFE368HWuypump",
+      "raw": "52782632",
+      "kind": "ok",
+      "sellableLamports": "3913270"
+     },
+     {
+      "mint": "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump",
+      "raw": "2617809362",
+      "kind": "ok",
+      "sellableLamports": "124444982"
+     }
+    ],
+    "t22": [
+     {
+      "mint": "pSo1f9nQXWgXibFtKf7NWYxb5enAM4qfP6UJSiXRQfL",
+      "raw": "6734364514322",
+      "kind": "ok",
+      "sellableLamports": "7461018776416"
+     },
+     {
+      "mint": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+      "raw": "190000",
+      "kind": "ok",
+      "sellableLamports": "2274705"
+     },
+     {
+      "mint": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+      "raw": "10701907900869",
+      "kind": "ok",
+      "sellableLamports": "14062458900202",
+      "priceImpact": "-0.0012"
+     },
+     {
+      "mint": "6B1Bj5NBYyFsQdryghi3UqUB5w4DdthzR2BMdT4AXLcc",
+      "raw": "2321319000",
+      "kind": "ok",
+      "sellableLamports": "902057"
+     },
+     {
+      "mint": "763wwGJNP1DqbFTLMAwdxdtWqJB7PPnYhuAsCr9wdaos",
+      "raw": "442000000000000",
+      "kind": "ok",
+      "sellableLamports": "17143790"
+     },
+     {
+      "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+      "raw": "303303949241",
+      "kind": "ok",
+      "sellableLamports": "8637188891533",
+      "priceImpact": "-0.5958"
+     }
+    ]
+   }
+  }
+ }
+}

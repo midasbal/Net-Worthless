@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import { createJupiterOrderClient } from '@client/jupiter-order';
 import { createQuoteScheduler, type QuoteProgress } from '@client/quote-scheduler';
-import type { QuoteResult, TokenAccount } from '@core/domain';
+import type { MarketDataState, QuoteResult, TokenAccount } from '@core/domain';
+import { quoteAllowsBurn } from '@core/gate';
 import { holdingsOf, valueHolding, type MarketReading, type ValuedHolding } from '@core/market';
 import { parseDecimal } from '@core/money';
 import { lamportsUsd, planQuotes, sellableLamports, SOL_MINT, transferFeeOn } from '@core/sellable';
@@ -199,5 +200,55 @@ describe('pace, progress and age', () => {
     const done = await w.scheduler.run(plan);
     expect(w.asked.length).toBeGreaterThan(1);
     expect(results(done, 1)[0]).toMatchObject({ kind: 'ok', sellable: 42n, quotedAt: T0 });
+  });
+});
+
+describe('what may count towards a burn (SPEC 6)', () => {
+  const noQuote = (scope: 'atFullSize' | 'atAnySize', partsRefused: boolean): QuoteResult => ({ kind: 'noQuote', scope, part: null, partsRefused, quotedAt: T0 });
+  // Every kind of result there is: a new one does not compile until it is placed here.
+  const EVERY: Record<QuoteResult['kind'], readonly QuoteResult[]> = {
+    pending: [{ kind: 'pending' }],
+    skipped: (['dust', 'unlisted', 'zero-reserve', 'cannot-move'] as const).map((reason) => ({ kind: 'skipped', reason })),
+    ok: [{ kind: 'ok', sellable: 0n as never, quotedOut: 0n as never, priceImpact: null, quotedAt: T0, approximate: false }],
+    noQuote: [noQuote('atFullSize', false), noQuote('atFullSize', true), noQuote('atAnySize', false), noQuote('atAnySize', true)],
+    error: [{ kind: 'error', transient: true, code: 'validation' }, { kind: 'error', transient: false, code: 'forbidden' }],
+  };
+  const STATES: Record<MarketDataState, boolean> = { read: true, unlisted: true, unreadable: false, unchecked: false };
+
+  it('only a "no quote" with the smaller sizes refused too, for a token CoinGecko answered about', () => {
+    const allowed: string[] = [];
+    for (const state of Object.keys(STATES) as MarketDataState[]) {
+      for (const quote of Object.values(EVERY).flat()) if (quoteAllowsBurn(quote, state)) allowed.push(`${state} ${JSON.stringify(quote, (_, v) => (typeof v === 'bigint' ? String(v) : (v as unknown)))}`);
+    }
+    expect(allowed).toEqual((['read', 'unlisted'] as const).map((state) => `${state} ${JSON.stringify(noQuote('atAnySize', true))}`));
+  });
+
+  it('through the real client: an unknown refusal, "Insufficient liquidity" with or without a usable part, and an untested ladder never qualify', async () => {
+    const answers: Record<string, Reply> = {
+      [mint(1)]: { status: 400, body: { error: 'No route for you' } }, // wording we do not know
+      [mint(2)]: { status: 400, body: { error: 'Insufficient liquidity' } },
+      [mint(3)]: { status: 400, body: { error: 'Insufficient liquidity', info: { partialInAmount: '10', partialOutAmount: '1' } } },
+      [mint(4)]: none,
+    };
+    const w = world((m) => answers[m]!);
+    const list = [1, 2, 3, 4].map((n) => holding(n, { state: 'unlisted' }));
+    const verdicts = async (forBurn: boolean) => {
+      const done = await w.scheduler.run(planQuotes(list, { unlisted: true, forBurn }));
+      return [1, 2, 3, 4].map((n) => [kinds(done, n)[0], quoteAllowsBurn(results(done, n)[0]!, 'unlisted')]);
+    };
+    // Asked at full size only, even a plain "no quote" does not qualify.
+    expect(await verdicts(false)).toEqual([['error', false], ['noQuote atFullSize', false], ['noQuote atFullSize', false], ['noQuote atAnySize', false]]);
+    // The burn check asks the smaller sizes, and is not answered from the earlier cache.
+    expect(await verdicts(true)).toEqual([['error', false], ['noQuote atFullSize', false], ['noQuote atFullSize', false], ['noQuote atAnySize', true]]);
+  });
+
+  it('a run cancelled part way through the smaller sizes gives no verdict', async () => {
+    const stop = new AbortController();
+    const w = world(() => {
+      stop.abort();
+      return none;
+    });
+    const done = await w.scheduler.run(planQuotes([holding(1, { state: 'unlisted' })], { unlisted: true, forBurn: true }), { signal: stop.signal });
+    expect([kinds(done, 1), done.done]).toEqual([['pending'], 0]);
   });
 });

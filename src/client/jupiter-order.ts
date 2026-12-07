@@ -46,7 +46,9 @@ export type OrderOutcome =
     }
   | {
       readonly kind: 'noQuote';
-      /** With "Insufficient liquidity": how much of the amount Jupiter could take, and for what. */
+      /** Jupiter said "Insufficient liquidity": there is a market, just not for this much. Never the same as no quote. */
+      readonly tooMuch: boolean;
+      /** With it, how much of the amount Jupiter could take, and for what; null if it did not say usably. */
       readonly partial: { readonly inAmount: bigint; readonly outAmount: bigint } | null;
     };
 
@@ -82,8 +84,8 @@ export function createJupiterOrderClient(options: { readonly io: UpstreamIo; rea
         if (raw.status === 400) {
           const body = parseJson(NAME, raw.text, 400);
           const message = typeof body === 'object' && body !== null ? (body as { error?: unknown }).error : undefined;
-          if (message === NO_QUOTE_MESSAGE) return { kind: 'noQuote', partial: null };
-          if (message === TOO_MUCH_MESSAGE) return { kind: 'noQuote', partial: partialOf(body, request.amount) };
+          if (message === NO_QUOTE_MESSAGE) return { kind: 'noQuote', tooMuch: false, partial: null };
+          if (message === TOO_MUCH_MESSAGE) return { kind: 'noQuote', tooMuch: true, partial: partialOf(body, request.amount) };
           throw new UpstreamError(NAME, 'validation', { status: 400 });
         }
         if (raw.status !== 200) throw new UpstreamError(NAME, raw.status === 404 ? 'not_found' : raw.status === 401 || raw.status === 403 ? 'forbidden' : 'malformed_response', { status: raw.status });

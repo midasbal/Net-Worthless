@@ -1,0 +1,175 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the three example wallets, as recorded > explains the gap with CoinGecko facts, largest first 1`] = `
+{
+  "many": [
+    {
+      "gap": "69.75 (100.0%)",
+      "listed": "69.75",
+      "marks": [
+        "thin-pool",
+      ],
+      "mint": "CvB1ztJv",
+      "outcome": "not-at-once",
+      "reserve": "762.78",
+      "sellable": "0.00",
+      "symbol": "EPCT",
+      "volume24h": "2.17",
+    },
+    {
+      "gap": "12.34 (0.3%)",
+      "listed": "4565.08",
+      "marks": [],
+      "mint": "HnnGv3Hr",
+      "outcome": "sells",
+      "reserve": "19593.29",
+      "sellable": "4552.74",
+      "symbol": "sHYUSD",
+      "volume24h": "5025.72",
+    },
+    {
+      "gap": "2.90 (4.8%)",
+      "listed": "60.12",
+      "marks": [],
+      "mint": "9vMJfxuK",
+      "outcome": "sells",
+      "reserve": "1792.93",
+      "sellable": "57.22",
+      "symbol": "UST",
+      "volume24h": "129.95",
+    },
+  ],
+  "t22": [
+    {
+      "gap": "697342.78 (56.6%)",
+      "listed": "1231898.40",
+      "marks": [
+        "thin-pool",
+        "price-impact",
+      ],
+      "mint": "XsDoVfqe",
+      "outcome": "sells",
+      "reserve": "1806915.95",
+      "sellable": "534555.62",
+      "symbol": "TSLAx",
+      "volume24h": "1986644.45",
+    },
+    {
+      "gap": "2034.66 (0.2%)",
+      "listed": "872360.24",
+      "marks": [],
+      "mint": "J1toso1u",
+      "outcome": "sells",
+      "reserve": "4726740.09",
+      "sellable": "870325.58",
+      "symbol": "JitoSOL",
+      "volume24h": "5918982.61",
+    },
+    {
+      "gap": "1496.13 (0.3%)",
+      "listed": "463258.58",
+      "marks": [],
+      "mint": "pSo1f9nQ",
+      "outcome": "sells",
+      "reserve": "416549.93",
+      "sellable": "461762.45",
+      "symbol": "PSOL",
+      "volume24h": "90131.20",
+    },
+  ],
+  "tidy": [
+    {
+      "gap": "0.49 (6.0%)",
+      "listed": "8.19",
+      "marks": [],
+      "mint": "4CxjZyMN",
+      "outcome": "sells",
+      "reserve": "246995.04",
+      "sellable": "7.70",
+      "symbol": "mihao",
+      "volume24h": "852017.45",
+    },
+    {
+      "gap": "0.14 (1.9%)",
+      "listed": "7.63",
+      "marks": [],
+      "mint": "5UUH9RTD",
+      "outcome": "sells",
+      "reserve": "1098653.72",
+      "sellable": "7.48",
+      "symbol": "TROLL",
+      "volume24h": "192027.07",
+    },
+    {
+      "gap": "0.10 (1.4%)",
+      "listed": "7.43",
+      "marks": [],
+      "mint": "Ai66LHZG",
+      "outcome": "sells",
+      "reserve": "811735.59",
+      "sellable": "7.33",
+      "symbol": "CATE",
+      "volume24h": "571803.71",
+    },
+  ],
+}
+`;
+
+exports[`the three example wallets, as recorded > headline lines 1`] = `
+{
+  "many": {
+    "beyondListed": "0.00",
+    "cannotSell": "0.00",
+    "couldSell": "5981.13",
+    "listed": "6087.54",
+    "old": "21267.76",
+    "progress": "30/64",
+    "rent": [
+      249,
+      "508671600",
+    ],
+    "smaller": "69.75",
+  },
+  "t22": {
+    "beyondListed": "0.05",
+    "cannotSell": "0.00",
+    "couldSell": "1866644.91",
+    "listed": "2567518.63",
+    "old": "0.06",
+    "progress": "6/6",
+    "rent": [
+      1,
+      "2039280",
+    ],
+    "smaller": "0.00",
+  },
+  "tidy": {
+    "beyondListed": "0.00",
+    "cannotSell": "0.00",
+    "couldSell": "104.87",
+    "listed": "105.64",
+    "old": "0.00",
+    "progress": "11/11",
+    "rent": [
+      8,
+      "11907520",
+    ],
+    "smaller": "0.00",
+  },
+}
+`;
+
+exports[`the three example wallets, as recorded > the old-price line names its largest contributor with its last trade and pool reserve; none of it is listed 1`] = `
+[
+  "21216.16",
+  "2.00",
+  49,
+]
+`;
+
+exports[`the three example wallets, as recorded > the old-price line names its largest contributor with its last trade and pool reserve; none of it is listed 2`] = `
+[
+  "21216.17",
+  "21216.16",
+]
+`;

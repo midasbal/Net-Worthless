@@ -149,11 +149,18 @@ export type QuoteResult =
       readonly approximate: boolean;
     }
   /**
-   * Jupiter's verdict ("Failed to get quotes" is one state, never split into "no route" and "not tradable"). `atFullSize`: a
-   * smaller part does route, and `part` says how much and for what (evidence only, never counted as sellable). `atAnySize`: no
-   * size that was tested routes.
+   * Jupiter's verdict ("Failed to get quotes" is one state, never split into "no route" and "not tradable"). `atFullSize`: there
+   * is a market for a smaller part (a smaller quote routed, or Jupiter said "Insufficient liquidity"), and `part` says how much
+   * and for what when known (evidence only, never counted as sellable). `atAnySize`: no size that was tested routes.
    */
-  | { readonly kind: 'noQuote'; readonly scope: 'atFullSize' | 'atAnySize'; readonly part: { readonly amount: BaseUnits; readonly sellable: Lamports } | null; readonly quotedAt: EpochMs }
+  | {
+      readonly kind: 'noQuote';
+      readonly scope: 'atFullSize' | 'atAnySize';
+      readonly part: { readonly amount: BaseUnits; readonly sellable: Lamports } | null;
+      /** Every smaller size of the ladder was asked too and refused (or none exists). Only such a verdict can count for a burn. */
+      readonly partsRefused: boolean;
+      readonly quotedAt: EpochMs;
+    }
   /** A failed lookup is never a verdict (X6): a transient error leaves the holding unquoted. */
   | { readonly kind: 'error'; readonly transient: boolean; readonly code: string };
 

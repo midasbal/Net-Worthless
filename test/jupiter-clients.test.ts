@@ -87,11 +87,11 @@ describe('Jupiter order client (browser, keyless)', () => {
   });
 
   it('maps exactly the two recorded refusals (HTTP 400) to noQuote; every other failure is an error, never a verdict (X6)', async () => {
-    expect(await make([fx('order-quote-only-unroutable-400')]).order.order({ ...request, inputMint: GOFX })).toEqual({ kind: 'noQuote', partial: null });
+    expect(await make([fx('order-quote-only-unroutable-400')]).order.order({ ...request, inputMint: GOFX })).toEqual({ kind: 'noQuote', tooMuch: false, partial: null });
     const tooMuch = fx('order-quote-only-insufficient-liquidity-400');
-    expect(await make([tooMuch]).order.order({ ...request, amount: 67_156_178_296n })).toEqual({ kind: 'noQuote', partial: { inAmount: 28_950_750_591n, outAmount: 222_488_216n } });
-    // A "part" that is not smaller than what was asked is not one.
-    expect(await make([tooMuch]).order.order({ ...request, amount: 1_000n })).toEqual({ kind: 'noQuote', partial: null });
+    expect(await make([tooMuch]).order.order({ ...request, amount: 67_156_178_296n })).toEqual({ kind: 'noQuote', tooMuch: true, partial: { inAmount: 28_950_750_591n, outAmount: 222_488_216n } });
+    // A "part" that is not smaller than what was asked is not one; the answer is still "too much", never "no quote".
+    expect(await make([tooMuch]).order.order({ ...request, amount: 1_000n })).toEqual({ kind: 'noQuote', tooMuch: true, partial: null });
     await expect(make([{ status: 400, body: { error: 'Something else' } }]).order.order(request)).rejects.toMatchObject({ code: 'validation' });
     await expect(make([{ status: 503, body: {} }]).order.order(request)).rejects.toMatchObject({ code: 'unavailable' });
     await expect(make([{ status: 429, body: {} }]).order.order(request)).rejects.toMatchObject({ code: 'rate_limited' });
