@@ -6,8 +6,7 @@ const ago = (days: number): string => (days < 1 ? 'less than a day ago' : days =
 const counted = (days: number | null): string => (days === null || days < 1 ? '' : ` (counted ${ago(days)})`);
 
 export const EVIDENCE = {
-  poolLiquidity: (usd: string) => `Pool liquidity ${usd}`,
-  reserveDisagrees: (usd: string) => `CoinGecko also lists ${usd} for one of its pools; the two figures disagree`,
+  poolMoney: (usd: string, asset: string) => `The pool behind this price holds ${usd} of ${asset}`,
   volume24h: (usd: string) => `${usd} traded in 24 h`,
   lastTrade: (days: number) => `Last trade ${ago(days)}`,
   oldPrice: (usd: string, days: number | null) => (days === null ? `${usd} at an old price` : `${usd} at an old price, last trade ${ago(days)}`),

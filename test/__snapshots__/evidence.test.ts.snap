@@ -3,7 +3,7 @@
 exports[`the three example wallets, as recorded > the largest gaps read like this 1`] = `
 {
   "CRM": {
-    "line": "Pool liquidity $0.13 · $0.00 traded in 24 h · Last trade 6 days ago",
+    "line": "The pool behind this price holds $0.21 of SOL · $0.00 traded in 24 h · Last trade 6 days ago",
     "risk": [
       "Mint authority: yes (from the chain; CoinGecko didn't report it)",
       "Freeze authority: yes (from the chain; CoinGecko didn't report it)",
@@ -14,7 +14,7 @@ exports[`the three example wallets, as recorded > the largest gaps read like thi
     "status": "Sellable",
   },
   "EPCT": {
-    "line": "Pool liquidity $762.79 · $2.18 traded in 24 h · Last trade less than a day ago · Jupiter: not this much at once; it quotes 43 % of it for about $13.76",
+    "line": "$2.18 traded in 24 h · Last trade less than a day ago · Jupiter: not this much at once; it quotes 43 % of it for about $13.76",
     "risk": [
       "Mint authority: yes",
       "Freeze authority: no",
@@ -25,7 +25,7 @@ exports[`the three example wallets, as recorded > the largest gaps read like thi
     "status": "CantSellNow not-at-once",
   },
   "TSLAx": {
-    "line": "Pool liquidity $1,806,915.95 · $1,986,644.46 traded in 24 h · Last trade less than a day ago · Jupiter price impact 59.6 %",
+    "line": "The pool behind this price holds $613,552.18 of USDC · $1,986,644.46 traded in 24 h · Last trade less than a day ago · Jupiter price impact 59.6 %",
     "risk": [
       "The issuer can move or burn anyone's tokens of this mint at any time",
       "Mint authority: yes",
@@ -37,7 +37,7 @@ exports[`the three example wallets, as recorded > the largest gaps read like thi
     "status": "Sellable",
   },
   "mihao": {
-    "line": "Pool liquidity $246,995.05 · $852,017.45 traded in 24 h · Last trade less than a day ago",
+    "line": "The pool behind this price holds $101,530.91 of SOL · $852,017.45 traded in 24 h · Last trade less than a day ago",
     "risk": [
       "Mint authority: no",
       "Freeze authority: no",
@@ -48,7 +48,7 @@ exports[`the three example wallets, as recorded > the largest gaps read like thi
     "status": "Sellable",
   },
   "oldORCA": {
-    "line": "$21,216.17 at an old price, last trade 49 days ago · Pool liquidity $2.00 · CoinGecko also lists $4,866,717,783.38 for one of its pools; the two figures disagree · $0.00 traded in 24 h · Jupiter could not be asked",
+    "line": "$21,216.17 at an old price, last trade 49 days ago · The pool behind this price holds $0.50 of USDC · $0.00 traded in 24 h · Jupiter could not be asked",
     "risk": [],
     "status": "Unquoted error",
   },

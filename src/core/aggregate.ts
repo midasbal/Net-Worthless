@@ -4,7 +4,7 @@ import { decodeBase58, type Mint } from './address';
 import { analyzeAccount } from './closability';
 import { PRICE_IMPACT_CONFIRM_BPS, THRESHOLDS } from './constants';
 import type { QuoteResult } from './domain';
-import { holdingsOf, valueHolding, UNCHECKED, type MarketReading, type ValuedHolding, reserveOf } from './market';
+import { holdingsOf, valueHolding, UNCHECKED, type MarketReading, type ValuedHolding, poolMoney } from './market';
 import { add, div, floorTo, fromBaseUnits, fromInteger, isZero, lt, mul, parseDecimal, roundHalfUp, sub, sum, ZERO, type Decimal } from './money';
 import { effectiveQuote, lamportsUsd, movableAccounts, notQuotable, saleNotHere } from './sellable';
 import type { UntrustedText } from './untrusted-text';
@@ -38,9 +38,8 @@ export interface GapRow extends Named {
   readonly outcome: 'sells' | 'no-quote' | 'not-at-once' | 'cannot-move';
   readonly facts: {
     /** CoinGecko. */
-    readonly reserveUsd: Decimal | null;
-    /** A second CoinGecko figure that contradicts it (`reserveOf`). */
-    readonly otherReserveUsd: Decimal | null;
+    /** The money on the other side of the pool behind the price (`poolMoney`). */
+    readonly poolMoneyUsd: Decimal | null;
     readonly volume24hUsd: Decimal | null;
     readonly lastTradeAt: number | null;
     /** Jupiter. */
@@ -92,7 +91,7 @@ export interface Valuation {
     readonly count: number;
     /** Every old-priced holding, largest first. */
     readonly ranked: readonly Mint[];
-    readonly largest: (Named & { readonly usd: Decimal; readonly lastTradeAt: number | null; readonly reserveUsd: Decimal | null; readonly otherReserveUsd: Decimal | null }) | null;
+    readonly largest: (Named & { readonly usd: Decimal; readonly lastTradeAt: number | null; readonly poolMoneyUsd: Decimal | null }) | null;
   };
   readonly notCounted: {
     readonly dust: Counted;
@@ -133,8 +132,8 @@ export const ordinaryGap = (row: Pick<GapRow, 'outcome' | 'gapUsd' | 'listedUsd'
 
 function marksOf(facts: GapRow['facts'], listedUsd: Decimal, nowMs: number): GapMark[] {
   const marks: GapMark[] = [];
-  // Over a tenth of one side of the pools, a side being half the reserve: a twentieth of everything in them.
-  if (facts.reserveUsd && lt(facts.reserveUsd, mul(listedUsd, fromInteger(20n)))) marks.push('thin-pool');
+  // Over a tenth of the SOL, USDC or USDT in the pool behind the price.
+  if (facts.poolMoneyUsd && lt(facts.poolMoneyUsd, mul(listedUsd, fromInteger(10n)))) marks.push('thin-pool');
   if ((facts.volume24hUsd && isZero(facts.volume24hUsd)) || (facts.lastTradeAt !== null && nowMs / 1000 - facts.lastTradeAt > DAY_SECONDS)) marks.push('stale-price');
   if (facts.priceImpact && facts.priceImpact.lte(IMPACT_AT)) marks.push('price-impact');
   return marks;
@@ -254,8 +253,7 @@ export function aggregate(input: AggregateInput): Valuation {
     if (current && outcome && sellableUsd && holding.listedValueUsd && reading.marketData === 'read') {
       const gapUsd = sub(holding.listedValueUsd, sellableUsd);
       if (gapUsd.gt(GAP_FLOOR)) {
-        const reserve = reserveOf(reading.token);
-        const facts = { reserveUsd: reserve.usd, otherReserveUsd: reserve.otherUsd, volume24hUsd: reading.token.volume24hUsd, lastTradeAt: reading.price?.lastTradeAt ?? null, priceImpact: quote.kind === 'ok' ? quote.priceImpact : null };
+        const facts = { poolMoneyUsd: poolMoney(reading.token)?.usd ?? null, volume24hUsd: reading.token.volume24hUsd, lastTradeAt: reading.price?.lastTradeAt ?? null, priceImpact: quote.kind === 'ok' ? quote.priceImpact : null };
         rows.push({ ...named(holding), listedUsd: holding.listedValueUsd, sellableUsd, gapUsd, outcome, facts, marks: ordinaryGap({ outcome, gapUsd, listedUsd: holding.listedValueUsd }) ? [] : marksOf(facts, holding.listedValueUsd, input.nowMs) });
       }
     }
@@ -299,7 +297,7 @@ export function aggregate(input: AggregateInput): Valuation {
       usd: sum(old.map((o) => o.usd)),
       count: old.length,
       ranked: old.map((o) => o.holding.mint),
-      largest: largest && largest.holding.reading.marketData === 'read' ? { ...named(largest.holding), usd: largest.usd, lastTradeAt: largest.holding.reading.price?.lastTradeAt ?? null, reserveUsd: reserveOf(largest.holding.reading.token).usd, otherReserveUsd: reserveOf(largest.holding.reading.token).otherUsd } : null,
+      largest: largest && largest.holding.reading.marketData === 'read' ? { ...named(largest.holding), usd: largest.usd, lastTradeAt: largest.holding.reading.price?.lastTradeAt ?? null, poolMoneyUsd: poolMoney(largest.holding.reading.token)?.usd ?? null } : null,
     },
     notCounted: { dust, emptyPool, pending, errors, ...marketCounts, collectibles, unreadableAccounts: accounts.filter((a) => a.condition.kind === 'unreadable').length },
     rent: { lamports: rent, accounts: closable.length, usd: inSol(rent) },

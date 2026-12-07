@@ -67,7 +67,8 @@ const MINT = addressFrom(1);
 describe('the recorded wallets enrich exactly as CoinGecko answered', () => {
   const dir = join(__dirname, 'fixtures', 'coingecko');
   const recorded = (wallet: string) => readdirSync(dir).filter((f) => f.startsWith(`r21-${wallet}-`)).map((f) => loadFixture('coingecko', f.replace(/\.json$/, '')));
-  const keyOf = (path: string, query: Record<string, string>) => `${path}?${new URLSearchParams(Object.entries(query).sort())}`;
+  // These answers were recorded before the app asked for each pool's two sides (R3.3), so that parameter is not matched.
+  const keyOf = (path: string, query: Record<string, string>) => `${path}?${new URLSearchParams(Object.entries(query).filter(([name]) => name !== 'include_composition').sort())}`;
 
   /** As the live run did it: the three wallets one after another through one enrichment, at the time of the recording. */
   async function replay() {

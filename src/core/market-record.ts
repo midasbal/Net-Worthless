@@ -80,6 +80,8 @@ export interface MarketFacts {
   readonly highestClose: { readonly closeUsd: Decimal; readonly day: number } | null;
   /** The close of the newest $10 day, and how far under the peak it is, in percent (negative: above it). */
   readonly sincePeak: { readonly closeUsd: Decimal; readonly day: number; readonly belowPercent: Decimal } | null;
+  /** Every day's volume read, small days included. `whole`: no earlier day of these pools is missing. */
+  readonly everTraded: { readonly volumeUsd: Decimal; readonly whole: boolean };
   /** A pool's recent page is missing: no absence may be concluded from these facts. */
   readonly partial: boolean;
 }
@@ -147,6 +149,7 @@ export function marketFacts(histories: readonly PoolHistory[], listing: PoolList
     peak,
     highestClose: highest ? { closeUsd: highest.close, day: highest.timestamp } : null,
     sincePeak: peak && latest && !isZero(peak.closeUsd) ? { closeUsd: latest.close, day: latest.timestamp, belowPercent: mul(div(sub(peak.closeUsd, latest.close), peak.closeUsd), fromInteger(100n)) } : null,
+    everTraded: { volumeUsd: sum(trades.map((c) => c.volumeUsd)), whole: histories.every((h) => h.startReached && h.recentRead) },
     partial: histories.some((h) => !h.recentRead),
   };
 }

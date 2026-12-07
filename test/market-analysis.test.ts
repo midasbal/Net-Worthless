@@ -4,12 +4,12 @@ import { describe, expect, it } from 'vitest';
 
 import { analyseRecord, type MarketClass, type RecordReading } from '@core/market-analysis';
 import { marketFacts, type DayCandle, type MarketFacts, type PoolHistory, type PoolRef } from '@core/market-record';
-import { reserveOf, valueHolding, holdingsOf, type MarketReading } from '@core/market';
+import { holdingsOf, poolMoney, valueHolding, type MarketReading } from '@core/market';
 import { fromJsonDouble, parseDecimal } from '@core/money';
 import { planQuotes } from '@core/sellable';
+import { tokensMultiSchemaFor } from '@server/clients/coingecko-schemas';
 
 import { loadFixture } from './support/fixtures';
-import { pricedWallets } from './support/recorded-wallets';
 
 const DAY = 86_400;
 const d = parseDecimal;
@@ -43,7 +43,7 @@ function analysed(t: Sample) {
     const listing = { pools, more: pools.length >= 20 };
     record = { state: 'read', facts: marketFacts(histories, listing, AT), pools: { listed: pools.length, more: listing.more, checked: histories.length } };
   }
-  return { record, analysis: analyseRecord(record, { stamp: t.stamp, balance: t.balance === null ? null : d(t.balance), nowMs: AT }) };
+  return { record, analysis: analyseRecord(record, { stamp: t.stamp, balance: t.balance === null ? null : d(t.balance), shown: null, refused: false, nowMs: AT }) };
 }
 
 describe('the research sample (E1)', () => {
@@ -93,7 +93,7 @@ interface Case {
 function run(c: Case) {
   const pool: PoolRef = { address: 'p', createdAt: null };
   const facts: MarketFacts = marketFacts([{ pool, candles: new Map(c.candles.map((x) => [x.timestamp, x])), recentRead: !c.partial, startReached: true }], { pools: [pool], more: false }, NOW);
-  return analyseRecord({ state: 'read', facts, pools: { listed: c.listed ?? 1, more: false, checked: 1 } }, { stamp: c.stamp ?? null, balance: c.balance ? d(c.balance) : null, nowMs: NOW });
+  return analyseRecord({ state: 'read', facts, pools: { listed: c.listed ?? 1, more: false, checked: 1 } }, { stamp: c.stamp ?? null, balance: c.balance ? d(c.balance) : null, shown: null, refused: false, nowMs: NOW });
 }
 
 describe('classes', () => {
@@ -118,7 +118,7 @@ describe('classes', () => {
   });
 
   it('no pool, or a record that was not read', () => {
-    const none = (state: 'no-pool' | 'unreadable' | 'limit') => analyseRecord({ state }, { stamp: null, balance: null, nowMs: NOW });
+    const none = (state: 'no-pool' | 'unreadable' | 'limit') => analyseRecord({ state }, { stamp: null, balance: null, shown: null, refused: false, nowMs: NOW });
     expect([none('no-pool').order, none('unreadable').class, none('limit').order]).toEqual([['no-pool'], 'unknown', ['incomplete']]);
   });
 });
@@ -152,40 +152,31 @@ describe('what the holding would have been at the peak', () => {
   });
 });
 
-// ---- two figures that cannot both be true ------------------------------------------------------------------------
+// ---- the money in the pool behind a price (R3.3) -----------------------------------------------------------------
 
-describe('the reserve rule', () => {
-  const token = (total: string | null, ...pools: string[]) => ({ totalReserveUsd: total === null ? null : d(total), topPools: pools.map((p) => ({ address: 'p', name: 'n' as never, createdAt: null, reserveUsd: d(p), volume24hUsd: null })) });
-  const of = (total: string | null, ...pools: string[]) => {
-    const r = reserveOf(token(total, ...pools));
-    return [r.usd?.toString() ?? null, r.otherUsd?.toString() ?? null];
+describe('pool money', () => {
+  const FAKE = 'BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x';
+  const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+  const answer = (name: string) => {
+    const f = loadFixture('coingecko', name);
+    const parsed = tokensMultiSchemaFor(f.provenance.path.split('/multi/')[1]!.split(',')).safeParse(f.response.body ?? JSON.parse(f.response.bodyText!));
+    if (!parsed.success) throw new Error(name);
+    return new Map(parsed.data.read.map((t) => [t.mint as string, t.topPools[0]!]));
   };
 
-  it('a pool more than ten times its token’s total contradicts it; the total is used and the other said', () => {
-    expect([of('2', '4866717783'), of('2', '20'), of('2', '20.01'), of('1000', '5'), of('0', '0.5'), of(null, '50'), of('2')]).toEqual([
-      ['2', '4866717783'],
-      ['2', null],
-      ['2', '20.01'],
-      // A total far above one pool is normal: the answer carries only one of its pools.
-      ['1000', null],
-      ['0', null],
-      [null, null],
-      ['2', null],
-    ]);
+  it('is the SOL, USDC or USDT on the other side of the price pool, as CoinGecko recorded it', () => {
+    const measured = answer('r33-composition').get(FAKE)!;
+    // $4.87 billion of "reserve", half a dollar of money.
+    expect([measured.reserveUsd!.toString(), measured.money!.asset, measured.money!.usd.toFixed(4)]).toEqual(['4866717783.3752', 'USDC', '0.5032']);
+    // USDC's own price pool pairs it with a look-alike, whose side reads as billions: no figure.
+    expect(answer('r33-composition-wallets').get(USDC)!.money).toBeNull();
   });
 
-  it('a total of zero beside a contradicting pool is not "no reserve": Jupiter is asked', () => {
+  it('a total of zero beside money in the price pool is not "no reserve": Jupiter is asked', () => {
     const account = (mint: string) => ({ mint, amount: 1_000_000n, decimals: 6, frozen: false, isNative: false, display: null, condition: { kind: 'holding' }, flags: [], accountExtensions: [], mintExtensions: [] }) as never;
-    const reading = (t: ReturnType<typeof token>): MarketReading => ({ marketData: 'read', fetchedAt: NOW, price: { usd: d('9'), status: 'current', lastTradeAt: null }, token: { ...t, decimals: 6 } as never });
-    const holdings = [valueHolding(holdingsOf([account('a')])[0]!, reading(token('0', '500'))), valueHolding(holdingsOf([account('b')])[0]!, reading(token('0')))];
-    const plan = planQuotes(holdings);
-    expect([plan.jobs.map((j) => j.mint), [...plan.skipped.keys()]]).toEqual([['a'], ['b']]);
-  });
-
-  it('on the recorded look-alike ORCA: $2 of reserve, with the $4.87 billion said beside it', async () => {
-    const { wallets } = await pricedWallets();
-    const fake = wallets.many.valued.find((h) => h.mint.startsWith('BBHxdV'))!;
-    const read = fake.reading as Extract<MarketReading, { marketData: 'read' }>;
-    expect([reserveOf(read.token).usd!.toString(), reserveOf(read.token).otherUsd!.toString()]).toEqual(['2.0012084554690217704', '4866717783.3752']);
+    const reading = (money: string | null): MarketReading => ({ marketData: 'read', fetchedAt: NOW, price: { usd: d('9'), status: 'current', lastTradeAt: null }, token: { decimals: 6, totalReserveUsd: d('0'), topPools: money === null ? [] : [{ money: { asset: 'SOL', usd: d(money) } }] } as never });
+    const plan = planQuotes([valueHolding(holdingsOf([account('a')])[0]!, reading('500')), valueHolding(holdingsOf([account('b')])[0]!, reading(null)), valueHolding(holdingsOf([account('c')])[0]!, reading('0'))]);
+    expect([plan.jobs.map((j) => j.mint), [...plan.skipped.keys()]]).toEqual([['a'], ['b', 'c']]);
+    expect(poolMoney({ topPools: [] })).toBeNull();
   });
 });

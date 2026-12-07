@@ -29,9 +29,11 @@ describe('CoinGecko client: the recorded answers', () => {
     expect(gofx?.priceUsd?.toFixed()).toBe('0.00003546503384');
     expect(gofx?.imageUrl).toMatch(/^https:\/\/coin-images\.coingecko\.com\//);
     expect(gofx?.topPools.map((p) => p.createdAt)).toEqual(['2023-07-05T14:39:01Z']);
+    // Recorded before each pool's two sides were asked for: no money figure, and the price still reads.
+    expect(gofx?.topPools.map((p) => p.money)).toEqual([null]);
     expect(tokens.find((x) => x.symbol === 'ORCA')?.priceUsd).toBeNull();
     const call = t.calls[0];
-    expect(call?.url).toBe(`${UPSTREAM.coingecko.origin}${UPSTREAM.coingecko.basePath}/onchain/networks/solana/tokens/multi/${mints.join(',')}?include=top_pools`);
+    expect(call?.url).toBe(`${UPSTREAM.coingecko.origin}${UPSTREAM.coingecko.basePath}/onchain/networks/solana/tokens/multi/${mints.join(',')}?include=top_pools&include_composition=true`);
     expect(call?.headers['x-cg-pro-api-key']).toBe(KEY);
     expect(call?.url).not.toContain(KEY);
   });
@@ -41,7 +43,7 @@ describe('CoinGecko client: the recorded answers', () => {
     const idle = make([fx('fb30-tokens-multi-inactive-true')]);
     const { read } = await idle.cg.tokensMulti(mint, { inactiveSource: true });
     expect([read[0]?.priceUsd?.toFixed(), read[0]?.lastTradeAt]).toEqual(['1.2083003179', 1792387003]);
-    expect(idle.t.calls[0]?.url).toContain('include=top_pools&include_inactive_source=true');
+    expect(idle.t.calls[0]?.url).toContain('include=top_pools&include_composition=true&include_inactive_source=true');
     const byDefault = make([fx('fb30-tokens-multi-default')]);
     const plain = await byDefault.cg.tokensMulti(mint);
     expect([plain.read[0]?.priceUsd, plain.read[0]?.lastTradeAt]).toEqual([null, null]);

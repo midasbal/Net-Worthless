@@ -7,6 +7,8 @@ import 'server-only';
 import { z } from 'zod';
 
 import { isMint } from '@core/address';
+import { MONEY_ASSETS } from '@core/constants';
+import type { PoolMoney } from '@core/market';
 import { fromJsonDouble, parseDecimal, tryParseDecimal, type Decimal, type DoubleSourced } from '@core/money';
 import { safeImageUrl, sanitizeTokenName, sanitizeTokenSymbol, type UntrustedText } from '@core/untrusted-text';
 import type { Mint } from '@core/address';
@@ -44,6 +46,33 @@ const toPool = (a: z.output<typeof poolAttributes>): CgPool => ({
   reserveUsd: a.reserve_in_usd,
   volume24hUsd: a.volume_usd?.h24 ?? null,
 });
+
+// With `include_composition`, a pool carries each side's value. Read leniently: a split that cannot be read costs the figure, not
+// the price.
+const side = z.object({ data: z.object({ id: z.string() }) });
+const composition = z.object({
+  attributes: z.object({ base_token_liquidity_usd: z.unknown(), quote_token_liquidity_usd: z.unknown() }),
+  relationships: z.object({ base_token: side, quote_token: side }),
+});
+
+/**
+ * The money in a pool a sale of the token could draw on: the other side's value, only when that side is SOL, USDC or USDT. Another
+ * token's side is valued at its own price and can be anything (a fake token paired with USDC reads as billions). Null otherwise.
+ */
+function moneyIn(item: unknown, mint: string): PoolMoney | null {
+  const parsed = composition.safeParse(item);
+  if (!parsed.success) return null;
+  const { attributes: a, relationships: r } = parsed.data;
+  const [base, quote] = [r.base_token.data.id.replace('solana_', ''), r.quote_token.data.id.replace('solana_', '')];
+  const [other, value] = base === mint ? [quote, a.quote_token_liquidity_usd] : quote === mint ? [base, a.base_token_liquidity_usd] : [null, null];
+  const asset = other !== null && Object.hasOwn(MONEY_ASSETS, other) ? MONEY_ASSETS[other as keyof typeof MONEY_ASSETS] : null;
+  const usd = typeof value === 'string' ? tryParseDecimal(value) : undefined;
+  return asset !== null && usd !== undefined && !usd.lt('0') ? { asset, usd } : null;
+}
+
+export interface CgTopPool extends CgPool {
+  readonly money: PoolMoney | null;
+}
 
 // ---- row-level readings ---------------------------------------------------------------------------------------------
 // A response whose STRUCTURE is wrong is rejected whole. A single malformed row is different: its token (or pool list) gets
@@ -92,7 +121,7 @@ export interface CgToken {
   readonly priceUsd: Decimal | null;
   readonly totalReserveUsd: Decimal | null;
   readonly volume24hUsd: Decimal | null;
-  readonly topPools: readonly CgPool[];
+  readonly topPools: readonly CgTopPool[];
   /** Epoch seconds; null when the answer carries none. */
   readonly lastTradeAt: number | null;
 }
@@ -115,10 +144,12 @@ export function tokensMultiSchemaFor(requested: readonly string[]) {
     safeParse(body: unknown): { success: true; data: MintReadings<CgToken> } | { success: false } {
       if (!isRecord(body) || !Array.isArray(body['data']) || (body['included'] !== undefined && !Array.isArray(body['included']))) return { success: false };
       const included = new Map<string, CgPool | 'unreadable'>();
+      const items = new Map<string, unknown>();
       for (const item of (body['included'] ?? []) as unknown[]) {
         if (!isRecord(item) || typeof item['id'] !== 'string' || item['type'] !== 'pool') continue;
         const parsed = poolAttributes.safeParse(item['attributes']);
         included.set(item['id'], parsed.success ? toPool(parsed.data) : 'unreadable');
+        items.set(item['id'], item);
       }
       const tokens = new Map<string, CgToken>();
       const unreadable = new Set<string>();
@@ -149,7 +180,7 @@ export function tokensMultiSchemaFor(requested: readonly string[]) {
           priceUsd: a.price_usd,
           totalReserveUsd: a.total_reserve_in_usd,
           volume24hUsd: a.volume_usd?.h24 ?? null,
-          topPools: pools as CgPool[],
+          topPools: (pools as CgPool[]).map((pool, i) => ({ ...pool, money: moneyIn(items.get(refs[i]?.id ?? ''), mint) })),
           lastTradeAt: a.last_trade_timestamp ?? null,
         });
       }

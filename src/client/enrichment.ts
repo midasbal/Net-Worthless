@@ -6,7 +6,7 @@ import * as z from 'zod/mini';
 
 import { API, MINT_LIST_MAX, PRICING } from '@core/constants';
 import type { Clock, Fetch, Random, Sleep } from '@core/io';
-import { priceStatus, UNCHECKED, type MarketReading, type TokenFacts } from '@core/market';
+import { priceStatus, UNCHECKED, type MarketReading, type PoolMoney, type TokenFacts } from '@core/market';
 import { lt, parseDecimal, tryParseDecimal, ZERO, type Decimal } from '@core/money';
 import type { InfoReading, RiskFacts } from '@core/token-info';
 import { safeImageUrl, sanitizeTokenName, sanitizeTokenSymbol } from '@core/untrusted-text';
@@ -15,7 +15,7 @@ import { createLookup, createRpcCall, ReadError, type RpcCall } from './account-
 import { withRetries } from './simulation-gate';
 
 const decimal = z.nullable(z.string());
-const pool = z.object({ address: z.string(), name: z.string(), createdAt: z.nullable(z.string()), reserveUsd: decimal, volume24hUsd: decimal });
+const pool = z.object({ address: z.string(), name: z.string(), createdAt: z.nullable(z.string()), reserveUsd: decimal, volume24hUsd: decimal, money: z.optional(z.nullable(z.object({ asset: z.enum(['SOL', 'USDC', 'USDT']), usd: z.string() }))) });
 const row = z.object({ mint: z.string(), name: z.string(), symbol: z.string(), decimals: z.number(), imageUrl: z.nullable(z.string()), priceUsd: decimal, totalReserveUsd: decimal, volume24hUsd: decimal, topPools: z.array(pool), lastTradeAt: z.nullable(z.number()) });
 const answer = z.object({ read: z.array(z.unknown()), unreadable: z.array(z.string()), unlisted: z.array(z.string()) });
 const solAnswer = z.object({ result: z.object({ value: z.string() }) });
@@ -41,6 +41,11 @@ function riskFacts(a: z.infer<typeof infoAnswer>): RiskFacts {
   };
 }
 
+const moneyOf = (m: { asset: PoolMoney['asset']; usd: string } | null | undefined): PoolMoney | null => {
+  const usd = m ? tryParseDecimal(m.usd) : undefined;
+  return m && usd ? { asset: m.asset, usd } : null;
+};
+
 const factsOf = (r: Row): TokenFacts => ({
   name: sanitizeTokenName(r.name),
   symbol: sanitizeTokenSymbol(r.symbol),
@@ -48,7 +53,7 @@ const factsOf = (r: Row): TokenFacts => ({
   decimals: r.decimals,
   totalReserveUsd: optional(r.totalReserveUsd),
   volume24hUsd: optional(r.volume24hUsd),
-  topPools: r.topPools.map((p) => ({ address: p.address, name: sanitizeTokenName(p.name), createdAt: p.createdAt, reserveUsd: optional(p.reserveUsd), volume24hUsd: optional(p.volume24hUsd) })),
+  topPools: r.topPools.map((p) => ({ address: p.address, name: sanitizeTokenName(p.name), createdAt: p.createdAt, reserveUsd: optional(p.reserveUsd), volume24hUsd: optional(p.volume24hUsd), money: moneyOf(p.money) })),
 });
 
 export interface EnrichmentDeps {

@@ -6,12 +6,10 @@ exports[`the three example wallets, as recorded > explains the gap with CoinGeck
     {
       "gap": "69.75 (100.0%)",
       "listed": "69.75",
-      "marks": [
-        "thin-pool",
-      ],
+      "marks": [],
       "mint": "CvB1ztJv",
       "outcome": "not-at-once",
-      "reserve": "762.78",
+      "poolMoney": null,
       "sellable": "0.00",
       "symbol": "EPCT",
       "volume24h": "2.17",
@@ -22,7 +20,7 @@ exports[`the three example wallets, as recorded > explains the gap with CoinGeck
       "marks": [],
       "mint": "HnnGv3Hr",
       "outcome": "sells",
-      "reserve": "19593.29",
+      "poolMoney": null,
       "sellable": "4552.74",
       "symbol": "sHYUSD",
       "volume24h": "5025.72",
@@ -33,7 +31,7 @@ exports[`the three example wallets, as recorded > explains the gap with CoinGeck
       "marks": [],
       "mint": "9vMJfxuK",
       "outcome": "sells",
-      "reserve": "1792.93",
+      "poolMoney": null,
       "sellable": "57.22",
       "symbol": "UST",
       "volume24h": "129.95",
@@ -49,7 +47,7 @@ exports[`the three example wallets, as recorded > explains the gap with CoinGeck
       ],
       "mint": "XsDoVfqe",
       "outcome": "sells",
-      "reserve": "1806915.95",
+      "poolMoney": "613552.18",
       "sellable": "534555.62",
       "symbol": "TSLAx",
       "volume24h": "1986644.45",
@@ -60,7 +58,7 @@ exports[`the three example wallets, as recorded > explains the gap with CoinGeck
       "marks": [],
       "mint": "J1toso1u",
       "outcome": "sells",
-      "reserve": "4726740.09",
+      "poolMoney": "2072004.47",
       "sellable": "870325.58",
       "symbol": "JitoSOL",
       "volume24h": "5918982.61",
@@ -71,7 +69,7 @@ exports[`the three example wallets, as recorded > explains the gap with CoinGeck
       "marks": [],
       "mint": "pSo1f9nQ",
       "outcome": "sells",
-      "reserve": "416549.93",
+      "poolMoney": "509023.70",
       "sellable": "461762.45",
       "symbol": "PSOL",
       "volume24h": "90131.20",
@@ -84,7 +82,7 @@ exports[`the three example wallets, as recorded > explains the gap with CoinGeck
       "marks": [],
       "mint": "4CxjZyMN",
       "outcome": "sells",
-      "reserve": "246995.04",
+      "poolMoney": "101530.90",
       "sellable": "7.70",
       "symbol": "mihao",
       "volume24h": "852017.45",
@@ -95,7 +93,7 @@ exports[`the three example wallets, as recorded > explains the gap with CoinGeck
       "marks": [],
       "mint": "5UUH9RTD",
       "outcome": "sells",
-      "reserve": "1098653.72",
+      "poolMoney": "817490.35",
       "sellable": "7.48",
       "symbol": "TROLL",
       "volume24h": "192027.07",
@@ -106,7 +104,7 @@ exports[`the three example wallets, as recorded > explains the gap with CoinGeck
       "marks": [],
       "mint": "Ai66LHZG",
       "outcome": "sells",
-      "reserve": "811735.59",
+      "poolMoney": "610786.98",
       "sellable": "7.33",
       "symbol": "CATE",
       "volume24h": "571803.71",
@@ -159,15 +157,15 @@ exports[`the three example wallets, as recorded > headline lines 1`] = `
 }
 `;
 
-exports[`the three example wallets, as recorded > the old-price line names its largest contributor with its last trade and pool reserve; none of it is listed 1`] = `
+exports[`the three example wallets, as recorded > the old-price line names its largest contributor with its last trade and the money in its pool; none of it is listed 1`] = `
 [
   "21216.16",
-  "2.00",
+  "0.50",
   49,
 ]
 `;
 
-exports[`the three example wallets, as recorded > the old-price line names its largest contributor with its last trade and pool reserve; none of it is listed 2`] = `
+exports[`the three example wallets, as recorded > the old-price line names its largest contributor with its last trade and the money in its pool; none of it is listed 2`] = `
 [
   "21216.17",
   "21216.16",

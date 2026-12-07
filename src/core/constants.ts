@@ -32,8 +32,6 @@ export const THRESHOLDS = {
   /** The peak is the highest median of daily closes over this many days, of which at least `peakMinDays` traded $10. */
   peakWindowDays: 7,
   peakMinDays: 3,
-  /** A pool listed with more than this many times its token's total reserve contradicts it. */
-  reserveDisputeFactor: 10,
   /** An evidence line is mandatory unless the row is Sellable with a gap below this (basis points of the listed value). */
   evidenceGapBps: 300,
   /** A re-quote that moved by more than this since the row loaded requires a second click. */
@@ -258,6 +256,13 @@ export const FORBIDDEN_PARTNERSHIP_PHRASES = [
   'recommended by',
   'official',
 ] as const;
+
+// SPEC 4.2 (R3.3): what counts as money on the other side of a pool: SOL and the two large dollar stablecoins, by mint.
+export const MONEY_ASSETS = {
+  So11111111111111111111111111111111111111112: 'SOL',
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'USDC',
+  Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: 'USDT',
+} as const;
 
 // SPEC 9 and 10: the programs a transaction may call, and the wrapped SOL mint.
 export const PROGRAM_IDS = {

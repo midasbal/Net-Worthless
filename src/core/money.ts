@@ -225,6 +225,17 @@ export function formatDecimal(value: Decimal, options: FormatOptions): string {
   return negative ? `-${text}` : text;
 }
 
+/** A price to four significant figures (two decimals at least from $1 up): a small price never reads as $0.00. */
+export function formatPriceUsd(value: Decimal): string {
+  const places = Math.max(value.e >= 0 ? 2 : 0, 3 - value.e);
+  const text = formatDecimal(value, { places, rounding: 'half-up', trim: value.e < 0 });
+  // From $1 up, zeros beyond the cents say nothing.
+  return `$${value.e < 0 ? text : text.replace(/(\.\d\d)(\d*?)0+$/, '$1$2')}`;
+}
+
+/** To so many significant figures, for a sum said as "about". */
+export const roundSignificant = (value: Decimal, figures: number): Decimal => value.prec(figures, D.roundHalfUp);
+
 export function formatUsd(value: Decimal, rounding: FormatOptions['rounding']): string {
   const text = formatDecimal(value, { places: 2, rounding });
   return text.startsWith('-') ? `-$${text.slice(1)}` : `$${text}`;

@@ -27,7 +27,7 @@ export type MarketClass =
   | 'unknown';
 
 /** The facts there are to tell, named; R3.3 words them. */
-export type RecordFact = 'no-pool' | 'incomplete' | 'elsewhere' | 'quiet-since' | 'still-trading' | 'last-meaningful' | 'peak' | 'since-peak' | 'first-trade' | 'coverage';
+export type RecordFact = 'no-pool' | 'incomplete' | 'elsewhere' | 'quiet-since' | 'still-trading' | 'more-than-traded' | 'jupiter' | 'last-meaningful' | 'peak' | 'since-peak' | 'first-trade' | 'coverage';
 
 export interface Coverage {
   readonly checked: number;
@@ -44,6 +44,13 @@ export interface MarketAnalysis {
   readonly stampConflict: boolean;
   /** The last day traded, when there was none in the last 30 days and nothing says otherwise. It is told first. */
   readonly quietSince: number | null;
+  /** Why a record was not read; null when it was, or when there is no pool. */
+  readonly unread: 'unreadable' | 'too-many-pools' | 'unavailable' | 'limit' | null;
+  /**
+   * The value on the row against everything ever traded in the token's pools: only when the value is more, every listed pool was
+   * read with no recent page missing, and nothing points to trading elsewhere. `since` is set when earlier days are missing.
+   */
+  readonly overTraded: { readonly shownUsd: Decimal; readonly basis: 'current' | 'old'; readonly tradedUsd: Decimal; readonly since: number | null } | null;
   /** What the balance would have been at the peak, and whether that is more than traded in the whole week of the peak. */
   readonly atPeak: { readonly usd: Decimal; readonly weekVolumeUsd: Decimal; readonly exceedsVolume: boolean } | null;
   /** The facts in the order they are told. */
@@ -55,14 +62,27 @@ export interface AnalysisInput {
   readonly stamp: number | null;
   /** The holding, in whole tokens; null when unknown. */
   readonly balance: Decimal | null;
+  /** The value the row shows: at the current price, or at an old one; null when it shows none. */
+  readonly shown: { readonly usd: Decimal; readonly basis: 'current' | 'old' } | null;
+  /** Jupiter refused the holding; said in the record only then. */
+  readonly refused: boolean;
   readonly nowMs: number;
 }
 
-const nothingRead = (cls: 'no-pool' | 'unknown'): MarketAnalysis => ({ class: cls, coverage: null, stampConflict: false, quietSince: null, atPeak: null, order: [cls === 'no-pool' ? 'no-pool' : 'incomplete'] });
+const nothingRead = (cls: 'no-pool' | 'unknown', unread: MarketAnalysis['unread'], refused: boolean): MarketAnalysis => ({
+  class: cls,
+  unread,
+  coverage: null,
+  stampConflict: false,
+  quietSince: null,
+  overTraded: null,
+  atPeak: null,
+  order: [cls === 'no-pool' ? 'no-pool' : 'incomplete', ...(refused ? (['jupiter'] as const) : [])],
+});
 
 export function analyseRecord(record: RecordReading, input: AnalysisInput): MarketAnalysis {
-  if (record.state === 'no-pool') return nothingRead('no-pool');
-  if (record.state !== 'read') return nothingRead('unknown');
+  if (record.state === 'no-pool') return nothingRead('no-pool', null, input.refused);
+  if (record.state !== 'read') return nothingRead('unknown', record.state, input.refused);
   const { facts, pools } = record;
   const coverage: Coverage = { ...pools, complete: !pools.more && pools.checked >= pools.listed };
   const today = Math.floor(input.nowMs / 1000 / DAY_SECONDS) * DAY_SECONDS;
@@ -84,6 +104,13 @@ export function analyseRecord(record: RecordReading, input: AnalysisInput): Mark
             : 'dormant';
   const quietSince = !facts.partial && !stampConflict && facts.lastTrade !== null && facts.lastTrade < since(THRESHOLDS.windowDays) ? facts.lastTrade : null;
 
+  // "Everything ever traded" needs every pool, every recent day, and no sign of trading that was not read.
+  const { shown } = input;
+  const overTraded =
+    shown && coverage.complete && !facts.partial && !stampConflict && facts.firstTrade && facts.everTraded.volumeUsd.lt(shown.usd)
+      ? { shownUsd: shown.usd, basis: shown.basis, tradedUsd: facts.everTraded.volumeUsd, since: facts.everTraded.whole ? null : facts.firstTrade.day }
+      : null;
+
   const atPeakUsd = facts.peak && input.balance ? mul(input.balance, facts.peak.closeUsd) : null;
   const atPeak = facts.peak && atPeakUsd ? { usd: atPeakUsd, weekVolumeUsd: facts.peak.volumeUsd, exceedsVolume: facts.peak.volumeUsd.lt(atPeakUsd) } : null;
 
@@ -97,5 +124,6 @@ export function analyseRecord(record: RecordReading, input: AnalysisInput): Mark
     coverage: true,
   };
   const rest = (['last-meaningful', 'peak', 'since-peak', 'first-trade', 'coverage'] as const).filter((fact) => there[fact] && fact !== lead);
-  return { class: cls, coverage, stampConflict, quietSince, atPeak, order: [lead, ...rest] };
+  const beside = [...(overTraded ? (['more-than-traded'] as const) : []), ...(input.refused ? (['jupiter'] as const) : [])];
+  return { class: cls, unread: null, coverage, stampConflict, quietSince, overTraded, atPeak, order: [lead, ...beside, ...rest] };
 }

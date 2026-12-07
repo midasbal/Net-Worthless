@@ -137,7 +137,7 @@ export function createCoinGeckoClient(options: CoinGeckoOptions) {
      * With `inactiveSource`, a token without an active pool is priced from its last trade, and every row says when that was.
      */
     tokensMulti: async (mints: readonly string[], options: { readonly inactiveSource?: boolean } = {}) =>
-      call(`/onchain/networks/solana/tokens/multi/${needMints(mints, MULTI_MAX)}`, { include: 'top_pools', ...(options.inactiveSource ? { include_inactive_source: 'true' } : {}) }, tokensMultiSchemaFor(mints)),
+      call(`/onchain/networks/solana/tokens/multi/${needMints(mints, MULTI_MAX)}`, { include: 'top_pools', include_composition: 'true', ...(options.inactiveSource ? { include_inactive_source: 'true' } : {}) }, tokensMultiSchemaFor(mints)),
     tokenInfo: async (mint: string) => call(`/onchain/networks/solana/tokens/${needMint(mint)}/info`, {}, tokenInfoSchema),
     /** One page of pools, busiest first. HTTP 404 (`not_found`) means CoinGecko does not know the token. */
     tokenPools: async (mint: string, page = 1) => {

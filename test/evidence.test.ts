@@ -34,8 +34,7 @@ const NOW = 1_800_000_000_000;
 
 // Every fact there is: a new id does not compile until it has a sample here.
 const CATALOGUE: Record<FactId, readonly (readonly [FactInput, string])[]> = {
-  'pool-liquidity': [[{ id: 'pool-liquidity', usd: d('755.4') }, 'Pool liquidity $755.40']],
-  'reserve-disagrees': [[{ id: 'reserve-disagrees', usd: d('4866717783.3752') }, 'CoinGecko also lists $4,866,717,783.38 for one of its pools; the two figures disagree']],
+  'pool-money': [[{ id: 'pool-money', money: { asset: 'USDC', usd: d('0.5032') } }, 'The pool behind this price holds $0.50 of USDC']],
   'volume-24h': [[{ id: 'volume-24h', usd: d('0') }, '$0.00 traded in 24 h']],
   'last-trade': [[{ id: 'last-trade', days: 0 }, 'Last trade less than a day ago'], [{ id: 'last-trade', days: 1 }, 'Last trade 1 day ago'], [{ id: 'last-trade', days: 20 }, 'Last trade 20 days ago']],
   'old-price': [[{ id: 'old-price', usd: d('21216.165'), days: 49 }, '$21,216.17 at an old price, last trade 49 days ago'], [{ id: 'old-price', usd: d('2'), days: null }, '$2.00 at an old price']],
@@ -113,7 +112,7 @@ const account = (patch: Record<string, unknown> = {}): TokenAccount =>
 const priced = (usd: string, reserve = '5000'): MarketReading => ({
   marketData: 'read',
   fetchedAt: NOW,
-  token: { name: 'N' as never, symbol: 'S' as never, imageUrl: null, decimals: 6, totalReserveUsd: d(reserve), volume24hUsd: d('12'), topPools: [] },
+  token: { name: 'N' as never, symbol: 'S' as never, imageUrl: null, decimals: 6, totalReserveUsd: d(reserve), volume24hUsd: d('12'), topPools: [{ money: { asset: 'SOL', usd: d('40') } } as never] },
   price: { usd: d(usd), status: 'current', lastTradeAt: NOW / 1000 - 3 * 86_400 },
 });
 const unlisted: MarketReading = { marketData: 'unlisted', fetchedAt: NOW };
@@ -128,7 +127,7 @@ function row(patch: Record<string, unknown>, reading: MarketReading, quote: Quot
 const ids = (facts: Evidence['line']) => facts.map((f) => f.id);
 
 describe('which rows owe a line', () => {
-  const market = ['pool-liquidity', 'volume-24h', 'last-trade'];
+  const market = ['pool-money', 'volume-24h', 'last-trade'];
 
   it('a sale within 3 % of listed owes none; at 3 % it does', () => {
     expect(ids(row({}, priced('10'), sells(97_000_001n)).line)).toEqual([]);

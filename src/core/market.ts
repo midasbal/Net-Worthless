@@ -2,9 +2,9 @@
 // when it was fetched. The onchain price is per RAW token unit (measured on a scaled mint, 10 to 1), so a holding is valued from
 // its raw amount, never from the amount a wallet shows.
 import type { Mint } from './address';
-import { PRICING, THRESHOLDS } from './constants';
+import { PRICING } from './constants';
 import type { DisplayAmount, MarketDataState, TokenAccount } from './domain';
-import { add, fromBaseUnits, fromInteger, lt, mul, type Decimal } from './money';
+import { add, fromBaseUnits, mul, type Decimal } from './money';
 import type { UntrustedText } from './untrusted-text';
 
 export interface PriceFact {
@@ -19,8 +19,16 @@ export interface PoolFacts {
   readonly address: string;
   readonly name: UntrustedText;
   readonly createdAt: string | null;
+  /** Both sides of the pool together, the token's own unsold supply included. */
   readonly reserveUsd: Decimal | null;
   readonly volume24hUsd: Decimal | null;
+  /** The money on the other side: what a sale of this token could draw on. Null when it is not SOL, USDC or USDT, or unknown. */
+  readonly money: PoolMoney | null;
+}
+
+export interface PoolMoney {
+  readonly asset: 'SOL' | 'USDC' | 'USDT';
+  readonly usd: Decimal;
 }
 
 export interface TokenFacts {
@@ -96,23 +104,8 @@ export function valueHolding(holding: HeldToken, reading: MarketReading): Valued
   };
 }
 
-export interface Reserve {
-  /** The token's total reserve, from the answer that carries its price. */
-  readonly usd: Decimal | null;
-  /** What its price-source pool is listed with, when the two cannot both be true. Shown beside it, never instead of it. */
-  readonly otherUsd: Decimal | null;
-}
-
-const DISPUTE = fromInteger(BigInt(THRESHOLDS.reserveDisputeFactor));
-const ONE_DOLLAR = fromInteger(1n);
-
 /**
- * A pool holding more than ten times its token's whole reserve is a contradiction between two CoinGecko figures (R3.2, FB-35: a
- * look-alike token's $4.87 billion pool beside its $2 total). The total is used, so liquidity is never overstated.
+ * The money on the other side of the pool behind the price (R3.3). CoinGecko's `total_reserve_in_usd` is documented as the token's
+ * own side but does not behave so (FB-36), and a pool's `reserve_in_usd` counts the token's own supply (FB-35): neither is shown.
  */
-export function reserveOf(token: Pick<TokenFacts, 'totalReserveUsd' | 'topPools'>): Reserve {
-  const usd = token.totalReserveUsd;
-  const largest = token.topPools.reduce<Decimal | null>((most, p) => (p.reserveUsd && (!most || most.lt(p.reserveUsd)) ? p.reserveUsd : most), null);
-  const disputed = usd !== null && largest !== null && !lt(largest, ONE_DOLLAR) && lt(mul(usd, DISPUTE), largest);
-  return { usd, otherUsd: disputed ? largest : null };
-}
+export const poolMoney = (token: Pick<TokenFacts, 'topPools'>): PoolMoney | null => token.topPools[0]?.money ?? null;

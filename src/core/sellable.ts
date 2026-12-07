@@ -4,7 +4,7 @@ import type { Mint } from './address';
 import { analyzeAccount } from './closability';
 import { THRESHOLDS } from './constants';
 import type { QuoteResult, SkipReason, TokenAccount } from './domain';
-import { reserveOf, type HeldToken, type ValuedHolding } from './market';
+import { poolMoney, type HeldToken, type ValuedHolding } from './market';
 import { baseUnits, fromBaseUnits, isZero, lt, mul, parseDecimal, SOL_DECIMALS, U64_MAX, type Decimal } from './money';
 import type { MintExtensionData } from './solana';
 
@@ -96,11 +96,12 @@ export function planQuotes(holdings: readonly ValuedHolding[], options: { readon
     const total = movable.reduce((sum, a) => sum + (a.amount ?? 0n), 0n);
     const amount = total > U64_MAX ? U64_MAX : total;
     const value = holding.listedValueUsd ?? holding.oldValueUsd;
-    // No reserve at all: unless a pool listed with money contradicts that, in which case Jupiter is asked.
-    const reserve = holding.reading.marketData === 'read' ? reserveOf(holding.reading.token) : null;
+    // No reserve at all, unless the pool behind the price holds money after all: then Jupiter is asked.
+    const token = holding.reading.marketData === 'read' ? holding.reading.token : null;
+    const money = token ? poolMoney(token) : null;
     const reason = notQuotable(holding);
     if (reason) skip(holding.mint, reason);
-    else if (reserve?.usd && isZero(reserve.usd) && !reserve.otherUsd && holding.mint !== SOL_MINT) skip(holding.mint, 'zero-reserve');
+    else if (token?.totalReserveUsd && isZero(token.totalReserveUsd) && !(money && !isZero(money.usd)) && holding.mint !== SOL_MINT) skip(holding.mint, 'zero-reserve');
     else if (holding.marketData === 'unlisted' && !options.unlisted) skip(holding.mint, 'unlisted');
     else {
       const job = { mint: holding.mint, amount: baseUnits(amount), extensions: movable[0]?.mintExtensions ?? [] };

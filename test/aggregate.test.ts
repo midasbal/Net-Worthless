@@ -84,14 +84,13 @@ describe('the three example wallets, as recorded', () => {
     expect([value.progress.done, value.progress.asked, value.couldSell.complete, value.cannotSell.complete]).toEqual([30, 64, false, false]);
   });
 
-  it('the old-price line names its largest contributor with its last trade and pool reserve; none of it is listed', () => {
+  it('the old-price line names its largest contributor with its last trade and the money in its pool; none of it is listed', () => {
     const { value, input } = recorded.many;
     expect(usd(value.oldPrices.usd)).toBe('21267.76');
     const largest = value.oldPrices.largest!;
     expect(largest.mint.startsWith('BBHxdVbZ')).toBe(true);
-    // Its pool is listed with billions beside the $2 total: both are carried, and the total is the figure used.
-    expect(largest.otherReserveUsd!.toString()).toBe('4866717783.3752');
-    expect([usd(largest.usd), usd(largest.reserveUsd), Math.floor((input.nowMs / 1000 - largest.lastTradeAt!) / 86_400)]).toMatchSnapshot();
+    // Its pool is listed with billions of reserve, and half a dollar of USDC: the money is the figure carried.
+    expect([usd(largest.usd), usd(largest.poolMoneyUsd), Math.floor((input.nowMs / 1000 - largest.lastTradeAt!) / 86_400)]).toMatchSnapshot();
     // X1 on that figure (CP-2a): half-up for a listed or old value, down for what could be had.
     expect([shownUsd(largest.usd, 'listed-or-gap'), shownUsd(largest.usd, 'could-get')]).toMatchSnapshot();
   });
@@ -109,7 +108,7 @@ describe('the three example wallets, as recorded', () => {
         sellable: usd(r.sellableUsd),
         gap: `${usd(r.gapUsd)} (${shownGapPercent(r.gapUsd, r.listedUsd)}%)`,
         outcome: r.outcome,
-        reserve: usd(r.facts.reserveUsd),
+        poolMoney: usd(r.facts.poolMoneyUsd),
         volume24h: usd(r.facts.volume24hUsd),
         marks: r.marks,
       }));
@@ -132,7 +131,7 @@ const account = (n: number, patch: Partial<TokenAccount> = {}): TokenAccount =>
 const priced = (price: string | null, patch: { status?: 'current' | 'old'; reserve?: string; volume?: string } = {}): MarketReading => ({
   marketData: 'read',
   fetchedAt: NOW,
-  token: { name: 'N' as never, symbol: 'S' as never, imageUrl: null, decimals: 6, totalReserveUsd: parseDecimal(patch.reserve ?? '1000000'), volume24hUsd: parseDecimal(patch.volume ?? '100'), topPools: [] },
+  token: { name: 'N' as never, symbol: 'S' as never, imageUrl: null, decimals: 6, totalReserveUsd: parseDecimal('1000000'), volume24hUsd: parseDecimal(patch.volume ?? '100'), topPools: [{ money: { asset: 'USDC', usd: parseDecimal(patch.reserve ?? '1000000') } } as never] },
   price: price === null ? null : { usd: parseDecimal(price), status: patch.status ?? 'current', lastTradeAt: NOW / 1000 - 60 },
 });
 // One SOL costs $100, so 10_000_000 lamports are $1.
@@ -223,9 +222,9 @@ describe('the marks on a gap', () => {
   it('thin pool, stale price and price impact, ranked by the gap they sit on; none on an ordinary gap', () => {
     const quoted = (lamports: bigint, impact: string): QuoteResult => ({ ...(sells(lamports) as Extract<QuoteResult, { kind: 'ok' }>), priceImpact: parseDecimal(impact) });
     const v = run([
-      [[account(1)], priced('100', { reserve: '1999' }), quoted(500_000_000n, '-0.5')], // $100 of a $1,999 reserve, sells $50
+      [[account(1)], priced('100', { reserve: '999' }), quoted(500_000_000n, '-0.5')], // $100 against $999 of money, sells $50
       [[account(2)], priced('80', { volume: '0' }), none],
-      [[account(3)], priced('100', { reserve: '2000' }), sells(960_000_000n)], // exactly a twentieth: not thin
+      [[account(3)], priced('100', { reserve: '1000' }), sells(960_000_000n)], // exactly a tenth: not thin
       [[account(4)], priced('1000', { reserve: '10', volume: '0' }), sells(9_710_000_000n)], // 2.9 % under: ordinary
     ]);
     expect(v.gap!.rows.map((r) => [usd(r.gapUsd), r.marks])).toEqual([
