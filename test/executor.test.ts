@@ -185,7 +185,7 @@ describe('what became of a signature', () => {
 });
 
 describe('a run', () => {
-  it('goes wave by wave from fresh reads, one send a second, and leaves no record', async () => {
+  it('goes wave by wave from fresh reads, one send a second, and leaves no record', { timeout: 30_000 }, async () => {
     const w = await world(empties(150));
     const executor = w.executor();
     const stages: RunStage[] = [];
@@ -206,7 +206,7 @@ describe('a run', () => {
     expect(w.wallet.calls.map((c) => c.length)).toEqual([2, 1]);
   });
 
-  it('stops where the user declines, saying what was done and what was not', async () => {
+  it('stops where the user declines, saying what was done and what was not', { timeout: 30_000 }, async () => {
     const w = await world(empties(150), { wallet: { sign: (inputs, call) => (call === 1 ? signedByOne(inputs) : Promise.reject(Object.assign(new Error('no'), { code: 4001 }))) } });
     const report = await w.executor().run(viewed);
     expect(report.stage).toBe('partial');

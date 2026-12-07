@@ -64,38 +64,31 @@ export function createQuoteScheduler(deps: QuoteSchedulerDeps) {
         return { kind: 'ok', sellable: arriving(job, job.amount, full.outAmount), quotedOut: lamports(full.outAmount), priceImpact: full.priceImpact, quotedAt: full.quotedAt, approximate: transferFeeOn(job.amount, job.extensions) > 0n };
       }
       const part = (amount: bigint, quotedOut: bigint) => ({ amount: baseUnits(amount), sellable: arriving(job, amount, quotedOut) });
-      const notAtOnce = (some: ReturnType<typeof part> | null): QuoteResult => ({ kind: 'noQuote', scope: 'atFullSize', part: some, partsRefused: false, quotedAt: deps.clock.now() });
-      // "Insufficient liquidity" already says there is a market for less: no ladder is needed.
-      if (full.tooMuch) return notAtOnce(full.partial ? part(full.partial.inAmount, full.partial.outAmount) : null);
-      // The smaller sizes there are to ask: a balance of a few base units cannot be split.
-      const sizes = THRESHOLDS.sizeLadderBps.map((share) => (job.amount * BigInt(share)) / 10_000n).filter((amount) => amount > 0n);
-      let asked = 0;
-      // A4: worth at least $1 (or being checked for a burn), it is tried in smaller parts before it counts as unsellable.
-      if (job.ladder) {
-        for (const amount of sizes) {
-          // Cancelled part way: there is no verdict yet.
-          if (stopped()) return { kind: 'pending' };
-          const answer = await ask(job.mint, baseUnits(amount));
-          if (answer.kind === 'ok') return notAtOnce(part(amount, answer.outAmount));
-          if (answer.tooMuch) return notAtOnce(answer.partial ? part(answer.partial.inAmount, answer.partial.outAmount) : null);
-          asked += 1;
-        }
+      const notAtOnce = (some: ReturnType<typeof part> | null): QuoteResult => ({ kind: 'noQuote', scope: 'atFullSize', part: some, quotedAt: deps.clock.now() });
+      // A plain refusal stands for every size: measured at R2.4, none of those refused quoted smaller.
+      if (!full.tooMuch) return { kind: 'noQuote', scope: 'atAnySize', part: null, quotedAt: deps.clock.now() };
+      // "Insufficient liquidity": there is a market for less. Jupiter usually names the part; if not, smaller sizes are asked for one.
+      if (full.partial) return notAtOnce(part(full.partial.inAmount, full.partial.outAmount));
+      for (const share of THRESHOLDS.sizeLadderBps) {
+        const amount = (job.amount * BigInt(share)) / 10_000n;
+        if (amount === 0n || stopped()) break;
+        const answer = await ask(job.mint, baseUnits(amount));
+        if (answer.kind === 'ok') return notAtOnce(part(amount, answer.outAmount));
+        if (answer.partial) return notAtOnce(part(answer.partial.inAmount, answer.partial.outAmount));
       }
-      return { kind: 'noQuote', scope: 'atAnySize', part: null, partsRefused: asked === sizes.length, quotedAt: deps.clock.now() };
+      return notAtOnce(null);
     }
 
     report();
     const queue = plan.jobs.map((job) => ({ job, again: false }));
     for (let next = queue.shift(); next && !stopped(); next = queue.shift()) {
       const { job, again } = next;
-      // A burn check asks the smaller sizes: it may not be answered by an earlier quote that did not.
-      const key = `${job.mint}:${job.amount}:${job.ladder}`;
+      const key = `${job.mint}:${job.amount}`;
       const known = cache.get(key);
       if (known && deps.clock.now() - known.at < MARKET_RECORD.quoteCacheMs) results.set(job.mint, known.result);
       else {
         try {
           const result = await quote(job);
-          if (result.kind === 'pending') break;
           cache.set(key, { result, at: deps.clock.now() });
           results.set(job.mint, result);
         } catch (error) {

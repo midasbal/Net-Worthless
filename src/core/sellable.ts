@@ -16,8 +16,6 @@ export interface QuoteJob {
   readonly amount: bigint;
   /** The mint's extensions, for the token's own fee on whatever part of the balance is quoted. */
   readonly extensions: readonly MintExtensionData[];
-  /** Whether a "no quote" at full size is followed by the smaller sizes (A4: listed at $1 or more; always for a burn check). */
-  readonly ladder: boolean;
 }
 
 /**
@@ -45,8 +43,19 @@ export const lamportsUsd = (value: bigint, solUsd: Decimal): Decimal => mul(from
 /** The accounts whose balance could be moved in a sale: not frozen, paused or non-transferable (wrapped SOL is SOL). */
 export const movableAccounts = (holding: HeldToken): readonly TokenAccount[] => holding.accounts.filter((a) => a.isNative || analyzeAccount(a).sale.kind !== 'none');
 
+/** The sentence when none of what could move is offered for sale by this app (SPEC 4.6); null otherwise. */
+export function saleNotHere(movable: readonly TokenAccount[]): string | null {
+  const sales = movable.map((a) => analyzeAccount(a).sale);
+  const [first] = sales;
+  return first?.kind === 'not-here' && sales.every((s) => s.kind === 'not-here') ? first.sentence : null;
+}
+
 const DUST = parseDecimal(THRESHOLDS.dustUsd);
-const LADDER_FROM = parseDecimal(THRESHOLDS.typedConsentUsd);
+/** Worth under $0.05 at the current price, or at the old one: not quoted (SPEC 4.2). */
+export const isDust = (holding: Pick<ValuedHolding, 'listedValueUsd' | 'oldValueUsd'>): boolean => {
+  const value = holding.listedValueUsd ?? holding.oldValueUsd;
+  return value !== null && lt(value, DUST);
+};
 
 export interface QuotePlan {
   /** In the order to ask. */
@@ -59,7 +68,7 @@ export interface QuotePlan {
  * Order: current prices, largest first; then old prices, largest first; then what CoinGecko could not price; unlisted only when
  * asked for (the burn step), last.
  */
-export function planQuotes(holdings: readonly ValuedHolding[], options: { readonly unlisted?: boolean; readonly forBurn?: boolean } = {}): QuotePlan {
+export function planQuotes(holdings: readonly ValuedHolding[], options: { readonly unlisted?: boolean } = {}): QuotePlan {
   const skipped = new Map<Mint, QuoteResult>();
   const tiers: { job: QuoteJob; value: Decimal | null }[][] = [[], [], [], []];
   const skip = (mint: Mint, reason: SkipReason) => skipped.set(mint, { kind: 'skipped', reason });
@@ -70,12 +79,11 @@ export function planQuotes(holdings: readonly ValuedHolding[], options: { readon
     const value = holding.listedValueUsd ?? holding.oldValueUsd;
     const reserve = holding.reading.marketData === 'read' ? holding.reading.token.totalReserveUsd : null;
     if (amount === 0n) skip(holding.mint, 'cannot-move');
-    else if (value && lt(value, DUST)) skip(holding.mint, 'dust');
+    else if (isDust(holding)) skip(holding.mint, 'dust');
     else if (reserve && isZero(reserve) && holding.mint !== SOL_MINT) skip(holding.mint, 'zero-reserve');
     else if (holding.marketData === 'unlisted' && !options.unlisted) skip(holding.mint, 'unlisted');
     else {
-      const ladder = options.forBurn === true || (holding.listedValueUsd !== null && !lt(holding.listedValueUsd, LADDER_FROM));
-      const job = { mint: holding.mint, amount: baseUnits(amount), extensions: movable[0]?.mintExtensions ?? [], ladder };
+      const job = { mint: holding.mint, amount: baseUnits(amount), extensions: movable[0]?.mintExtensions ?? [] };
       const tier = holding.listedValueUsd ? 0 : holding.oldValueUsd ? 1 : holding.marketData === 'unlisted' ? 3 : 2;
       tiers[tier]?.push({ job, value });
     }

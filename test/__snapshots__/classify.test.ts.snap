@@ -1,0 +1,30 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the three example wallets, as recorded > counts by status 1`] = `
+{
+  "many": {
+    "Blocked": 3,
+    "CantSellNow cannot-transfer": 2,
+    "CantSellNow empty-pool": 1,
+    "CantSellNow not-at-once": 1,
+    "CantSellNow unlisted": 65,
+    "Dust": 39,
+    "Sellable": 29,
+    "Unquoted waiting": 34,
+    "blockedAccounts": 0,
+    "emptyAccounts": 249,
+  },
+  "t22": {
+    "CantSellNow unlisted": 2,
+    "Dust": 2,
+    "Sellable": 6,
+    "blockedAccounts": 0,
+    "emptyAccounts": 1,
+  },
+  "tidy": {
+    "Sellable": 11,
+    "blockedAccounts": 0,
+    "emptyAccounts": 8,
+  },
+}
+`;

@@ -117,11 +117,19 @@ describe('never more than could be got', () => {
 });
 
 describe('no quote, or an error', () => {
-  it('only "Failed to get quotes" is a verdict; a holding listed at $1 or more is tried at 10 % and 1 % first', async () => {
-    const w = world((m, amount) => (m === mint(1) && amount === 100_000n ? ok('5') : none));
-    const done = await w.scheduler.run(planQuotes([holding(1, { value: '90' }), holding(2, { value: '80' }), holding(3, { value: '0.5' })]));
-    expect(kinds(done, 1, 2, 3)).toEqual(['noQuote atFullSize', 'noQuote atAnySize', 'noQuote atAnySize']);
-    expect(w.asked.map((a) => [a.mint, a.amount])).toEqual([[mint(1), 1_000_000n], [mint(1), 100_000n], [mint(2), 1_000_000n], [mint(2), 100_000n], [mint(2), 10_000n], [mint(3), 1_000_000n]]);
+  it('a plain "Failed to get quotes" is "no quote at any size" after one quote, whatever the holding is worth', async () => {
+    const w = world(() => none);
+    const done = await w.scheduler.run(planQuotes([holding(1, { value: '900' }), holding(2, { value: '0.5' })]));
+    expect(kinds(done, 1, 2)).toEqual(['noQuote atAnySize', 'noQuote atAnySize']);
+    expect(w.asked.map((a) => a.mint)).toEqual([mint(1), mint(2)]);
+  });
+
+  it('"Insufficient liquidity" that names no part is asked at 10 % and 1 % for one, and stays "not at once" even if both are refused', async () => {
+    const tooMuch: Reply = { status: 400, body: { error: 'Insufficient liquidity' } };
+    const w = world((m, amount) => (amount === 1_000_000n ? tooMuch : m === mint(1) && amount === 10_000n ? ok('5') : none));
+    const done = await w.scheduler.run(planQuotes([holding(1, { value: '9' }), holding(2, { value: '0.5' })]));
+    expect(results(done, 1, 2)).toMatchObject([{ scope: 'atFullSize', part: { amount: 10_000n, sellable: 5n } }, { scope: 'atFullSize', part: null }]);
+    expect(w.asked.map((a) => [a.mint, a.amount])).toEqual([1, 2].flatMap((n) => [1_000_000n, 100_000n, 10_000n].map((amount) => [mint(n), amount])));
   });
 
   it('"Insufficient liquidity" is "not at once", with the part Jupiter named and no ladder; a total loss that pays is no figure', async () => {
@@ -204,26 +212,26 @@ describe('pace, progress and age', () => {
 });
 
 describe('what may count towards a burn (SPEC 6)', () => {
-  const noQuote = (scope: 'atFullSize' | 'atAnySize', partsRefused: boolean): QuoteResult => ({ kind: 'noQuote', scope, part: null, partsRefused, quotedAt: T0 });
+  const noQuote = (scope: 'atFullSize' | 'atAnySize'): QuoteResult => ({ kind: 'noQuote', scope, part: null, quotedAt: T0 });
   // Every kind of result there is: a new one does not compile until it is placed here.
   const EVERY: Record<QuoteResult['kind'], readonly QuoteResult[]> = {
     pending: [{ kind: 'pending' }],
     skipped: (['dust', 'unlisted', 'zero-reserve', 'cannot-move'] as const).map((reason) => ({ kind: 'skipped', reason })),
     ok: [{ kind: 'ok', sellable: 0n as never, quotedOut: 0n as never, priceImpact: null, quotedAt: T0, approximate: false }],
-    noQuote: [noQuote('atFullSize', false), noQuote('atFullSize', true), noQuote('atAnySize', false), noQuote('atAnySize', true)],
+    noQuote: [noQuote('atFullSize'), noQuote('atAnySize')],
     error: [{ kind: 'error', transient: true, code: 'validation' }, { kind: 'error', transient: false, code: 'forbidden' }],
   };
   const STATES: Record<MarketDataState, boolean> = { read: true, unlisted: true, unreadable: false, unchecked: false };
 
-  it('only a "no quote" with the smaller sizes refused too, for a token CoinGecko answered about', () => {
+  it('only a plain "no quote", for a token CoinGecko answered about', () => {
     const allowed: string[] = [];
     for (const state of Object.keys(STATES) as MarketDataState[]) {
       for (const quote of Object.values(EVERY).flat()) if (quoteAllowsBurn(quote, state)) allowed.push(`${state} ${JSON.stringify(quote, (_, v) => (typeof v === 'bigint' ? String(v) : (v as unknown)))}`);
     }
-    expect(allowed).toEqual((['read', 'unlisted'] as const).map((state) => `${state} ${JSON.stringify(noQuote('atAnySize', true))}`));
+    expect(allowed).toEqual((['read', 'unlisted'] as const).map((state) => `${state} ${JSON.stringify(noQuote('atAnySize'))}`));
   });
 
-  it('through the real client: an unknown refusal, "Insufficient liquidity" with or without a usable part, and an untested ladder never qualify', async () => {
+  it('through the real client: an unknown refusal and "Insufficient liquidity", with or without a usable part, never qualify', async () => {
     const answers: Record<string, Reply> = {
       [mint(1)]: { status: 400, body: { error: 'No route for you' } }, // wording we do not know
       [mint(2)]: { status: 400, body: { error: 'Insufficient liquidity' } },
@@ -231,24 +239,22 @@ describe('what may count towards a burn (SPEC 6)', () => {
       [mint(4)]: none,
     };
     const w = world((m) => answers[m]!);
-    const list = [1, 2, 3, 4].map((n) => holding(n, { state: 'unlisted' }));
-    const verdicts = async (forBurn: boolean) => {
-      const done = await w.scheduler.run(planQuotes(list, { unlisted: true, forBurn }));
-      return [1, 2, 3, 4].map((n) => [kinds(done, n)[0], quoteAllowsBurn(results(done, n)[0]!, 'unlisted')]);
-    };
-    // Asked at full size only, even a plain "no quote" does not qualify.
-    expect(await verdicts(false)).toEqual([['error', false], ['noQuote atFullSize', false], ['noQuote atFullSize', false], ['noQuote atAnySize', false]]);
-    // The burn check asks the smaller sizes, and is not answered from the earlier cache.
-    expect(await verdicts(true)).toEqual([['error', false], ['noQuote atFullSize', false], ['noQuote atFullSize', false], ['noQuote atAnySize', true]]);
+    const done = await w.scheduler.run(planQuotes([1, 2, 3, 4].map((n) => holding(n, { state: 'unlisted' })), { unlisted: true }));
+    expect([1, 2, 3, 4].map((n) => [kinds(done, n)[0], quoteAllowsBurn(results(done, n)[0]!, 'unlisted')])).toEqual([
+      ['error', false],
+      ['noQuote atFullSize', false],
+      ['noQuote atFullSize', false],
+      ['noQuote atAnySize', true],
+    ]);
   });
 
-  it('a run cancelled part way through the smaller sizes gives no verdict', async () => {
+  it('a run cancelled among the smaller sizes keeps what Jupiter already said, which is not "any size"', async () => {
     const stop = new AbortController();
     const w = world(() => {
       stop.abort();
-      return none;
+      return { status: 400, body: { error: 'Insufficient liquidity' } };
     });
-    const done = await w.scheduler.run(planQuotes([holding(1, { state: 'unlisted' })], { unlisted: true, forBurn: true }), { signal: stop.signal });
-    expect([kinds(done, 1), done.done]).toEqual([['pending'], 0]);
+    const done = await w.scheduler.run(planQuotes([holding(1, { value: '9' })]), { signal: stop.signal });
+    expect([kinds(done, 1), w.asked.length]).toEqual([['noQuote atFullSize'], 1]);
   });
 });

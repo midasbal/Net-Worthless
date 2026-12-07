@@ -75,7 +75,8 @@ function harvestText(a: TokenAccount, purpose: 'close' | 'burn-close'): string {
 const isPaused = (a: TokenAccount): boolean => a.mintExtensions.some((e) => e.kind === 'pausable' && e.paused);
 const isNonTransferable = (a: TokenAccount): boolean => a.mintExtensions.some((e) => e.kind === 'nonTransferable') || a.accountExtensions.some((e) => e.kind === 'nonTransferableAccount');
 
-function holdingBlockers(a: TokenAccount): OwnBlocker[] {
+/** What holds a balance where it is, from the account's facts (also for an account whose token has an extension we do not know). */
+export function holdingBlockers(a: TokenAccount): OwnBlocker[] {
   const reasons: OwnBlocker[] = [];
   if (a.frozen) reasons.push('frozen-with-balance');
   if (isPaused(a)) reasons.push('paused');

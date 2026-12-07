@@ -44,7 +44,7 @@ beforeAll(async () => {
         q.mint,
         q.kind === 'ok'
           ? { kind: 'ok', sellable: BigInt(q.sellableLamports!) as never, quotedOut: BigInt(q.sellableLamports!) as never, priceImpact: q.priceImpact ? parseDecimal(q.priceImpact) : null, quotedAt: at as never, approximate: false }
-          : { kind: 'noQuote', scope: 'atFullSize', part: { amount: BigInt(q.partAmount!) as never, sellable: BigInt(q.partLamports!) as never }, partsRefused: false, quotedAt: at as never },
+          : { kind: 'noQuote', scope: 'atFullSize', part: { amount: BigInt(q.partAmount!) as never, sellable: BigInt(q.partLamports!) as never }, quotedAt: at as never },
       );
     }
     const input: AggregateInput = { reading, readings: new Map(valued.map((h) => [h.mint, h.reading])), quotes, solUsd: parseDecimal(recordedQuotes.solUsd), coingeckoUnavailable: false, nowMs: at };
@@ -135,8 +135,8 @@ const priced = (price: string | null, patch: { status?: 'current' | 'old'; reser
 });
 // One SOL costs $100, so 10_000_000 lamports are $1.
 const sells = (lamports: bigint): QuoteResult => ({ kind: 'ok', sellable: lamports as never, quotedOut: lamports as never, priceImpact: null, quotedAt: NOW as never, approximate: false });
-const none: QuoteResult = { kind: 'noQuote', scope: 'atAnySize', part: null, partsRefused: true, quotedAt: NOW as never };
-const notAtOnce: QuoteResult = { kind: 'noQuote', scope: 'atFullSize', part: null, partsRefused: false, quotedAt: NOW as never };
+const none: QuoteResult = { kind: 'noQuote', scope: 'atAnySize', part: null, quotedAt: NOW as never };
+const notAtOnce: QuoteResult = { kind: 'noQuote', scope: 'atFullSize', part: null, quotedAt: NOW as never };
 const failed: QuoteResult = { kind: 'error', transient: true, code: 'timeout' };
 
 type Row = [accounts: TokenAccount[], reading: MarketReading | null, quote: QuoteResult | null];

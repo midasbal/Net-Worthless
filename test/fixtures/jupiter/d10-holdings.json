@@ -1,0 +1,205 @@
+{
+ "provenance": {
+  "upstream": "jupiter",
+  "kind": "test-input",
+  "origin": "https://api.jup.ag",
+  "method": "GET",
+  "path": "/swap/v1/quote",
+  "query": {},
+  "capturedAt": "2026-12-06T00:00:00.000Z",
+  "script": "derived from the research probe D10 (23 holdings of wallet 4mAeCB), one day before the app",
+  "note": "listedUsd, reserveUsd and daysSinceLastTrade are CoinGecko figures of that run (rounded to cents); quote is whether Jupiter answered with one (\"no routes\" and \"not tradable\" are one state)."
+ },
+ "response": {
+  "status": 200,
+  "headers": {},
+  "body": {
+   "holdings": [
+    {
+     "symbol": "MEW",
+     "mint": "MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5",
+     "listedUsd": "6",
+     "reserveUsd": "3036990",
+     "daysSinceLastTrade": "0",
+     "quote": "ok"
+    },
+    {
+     "symbol": "CLOUD",
+     "mint": "CLoUDKc4Ane7HeQcPpE3YHnznRxhMimJ4MyaUqyHFzAu",
+     "listedUsd": "213.52",
+     "reserveUsd": "200077",
+     "daysSinceLastTrade": "0",
+     "quote": "ok"
+    },
+    {
+     "symbol": "hyloSOL+",
+     "mint": "hy1opf2bqRDwAxoktyWAj6f3UpeHcLydzEdKjMYGs2u",
+     "listedUsd": "87.81",
+     "reserveUsd": "513",
+     "daysSinceLastTrade": "0.2",
+     "quote": "ok"
+    },
+    {
+     "symbol": "cbBTC",
+     "mint": "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij",
+     "listedUsd": "2.54",
+     "reserveUsd": "9552281",
+     "daysSinceLastTrade": "0",
+     "quote": "ok"
+    },
+    {
+     "symbol": "KET",
+     "mint": "9Pfync3ejPC9eHqVzq3nYQJAhyhjqpnB9UsaSfLxpump",
+     "listedUsd": "1.05",
+     "reserveUsd": "65366",
+     "daysSinceLastTrade": "0",
+     "quote": "ok"
+    },
+    {
+     "symbol": "RTX",
+     "mint": "J1wnHdKvP34fg7TtYdX63UPJMTdXNzJGEqfNJB22vKjU",
+     "listedUsd": "4.07",
+     "reserveUsd": "442",
+     "daysSinceLastTrade": "0.3",
+     "quote": "no-quote"
+    },
+    {
+     "symbol": "DBR",
+     "mint": "DBRiDgJAMsM95moTzJs7M9LnkGErpbv9v6CUR1DXnUu5",
+     "listedUsd": "0.11",
+     "reserveUsd": "2782387",
+     "daysSinceLastTrade": "0",
+     "quote": "ok"
+    },
+    {
+     "symbol": "IQ50",
+     "mint": "21rweMLGYeMNonHW7H3xa5py17X6ZFRcHirCp9inRBQA",
+     "listedUsd": "0.21",
+     "reserveUsd": "43273",
+     "daysSinceLastTrade": "0",
+     "quote": "ok"
+    },
+    {
+     "symbol": "GOFX",
+     "mint": "GFX1ZjR2P15tmrSwow6FjyDYcEkoFb4p4gJCpLBjaxHD",
+     "listedUsd": "0.15",
+     "reserveUsd": "1345",
+     "daysSinceLastTrade": "0.1",
+     "quote": "no-quote"
+    },
+    {
+     "symbol": "USD1",
+     "mint": "USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB",
+     "listedUsd": "0",
+     "reserveUsd": "20424764",
+     "daysSinceLastTrade": "0",
+     "quote": "ok"
+    },
+    {
+     "symbol": "VALOR",
+     "mint": "VRTvcvUwYkCcZXtjEHfkoBT8yk5CDrQ6BfsJZhjzZdK",
+     "listedUsd": "0",
+     "reserveUsd": "2127",
+     "daysSinceLastTrade": "1.1",
+     "quote": "no-quote"
+    },
+    {
+     "symbol": "xWHALES",
+     "mint": "3wCoTb3TArUdzmeTBPzPFyPBUP6EJXaW5LAzGsWCpySu",
+     "listedUsd": "0.35",
+     "reserveUsd": "0",
+     "daysSinceLastTrade": "340.1",
+     "quote": "no-quote"
+    },
+    {
+     "symbol": "EPCT",
+     "mint": "CvB1ztJvpYQPvdPBePtRzjL4aQidjydtUz61NWgcgQtP",
+     "listedUsd": "69.02",
+     "reserveUsd": "755",
+     "daysSinceLastTrade": "0.1",
+     "quote": "no-quote"
+    },
+    {
+     "symbol": "UST",
+     "mint": "9vMJfxuKxXBoEa7rM12mYLMwTacLMLDJqHozw96WQL8i",
+     "listedUsd": "60.45",
+     "reserveUsd": "1782",
+     "daysSinceLastTrade": "0",
+     "quote": "no-quote"
+    },
+    {
+     "symbol": "xORCA",
+     "mint": "xorcaYqbXUNz3474ubUMJAdu2xgPsew3rUCe5ughT3N",
+     "listedUsd": "40.15",
+     "reserveUsd": "207468",
+     "daysSinceLastTrade": "0",
+     "quote": "ok"
+    },
+    {
+     "symbol": "FAF",
+     "mint": "FAFxVxnkzZHMCodkWyoccgUNgVScqMw2mhhQBYDFjFAF",
+     "listedUsd": "36.84",
+     "reserveUsd": "67037",
+     "daysSinceLastTrade": "0.1",
+     "quote": "ok"
+    },
+    {
+     "symbol": "sSTREAM",
+     "mint": "8oNKiUVaHssErFLe8dDbgB6pXmXUxAvr3YFtVemBXeQP",
+     "listedUsd": "18.88",
+     "reserveUsd": "153",
+     "daysSinceLastTrade": "653.5",
+     "quote": "no-quote"
+    },
+    {
+     "symbol": "BERN",
+     "mint": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo",
+     "listedUsd": "13.72",
+     "reserveUsd": "122046",
+     "daysSinceLastTrade": "0.1",
+     "quote": "ok"
+    },
+    {
+     "symbol": "TripleT",
+     "mint": "J8PSdNP3QewKq2Z1JJJFDMaqF7KcaiJhR7gbr5KZpump",
+     "listedUsd": "13.5",
+     "reserveUsd": "147477",
+     "daysSinceLastTrade": "0",
+     "quote": "ok"
+    },
+    {
+     "symbol": "CASHCAT",
+     "mint": "CashcatZMRn4Jv8sPQZUSsbTLi2PcPe1ssqbHcnaJqSS",
+     "listedUsd": "11.56",
+     "reserveUsd": "21431",
+     "daysSinceLastTrade": "0",
+     "quote": "ok"
+    },
+    {
+     "symbol": "SOBB",
+     "mint": "KDriegomzHbJDmGkVWFuXrZWfpiruauhMSTg7N6WZvD",
+     "listedUsd": "8.9",
+     "reserveUsd": "787",
+     "daysSinceLastTrade": "5.4",
+     "quote": "no-quote"
+    },
+    {
+     "symbol": "LDT",
+     "mint": "LDTqtAVSobcx5HpfPxPRTVnH4w5WP6fRDfxkZYgEhi4",
+     "listedUsd": "8.25",
+     "reserveUsd": "263",
+     "daysSinceLastTrade": "286.8",
+     "quote": "no-quote"
+    },
+    {
+     "symbol": "PENGU",
+     "mint": "2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv",
+     "listedUsd": "7.95",
+     "reserveUsd": "2335326",
+     "daysSinceLastTrade": "0",
+     "quote": "ok"
+    }
+   ]
+  }
+ }
+}

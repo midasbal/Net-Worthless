@@ -6,7 +6,7 @@ import { PRICE_IMPACT_CONFIRM_BPS, THRESHOLDS } from './constants';
 import type { QuoteResult } from './domain';
 import { holdingsOf, valueHolding, UNCHECKED, type MarketReading, type ValuedHolding } from './market';
 import { add, div, floorTo, fromBaseUnits, fromInteger, isZero, lt, mul, parseDecimal, roundHalfUp, sub, sum, ZERO, type Decimal } from './money';
-import { lamportsUsd, movableAccounts } from './sellable';
+import { lamportsUsd, movableAccounts, saleNotHere } from './sellable';
 import type { UntrustedText } from './untrusted-text';
 import type { WalletReading } from './wallet-reading';
 
@@ -216,7 +216,7 @@ export function aggregate(input: AggregateInput): Valuation {
         lamports += quote.sellable;
         times.push(quote.quotedAt);
         if (quote.approximate) approximate += 1;
-        if (movable.every((a) => analyzeAccount(a).sale.kind === 'not-here')) notOffered = { count: notOffered.count + 1, lamports: notOffered.lamports + quote.sellable };
+        if (saleNotHere(movable) !== null) notOffered = { count: notOffered.count + 1, lamports: notOffered.lamports + quote.sellable };
         if (current) {
           ofListedLamports += quote.sellable;
           quotedListed = add(quotedListed, movableListed);

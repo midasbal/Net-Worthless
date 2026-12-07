@@ -6,7 +6,6 @@ import type { Address, Mint, Signature } from './address';
 import type { Brand } from './brand';
 import type { BaseUnits, Decimal, Lamports, TokenAmount } from './money';
 import type { AccountExtensionData, MintExtensionData } from './solana';
-import type { UntrustedText } from './untrusted-text';
 
 export type EpochMs = number;
 /** A UTC calendar day, `YYYY-MM-DD`. */
@@ -99,36 +98,12 @@ export type Status = (typeof STATUSES)[number];
 /** Why an account can be neither closed nor burned (R1.2). */
 export type BlockedReason = 'frozen-with-balance' | 'paused' | 'withheld-transfer-fee' | 'foreign-close-authority' | 'confidential-balance' | 'unsupported-extension' | 'unreadable';
 
-/** Orthogonal to the status: a holding can carry any combination (SPEC 7). */
-export interface HoldingFlags {
-  readonly token2022: boolean;
-  readonly unlisted: boolean;
-  readonly collectible: boolean;
-  readonly approximate: boolean;
-}
-
 /**
  * What CoinGecko's answer says about a token (R0.7 follow-up): `read` (a row was read), `unlisted` (the answer has no row for
  * it), `unreadable` (its row was malformed) or `unchecked` (no answer: its batch failed). An unreadable or unchecked token is
  * never priced, never "unlisted" and never "no market", so it cannot pass the burn gate, and it is left out of both header totals.
  */
 export type MarketDataState = 'read' | 'unlisted' | 'unreadable' | 'unchecked';
-
-export interface Holding {
-  readonly mint: Mint;
-  readonly accounts: readonly [TokenAccount, ...TokenAccount[]];
-  /** Sum over the accounts. */
-  readonly amount: TokenAmount;
-  readonly name: UntrustedText | null;
-  readonly symbol: UntrustedText | null;
-  readonly flags: HoldingFlags;
-  readonly status: Status;
-  readonly blockedReasons: readonly BlockedReason[];
-  /** What CoinGecko lists for the whole balance; null when unlisted or priced at nothing. */
-  readonly listedValueUsd: Decimal | null;
-  readonly marketData: MarketDataState;
-  readonly quote: QuoteResult;
-}
 
 // ---- quotes ---------------------------------------------------------------------------------------------------
 
@@ -149,16 +124,14 @@ export type QuoteResult =
       readonly approximate: boolean;
     }
   /**
-   * Jupiter's verdict ("Failed to get quotes" is one state, never split into "no route" and "not tradable"). `atFullSize`: there
-   * is a market for a smaller part (a smaller quote routed, or Jupiter said "Insufficient liquidity"), and `part` says how much
-   * and for what when known (evidence only, never counted as sellable). `atAnySize`: no size that was tested routes.
+   * Jupiter's verdict ("Failed to get quotes" is one state, never split into "no route" and "not tradable"). `atAnySize`: that
+   * plain refusal, which stands for every size (R2.4). `atFullSize`: "Insufficient liquidity", a market for less than this;
+   * `part` says how much and for what when known (evidence only, never counted as sellable). Only `atAnySize` can count for a burn.
    */
   | {
       readonly kind: 'noQuote';
       readonly scope: 'atFullSize' | 'atAnySize';
       readonly part: { readonly amount: BaseUnits; readonly sellable: Lamports } | null;
-      /** Every smaller size of the ladder was asked too and refused (or none exists). Only such a verdict can count for a burn. */
-      readonly partsRefused: boolean;
       readonly quotedAt: EpochMs;
     }
   /** A failed lookup is never a verdict (X6): a transient error leaves the holding unquoted. */
