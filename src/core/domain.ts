@@ -179,31 +179,6 @@ export type EvidenceFact =
 
 export type ActionPurpose = 'close' | 'burn-close' | 'swap';
 
-export interface PlannedAccount {
-  readonly account: Address;
-  readonly mint: Mint;
-  readonly program: TokenProgramKind;
-  readonly rent: Lamports;
-  /** Present for burn+close: the tokens destroyed before the account is closed. */
-  readonly burn?: TokenAmount;
-}
-
-/** One transaction's worth of work: a single purpose, never mixed. */
-export interface Batch {
-  readonly purpose: ActionPurpose;
-  readonly accounts: readonly PlannedAccount[];
-}
-
-export interface ActionPlan {
-  readonly purpose: ActionPurpose;
-  readonly batches: readonly Batch[];
-  /** Left out of every batch, with the reason shown to the user. */
-  readonly excluded: readonly { readonly account: Address; readonly reason: BlockedReason }[];
-  readonly totalRent: Lamports;
-  /** Plans are never cached: this is the read the plan was derived from. */
-  readonly derivedAt: EpochMs;
-}
-
 export type TxOutcome =
   | { readonly kind: 'confirmed'; readonly signature: Signature }
   | { readonly kind: 'failed'; readonly signature: Signature; readonly code: string }

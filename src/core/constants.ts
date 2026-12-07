@@ -48,6 +48,19 @@ export const BATCH = {
   /** Compute-unit limit is this ratio of the simulated units (6/5 = 1.2), capped for swaps. */
   computeLimitRatio: { numerator: 6, denominator: 5 },
   maxSwapComputeUnits: 1_400_000,
+  /** Transactions signed against one blockhash (R1.4; a judgement, R1.7 and R1.10 may change it). */
+  maxTransactionsPerWave: 8,
+  /** SetLoadedAccountsDataSizeLimit of a close or burn: three times the 1.4 MB measured, nearly all of it the Token-2022 program. */
+  loadedAccountsDataLimitBytes: 4_194_304,
+} as const;
+
+// R1.4: compute-unit allowances per instruction, about twice the most seen in live simulations (planning/R14_DESIGN.md).
+export const COMPUTE_UNIT_ALLOWANCE = {
+  computeBudgetInstruction: 150,
+  close: { token: 300, 'token-2022': 4_000 },
+  burn: { token: 500, 'token-2022': 6_000 },
+  harvestBase: 3_000,
+  harvestPerSource: 1_500,
 } as const;
 
 // SPEC 4.3 and 6 (market record and the burn gate). Calls and ages.

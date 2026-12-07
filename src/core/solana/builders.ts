@@ -1,6 +1,6 @@
 // Instruction and message builders over Kit and the exact-pinned program clients. Library types stop at this file's
 // boundary: callers pass strings, bytes and bigints and get `InstructionSpec` or bytes back.
-import { getSetComputeUnitLimitInstruction, getSetComputeUnitPriceInstruction } from '@solana-program/compute-budget';
+import { getSetComputeUnitLimitInstruction, getSetComputeUnitPriceInstruction, getSetLoadedAccountsDataSizeLimitInstruction } from '@solana-program/compute-budget';
 import { getBurnCheckedInstruction, getCloseAccountInstruction } from '@solana-program/token';
 import { getHarvestWithheldTokensToMintInstruction } from '@solana-program/token-2022';
 import {
@@ -74,6 +74,10 @@ export function burnChecked(input: { account: string; mint: string; authority: s
 export function harvestWithheldTokensToMint(input: { mint: string; sources: readonly string[] }): InstructionSpec {
   const instruction = getHarvestWithheldTokensToMintInstruction({ mint: address(input.mint), sources: input.sources.map((s) => address(s)) });
   return toSpec(instruction);
+}
+
+export function setLoadedAccountsDataSizeLimit(bytes: number): InstructionSpec {
+  return toSpec(getSetLoadedAccountsDataSizeLimitInstruction({ accountDataSizeLimit: bytes }));
 }
 
 export function setComputeUnitLimit(units: number): InstructionSpec {

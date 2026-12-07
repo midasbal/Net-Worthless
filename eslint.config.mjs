@@ -23,8 +23,9 @@ const fullZod = ['zod', 'zod/v3', 'zod/v4'].map((name) => ({ name, message: 'Cod
 // files named in CLIENT_TERMS_ALLOWED.
 const BRAND_DEFINITIONS = ['src/core/solana/terms.ts', 'src/core/gate-factory.ts'];
 // src/server/relay-guard.ts (R0.8): the terms it checks are, by design, the ones the client sent; the guard is defence in depth and
-// says so in its header. src/client/sale-flow.ts and src/client/close-flow.ts (R4) are added when they exist.
-const CLIENT_TERMS_ALLOWED = ['src/server/relay-guard.ts'];
+// says so in its header. src/client/sale-flow.ts (R4) is added when it exists.
+// src/client/plan-check.ts (R1.4): the terms are the plan this client built from its own read of the chain.
+const CLIENT_TERMS_ALLOWED = ['src/server/relay-guard.ts', 'src/client/plan-check.ts'];
 const assertionTo = (name) => [
   { selector: `TSAsExpression[typeAnnotation.typeName.name='${name}']`, message: `No type assertion to ${name}: it is created only in its defining file (R0.6).` },
   { selector: `TSTypeAssertion[typeAnnotation.typeName.name='${name}']`, message: `No type assertion to ${name}: it is created only in its defining file (R0.6).` },

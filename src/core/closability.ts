@@ -59,16 +59,17 @@ const feeConfig = (a: TokenAccount) => a.mintExtensions.find((e) => e.kind === '
 /** HarvestWithheldTokensToMint needs no signature and ignores freeze and pause; it needs the mint and its fee setting. */
 const harvestable = (a: TokenAccount): boolean => withheld(a) && feeConfig(a) !== undefined;
 
+/**
+ * PROVISIONAL COPY (SPEC 4.2), to be settled with the frontend. Each says whose the fees were not, where they go and that the rent
+ * comes back. For the token's own fee authority "never yours" would be untrue, so it says what is true of them too.
+ */
 function harvestText(a: TokenAccount, purpose: 'close' | 'burn-close'): string {
   const config = feeConfig(a);
   const own = config?.kind === 'transferFeeConfig' && config.withdrawWithheldAuthority === a.owner;
-  if (purpose === 'close') {
-    return own
-      ? "Closable after releasing the token's fees. They are moved to the token, where you can still withdraw them as its fee authority; then closing the account returns its rent."
-      : "Closable after releasing the token's fees, which were taken from earlier transfers and were never yours. They are moved to the token, then closing the account returns its rent.";
-  }
-  const burned = "Burning the whole balance, releasing the token's fees and closing the account returns its rent.";
-  return own ? `${burned} You can still withdraw the released fees as the token's fee authority.` : `${burned} The fees were taken from earlier transfers and were never yours.`;
+  const fees = own ? "They were never part of your balance and go to the token's mint, where you can still withdraw them as its fee authority" : "They were never yours and go to the token's mint";
+  return purpose === 'close'
+    ? `Closable after releasing the token's fees. ${fees}; then the account closes and your rent comes back.`
+    : `Burn and close after releasing the token's fees. ${fees}; your tokens are burned, the account closes and your rent comes back.`;
 }
 
 const isPaused = (a: TokenAccount): boolean => a.mintExtensions.some((e) => e.kind === 'pausable' && e.paused);

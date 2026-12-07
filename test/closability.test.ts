@@ -102,21 +102,20 @@ describe('closability, case by case', () => {
     expect(result.explanation).toMatch(/\.$/);
     // Whatever stays behind, the sentence says what happens to the rent.
     if (result.closability.kind === 'blocked' || result.closability.kind === 'keep') expect(result.explanation).toMatch(RENT_STAYS);
-    else expect(result.explanation).toMatch(/returns its rent/);
+    else expect(result.explanation).toMatch(result.closability.harvest ? /your rent comes back\.$/ : /returns its rent/);
   });
 
   it('says why a collectible keeps its rent', () => {
     expect(analyze({ amount: 1n, decimals: 0 }).explanation).toBe('Collectibles are never burned by this app, so its rent stays in the account.');
   });
 
-  it('says that released fees were never the user\'s, unless the user is the fee authority', () => {
+  it("every harvest sentence says the fees were never the user's, go to the token's mint, and the rent comes back", () => {
     const owned = [EXT.transferFeeConfig({ withdraw: WALLET })];
-    expect(analyze({ mint: fee, account: withheld }).explanation).toMatch(/^Closable after releasing the token's fees.*never yours/);
-    expect(analyze({ amount: held, mint: fee, account: withheld }).explanation).toMatch(/never yours/);
     for (const amount of [0n, held]) {
-      const { explanation } = analyze({ amount, mint: owned, account: withheld });
-      expect(explanation).toMatch(/you can still withdraw/i);
-      expect(explanation).not.toMatch(/never yours/);
+      expect(analyze({ amount, mint: fee, account: withheld }).explanation).toMatch(/They were never yours and go to the token's mint; .*your rent comes back\.$/);
+      const own = analyze({ amount, mint: owned, account: withheld }).explanation;
+      expect(own).toMatch(/never part of your balance and go to the token's mint, where you can still withdraw them.*your rent comes back\.$/);
+      expect(own).not.toMatch(/never yours/);
     }
   });
 

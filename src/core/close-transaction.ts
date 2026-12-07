@@ -6,7 +6,7 @@ import { analyzeAccount } from './closability';
 import { BATCH } from './constants';
 import type { TokenAccount } from './domain';
 import type { GateApproved } from './gate';
-import { assembleV0, burnChecked, closeAccount, harvestWithheldTokensToMint, setComputeUnitLimit, setComputeUnitPrice, type ClosePlan, type InstructionSpec } from './solana';
+import { assembleV0, burnChecked, closeAccount, harvestWithheldTokensToMint, setComputeUnitLimit, setComputeUnitPrice, setLoadedAccountsDataSizeLimit, type ClosePlan, type InstructionSpec } from './solana';
 
 export type CloseRefusal = 'empty' | 'too-many' | 'too-large' | 'duplicate' | 'not-the-users' | 'wrong-outcome' | 'burn-mismatch';
 
@@ -20,9 +20,15 @@ export class CloseTransactionError extends Error {
   }
 }
 
-/** The serialised size with the compute-unit limit and price the planner adds; neither their values nor the blockhash change it. */
+/** What the planner puts in front of every close or burn transaction (SPEC 9 (5)). */
+export const computeBudgetInstructions = (units: number, microLamportsPerUnit: bigint): InstructionSpec[] => [setComputeUnitLimit(units), setComputeUnitPrice(microLamportsPerUnit), setLoadedAccountsDataSizeLimit(BATCH.loadedAccountsDataLimitBytes)];
+
+/** Stands in for the blockhash wherever only the size or the shape matters; a simulation replaces it. */
+export const PLACEHOLDER_BLOCKHASH = '1'.repeat(32);
+
+/** The serialised size with the compute-budget instructions; neither their values nor the blockhash change it. */
 const plannedSize = (user: string, instructions: readonly InstructionSpec[]): number =>
-  assembleV0({ feePayer: user, blockhash: '1'.repeat(32), lastValidBlockHeight: 0n, instructions: [setComputeUnitLimit(0), setComputeUnitPrice(0n), ...instructions] }).size;
+  assembleV0({ feePayer: user, blockhash: PLACEHOLDER_BLOCKHASH, lastValidBlockHeight: 0n, instructions: [...computeBudgetInstructions(0, 0n), ...instructions] }).size;
 
 export interface CloseTransaction {
   readonly purpose: 'close' | 'burn-close';
