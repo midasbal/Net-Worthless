@@ -509,3 +509,17 @@ describe('POST /api/rpc simulateTransaction serves the close and burn+close tran
     expect(api.upstreamCalls).toHaveLength(0);
   });
 });
+
+describe('signature statuses', () => {
+  // The look before a transaction is called expired is one of these (R1.7, R1.8): without the history it could not see one that
+  // landed longer ago than the node's recent cache. The caller has no say in it.
+  it('are always asked for with the transaction history', async () => {
+    const signature = '1'.repeat(64);
+    const params: unknown[][] = [];
+    const { routes } = makeApi({ helius: (body) => (params.push(body.params), { status: 200, body: { jsonrpc: '2.0', id: 1, result: { context: { slot: 1 }, value: [null] } } }) });
+    expect((await routes.rpc(request('POST', '/api/rpc', { method: 'getSignatureStatuses', signatures: [signature] }))).status).toBe(200);
+    expect(params).toEqual([[[signature], { searchTransactionHistory: true }]]);
+    const off = await routes.rpc(request('POST', '/api/rpc', { method: 'getSignatureStatuses', signatures: [signature], searchTransactionHistory: false }));
+    expect([off.status, params.length]).toEqual([400, 1]);
+  });
+});

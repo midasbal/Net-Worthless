@@ -76,6 +76,9 @@ export const WALLET_LIMIT_RAISE = { from: 20_000, to: 34_380 } as const;
 // name up to nine. It costs only the priority fee on the units (164 lamports a transaction at 10,000 micro-lamports).
 export const WALLET_GUARD_UNITS = 16_400;
 
+/** Where a receipt links a signature to (SPEC 4.7): Solana's own explorer. */
+export const EXPLORER_TX_URL = 'https://explorer.solana.com/tx/';
+
 // R1.7: the execution state machine (planning/R17_DESIGN.md).
 export const EXECUTION = {
   /** Between two looks at the block height and the signature statuses. */
@@ -99,6 +102,9 @@ export const EXECUTION = {
   heightMaxAgeMs: 4_000,
   /** The longest anything is watched in one go, whatever the answers; then it stays unresolved. */
   maxSettleMs: 300_000,
+  /** R1.8: the record of a confirmed transaction can trail its status: asked for this often before the receipt goes without it. */
+  receiptReads: 5,
+  receiptReadMs: 2_000,
 } as const;
 
 // R1.4: compute-unit allowances per instruction, about twice the most seen in live simulations (planning/R14_DESIGN.md).

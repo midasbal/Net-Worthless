@@ -85,7 +85,8 @@ describe('R1.7 live: what became of real signatures', { timeout: 200_000 }, () =
     const owner = signerAddress('one');
     const data = new Map<string, string>();
     const pending = (signature: string, n: number) => ({ signature, purpose: 'close', accounts: [`a${n}`], keys: [`a${n}`], lastValidBlockHeight: height - 1, expiredSeenAt: null });
-    data.set(RECORD_KEY, JSON.stringify({ version: 1, owners: { [owner]: { planned: ['a0', 'a1', 'a2'], pending: [pending(ok, 0), pending(bad?.signature as string, 1), pending(UNKNOWN, 2)] } } }));
+    const held = [pending(ok, 0), pending(bad?.signature as string, 1), pending(UNKNOWN, 2)];
+    data.set(RECORD_KEY, JSON.stringify({ version: 1, owners: { [owner]: { planned: ['a0', 'a1', 'a2'], sent: held, pending: held } } }));
     const executor = createExecutor({
       rpc,
       send: () => Promise.reject(new Error('nothing is ever sent here')),

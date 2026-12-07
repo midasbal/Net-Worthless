@@ -9,37 +9,20 @@ import { lastValidHeightOfSigned, mayResend, observe, type Settlement, type Sign
 import { API, BATCH, EXECUTION, LIGHTHOUSE, UPSTREAM } from '@core/constants';
 import { backoffMs } from '@core/flow';
 import type { GateApproved } from '@core/gate';
-import { isHeld, keysOf, mintKey, readRecord, RECORD_KEY, remembering, resumeCounts, writeRecord, type Pending, type RecordStore } from '@core/run-record';
+import type { Outcome, Receipt, TransactionRecord, TransactionReport } from '@core/receipt';
+import { createLedger, isHeld, keysOf, mintKey, resumeCounts, type Pending, type RecordStore, type TabChannel } from '@core/run-record';
 import { blameOf, failedInstruction, refusalSentence } from '@core/simulation-failure';
-import { assembleV0, decodeTransaction, signatureOf, toBase64, type ChainLookupTables, type DecodedInstruction, type Purpose } from '@core/solana';
+import { accountStateFromRaw, assembleV0, base58Of32Bytes, decodeTransaction, fromBase64, signatureOf, toBase64, type ChainLookupTables, type DecodedInstruction, type Purpose } from '@core/solana';
 
 import { ReadError, readWallet, type RpcCall } from './account-reader';
+import { readRows } from './plan-check';
+import { readReceipt } from './receipt-reader';
 import { prepareNextWave, withRetries, type GateDeps, type LeftOut } from './simulation-gate';
 import type { ViewedWallet, WalletSession } from './wallet/session';
 
 export type RunStage = 'idle' | 'planning' | 'simulating' | 'awaiting-signature' | 'sending' | 'confirming' | 'done' | 'partial' | 'failed';
 
-export type Outcome =
-  | 'confirmed'
-  /** It ran and failed; its fee was taken. */
-  | 'failed'
-  /** It did not land and cannot any more. */
-  | 'expired'
-  /** It was not sent on. */
-  | 'refused'
-  /** Sent, but the network could not be asked what became of it. */
-  | 'unresolved'
-  | 'not-signed'
-  /** Not offered: an earlier transaction over the same accounts or token is unresolved. */
-  | 'held';
-
-export interface TransactionReport {
-  readonly outcome: Outcome;
-  readonly purpose: Purpose;
-  readonly accounts: readonly string[];
-  readonly signature: string | null;
-  readonly explanation: string;
-}
+export type { Outcome, TransactionReport };
 
 export interface Recent {
   readonly blockhash: string;
@@ -50,8 +33,8 @@ export interface Recent {
 export interface Job {
   readonly purpose: Purpose;
   readonly accounts: readonly string[];
-  /** For a sale: the mint sold. */
-  readonly saleMint?: string;
+  /** For a sale: the token account sold from, its mint, and how much of it. */
+  readonly sale?: { readonly mint: string; readonly account: string; readonly rawAmount: bigint };
   /** The unsigned transaction on this blockhash (a sale built elsewhere returns its own bytes and its own blockhash). */
   readonly prepare: (recent: Recent) => Recent & { readonly bytes: Uint8Array };
   /** The `plan` or `sale` that `/api/send` judges it by. */
@@ -94,6 +77,14 @@ export interface ExecutorDeps extends GateDeps {
   /** `POST /api/send` (createRpcCall with that path). Never retried by itself: what a failure means is decided here. */
   readonly send: RpcCall;
   readonly storage: RecordStore;
+  /** The other tabs of this browser (browser-store.ts); null or absent where the browser has none. */
+  readonly channel?: TabChannel | null;
+  readonly tabLocks?: TabLocks | null;
+}
+
+/** Web Locks: runs `work` while holding `name`, or returns `busy` if another tab holds it. */
+export interface TabLocks {
+  tryHold<T>(name: string, work: () => Promise<T>, busy: () => Promise<T>): Promise<T>;
 }
 
 const SAID: Record<Exclude<Outcome, 'failed' | 'not-signed'>, string> = {
@@ -106,6 +97,10 @@ const SAID: Record<Exclude<Outcome, 'failed' | 'not-signed'>, string> = {
 const HELD_REASON = 'An earlier transaction for it may still land.';
 const NOT_RECORDED = 'This browser could not keep a record of the sale, so it was not sent.';
 const NO_NETWORK = 'The network could not be reached. Nothing more was asked of your wallet.';
+/** Ends every run that did not finish (provisional copy). */
+const SIGN_AGAIN = 'To continue, start again: your wallet will ask you to sign again.';
+const SALE_ELSEWHERE = 'A sale is already in progress in another tab of this browser.';
+const LESS_THAN_SALE = 'The wallet now holds less of this token than the sale is for, so it was not offered. Read the wallet again.';
 const NOT_SENT_UNCHECKED = 'It was signed but not sent: the network could not be reached to check how long it stays valid.';
 /** Answers of our relay that mean it passed nothing on. */
 const NOT_FORWARDED: ReadonlySet<string> = new Set(['rejected', 'bad_request', 'payload_too_large', 'unsupported_media_type', 'method_not_allowed', 'cross_origin', 'not_found', 'query_not_allowed']);
@@ -165,7 +160,6 @@ function failureText(error: unknown, instructions: readonly DecodedInstruction[]
 
 export function createExecutor(deps: ExecutorDeps) {
   const rpc = withRetries(deps.rpc, deps);
-  const storage = remembering(deps.storage);
   const listeners = new Set<(state: ExecutorState) => void>();
   let state: ExecutorState = { stage: 'idle', transactions: [] };
   let busy = false;
@@ -174,19 +168,27 @@ export function createExecutor(deps: ExecutorDeps) {
     for (const listener of listeners) listener(state);
   };
 
-  // ---- the record -----------------------------------------------------------------------------------------------------
-  const record = (owner: string) => readRecord(storage, owner);
-  const hold = (owner: string, pending: readonly Pending[], planned: readonly string[] = []): boolean => {
-    const now = record(owner);
-    return writeRecord(storage, owner, { planned: [...new Set([...now.planned, ...planned])], pending: [...now.pending, ...pending] }, true);
+  // Another tab's lock changing is a change the screen should see (maySell).
+  const ledger = createLedger(deps.storage, deps.channel ?? null, () => set({}));
+
+  // ---- what this session did, for the receipt -------------------------------------------------------------------------
+  interface History {
+    /** By signature (unsigned ones by their accounts), the latest word on each. */
+    readonly reports: Map<string, TransactionReport>;
+    readonly planned: Set<string>;
+    leftOut: readonly LeftOut[];
+    readonly records: Map<string, TransactionRecord>;
+  }
+  const histories = new Map<string, History>();
+  const historyOf = (owner: string): History => {
+    const known = histories.get(owner) ?? { reports: new Map(), planned: new Set(), leftOut: [], records: new Map() };
+    histories.set(owner, known);
+    return known;
   };
-  const update = (owner: string, signature: string, next: Pending | null) => {
-    const now = record(owner);
-    writeRecord(storage, owner, { planned: now.planned, pending: now.pending.flatMap((p) => (p.signature !== signature ? [p] : next ? [next] : [])) }, true);
-  };
-  const tidy = (owner: string) => {
-    const now = record(owner);
-    if (now.pending.length === 0) writeRecord(storage, owner, { planned: [], pending: [] }, false);
+  const remember = (owner: string, reports: readonly TransactionReport[], planned: readonly string[] = []) => {
+    const history = historyOf(owner);
+    for (const r of reports) history.reports.set(r.signature ?? `unsigned:${r.accounts.join()}`, r);
+    for (const account of planned) history.planned.add(account);
   };
 
   // ---- asking the chain -------------------------------------------------------------------------------------------------
@@ -207,7 +209,7 @@ export function createExecutor(deps: ExecutorDeps) {
     item.explanation = explanation;
     // A sale that was not sent on stays held until the chain says so or it expires: whoever holds the signed bytes can send them.
     const stillHeld = outcome === 'unresolved' || (outcome === 'refused' && item.pending.purpose === 'swap');
-    if (!stillHeld) update(owner, item.pending.signature, null);
+    if (!stillHeld) ledger.update(owner, item.pending.signature, null);
   }
 
   /** One look at all of them: the block height first, then the statuses. Returns the height and when it was read. */
@@ -224,7 +226,7 @@ export function createExecutor(deps: ExecutorDeps) {
       else if (settlement.kind === 'expired') close(owner, item, 'expired', SAID.expired);
       else if (settlement.expiredSeenAt !== item.pending.expiredSeenAt) {
         item.pending = { ...item.pending, expiredSeenAt: settlement.expiredSeenAt };
-        update(owner, item.pending.signature, item.pending);
+        ledger.update(owner, item.pending.signature, item.pending);
       }
     });
     return { height, at };
@@ -232,7 +234,7 @@ export function createExecutor(deps: ExecutorDeps) {
 
   /** Releases whatever has been settled since it was recorded. Silent if the network cannot be asked: it stays held. */
   async function release(owner: string): Promise<void> {
-    const pending = record(owner).pending;
+    const pending = ledger.locks(owner);
     if (pending.length === 0) return;
     try {
       await look(owner, pending.map((p) => itemOf(p, null, [])));
@@ -316,16 +318,43 @@ export function createExecutor(deps: ExecutorDeps) {
   }
 
   // ---- one signing request ------------------------------------------------------------------------------------------------
+  /** Why a sale must not be offered, from a read made now; null if the account still holds enough of the mint. */
+  async function saleProblem(owner: string, sale: NonNullable<Job['sale']>): Promise<string | null> {
+    try {
+      const row = (await readRows(rpc, [sale.account])).get(sale.account);
+      const state = row ? accountStateFromRaw({ address: sale.account, lamports: 0n, owner: row.owner, data: fromBase64(row.data[0]), decodeAddress: base58Of32Bytes }) : null;
+      const token = state?.token;
+      return token && token.mint === sale.mint && token.owner === owner && token.amount >= sale.rawAmount ? null : LESS_THAN_SALE;
+    } catch (error) {
+      if (!(error instanceof ReadError)) throw error;
+      return NO_NETWORK;
+    }
+  }
+
+  /** One sale at a time per wallet across this browser's tabs, held from before the wallet opens until it has settled. */
   async function submitJobs(viewed: ViewedWallet, jobs: readonly Job[], planned: readonly string[]): Promise<TransactionReport[]> {
+    const go = () => signAndSettle(viewed, jobs, planned);
+    const selling = jobs.some((j) => j.sale);
+    const reports = await (selling && deps.tabLocks ? deps.tabLocks.tryHold(`net-worthless.sale.${viewed.address}`, go, async () => jobs.map((j) => unsent(j, 'held', SALE_ELSEWHERE))) : go());
+    remember(viewed.address, reports, planned);
+    return reports;
+  }
+
+  async function signAndSettle(viewed: ViewedWallet, jobs: readonly Job[], planned: readonly string[]): Promise<TransactionReport[]> {
     const owner = viewed.address;
     await release(owner);
-    const held: Pending['keys'][] = record(owner).pending.map((p) => p.keys);
+    const held: Pending['keys'][] = ledger.locks(owner).map((p) => p.keys);
     const reports = new Map<Job, TransactionReport>();
     const free: Job[] = [];
     for (const job of jobs) {
-      const keys = keysOf(job.accounts, job.saleMint);
+      const keys = keysOf(job.accounts, job.sale?.mint);
       // Also against the others of this batch: an account goes into one transaction.
-      if (held.some((other) => other.some((k) => keys.includes(k)))) reports.set(job, unsent(job, 'held', SAID.held));
+      if (held.some((other) => other.some((k) => keys.includes(k)))) {
+        reports.set(job, unsent(job, 'held', SAID.held));
+        continue;
+      }
+      const problem = job.sale ? await saleProblem(owner, job.sale) : null;
+      if (problem !== null) reports.set(job, unsent(job, 'not-signed', problem));
       else {
         held.push(keys);
         free.push(job);
@@ -362,12 +391,12 @@ export function createExecutor(deps: ExecutorDeps) {
       }
     }
     // Looked at again now: another tab may have signed over the same accounts while the wallet was open.
-    const heldNow = record(owner).pending;
+    const heldNow = ledger.locks(owner);
     const items = signed.transactions.flatMap((bytes, i) => {
       const job = free[i] as Job;
       const ours = prepared[i] as ReturnType<Job['prepare']>;
       const theirs = decoded[i] as ReturnType<typeof decodeTransaction>;
-      const keys = keysOf(job.accounts, job.saleMint);
+      const keys = keysOf(job.accounts, job.sale?.mint);
       if (isHeld(heldNow, keys)) {
         reports.set(job, unsent(job, 'held', SAID.held));
         return [];
@@ -384,7 +413,7 @@ export function createExecutor(deps: ExecutorDeps) {
     });
 
     // Written before the first send: a reload or a closed tab must still know what is out.
-    const recorded = hold(owner, items.map((x) => x.item.pending), planned);
+    const recorded = ledger.hold(owner, items.map((x) => x.item.pending), planned);
     const sending = items.filter(({ job }) => recorded || job.purpose !== 'swap');
     for (const { job } of items) if (!recorded && job.purpose === 'swap') reports.set(job, unsent(job, 'refused', NOT_RECORDED));
     set({ stage: 'sending' });
@@ -407,9 +436,10 @@ export function createExecutor(deps: ExecutorDeps) {
     }
   }
 
-  const finished = (stage: RunReport['stage'], transactions: readonly TransactionReport[], leftOut: readonly LeftOut[], explanation: string): RunReport => {
+  const finished = (owner: string, stage: RunReport['stage'], transactions: readonly TransactionReport[], leftOut: readonly LeftOut[], why: string): RunReport => {
+    historyOf(owner).leftOut = leftOut;
     set({ stage, transactions });
-    return { stage, transactions, leftOut, explanation };
+    return { stage, transactions, leftOut, explanation: stage === 'done' ? why : `${why} ${SIGN_AGAIN}` };
   };
 
   async function run(viewed: ViewedWallet, burns: readonly GateApproved[]): Promise<RunReport> {
@@ -419,14 +449,14 @@ export function createExecutor(deps: ExecutorDeps) {
     let leftOut: LeftOut[] = [];
     let rebuilds = 0;
     const anyConfirmed = () => done.some((t) => t.outcome === 'confirmed');
-    const stopAt = (why: string) => finished(anyConfirmed() ? 'partial' : 'failed', done, leftOut, why);
+    const stopAt = (why: string) => finished(owner, anyConfirmed() ? 'partial' : 'failed', done, leftOut, why);
     set({ stage: 'planning', transactions: [] });
     try {
       for (;;) {
         const permission = deps.session.mayAct(viewed);
         if (!permission.allowed) return stopAt(permission.explanation);
         await release(owner);
-        const held = record(owner).pending.flatMap((p) => p.accounts);
+        const held = ledger.locks(owner).flatMap((p) => p.accounts);
         const gate = await prepareNextWave(owner, deps, {
           burns,
           // What this run has closed stays out even if a node that is behind still lists it.
@@ -438,8 +468,8 @@ export function createExecutor(deps: ExecutorDeps) {
         leftOut = [...new Map(gate.leftOut.filter((l) => !closedHere.has(l.account)).map((l) => [l.account, l])).values()];
         if (gate.kind === 'nothing-to-do') {
           return held.length > 0
-            ? finished(anyConfirmed() ? 'partial' : 'failed', done, leftOut, 'Some accounts are waiting for an earlier transaction that may still land. Look again in a few minutes.')
-            : finished('done', done, leftOut, done.length > 0 ? 'Done.' : 'There is nothing to take back here.');
+            ? stopAt('Some accounts are waiting for an earlier transaction that may still land. Look again in a few minutes.')
+            : finished(owner, 'done', done, leftOut, done.length > 0 ? 'Done.' : 'There is nothing to take back here.');
         }
         if (gate.kind !== 'ready') return stopAt(gate.explanation);
 
@@ -456,14 +486,14 @@ export function createExecutor(deps: ExecutorDeps) {
         const trouble = reports.find((r) => r.outcome === 'unresolved') ?? reports.find((r) => r.outcome !== 'confirmed');
         if (trouble) {
           const own = trouble.outcome === 'not-signed' || trouble.outcome === 'unresolved' || trouble.outcome === 'held';
-          return stopAt(own ? trouble.explanation : 'Part of it did not go through. Start again to continue with what is left: your wallet will ask you to sign again.');
+          return stopAt(own ? trouble.explanation : 'Part of it did not go through.');
         }
       }
     } catch (error) {
       if (!(error instanceof ReadError)) throw error;
       return stopAt(NO_NETWORK);
     } finally {
-      tidy(owner);
+      ledger.tidy(owner);
     }
   }
 
@@ -482,37 +512,39 @@ export function createExecutor(deps: ExecutorDeps) {
         const reports = await submitJobs(viewed, jobs, []);
         const confirmed = reports.filter((r) => r.outcome === 'confirmed').length;
         set({ stage: confirmed === reports.length ? 'done' : confirmed > 0 ? 'partial' : 'failed', transactions: reports });
-        tidy(viewed.address);
+        ledger.tidy(viewed.address);
         return reports;
       }),
     /** False while a sale of this token may still land. */
-    maySell: (owner: string, mint: string): boolean => !isHeld(record(owner).pending, [mintKey(mint)]),
-    /** After a reload: settles what was out, without sending anything, and counts what is left. Null when there is nothing to resume. */
+    maySell: (owner: string, mint: string): boolean => !isHeld(ledger.locks(owner), [mintKey(mint)]),
+    /** After a reload: settles every transaction of the interrupted run, without sending anything, and counts what is left. Null when there is nothing to resume. */
     resume: (owner: string) =>
       exclusive(async (): Promise<ResumeReport | null> => {
-        const before = record(owner);
-        if (before.planned.length === 0 && before.pending.length === 0) return null;
+        const before = ledger.read(owner);
+        const signed = [...new Map([...before.sent, ...ledger.locks(owner)].map((p) => [p.signature, p])).values()];
+        if (before.planned.length === 0 && signed.length === 0) return null;
         set({ stage: 'confirming', transactions: [] });
-        const items = before.pending.map((p) => itemOf(p, null, []));
+        const items = signed.map((p) => itemOf(p, null, []));
         try {
           await settle(owner, items);
+          const transactions = items.map(reportOf);
+          remember(owner, transactions, before.planned);
           const reading = await readWallet(owner, { rpc, clock: deps.clock, pause: deps.pause });
           const counts = resumeCounts(before.planned, new Set(reading.accounts.map((a) => a.address as string)));
-          const transactions = items.map(reportOf);
           set({ transactions });
-          tidy(owner);
-          return { ...counts, transactions, explanation: `You've already closed ${counts.closed} accounts; ${counts.remaining} remain.` };
+          ledger.tidy(owner);
+          const said = `You've already closed ${counts.closed} accounts; ${counts.remaining} remain.`;
+          return { ...counts, transactions, explanation: counts.remaining > 0 ? `${said} ${SIGN_AGAIN}` : said };
         } finally {
           set({ stage: 'idle' });
         }
       }),
-    clearLocalData: (): void => {
-      try {
-        storage.removeItem(RECORD_KEY);
-      } catch {
-        // A storage that cannot be written holds nothing of ours; the copy in memory is cleared.
-      }
+    /** What the chain says of everything this session did for the owner (SPEC 4.7). */
+    receipt: (owner: string): Promise<Receipt> => {
+      const history = historyOf(owner);
+      return readReceipt({ owner, transactions: [...history.reports.values()], planned: [...history.planned], leftOut: history.leftOut }, { rpc, sleep: deps.sleep }, history.records);
     },
+    clearLocalData: (): void => ledger.clear(),
   };
 }
 

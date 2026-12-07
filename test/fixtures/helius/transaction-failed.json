@@ -1,0 +1,181 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-07T09:12:49.723Z",
+  "script": "scripts/capture/receipts.mjs",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getTransaction",
+   "params": [
+    "4jyZh3cj5Ynfxvj9Hjv6U2eahuxkcUTCo9njrsog2dn8VZQgUaDjEyehWjHa1Jx3Nz25Lvvp4gDhxidut33n4itu",
+    {
+     "encoding": "jsonParsed",
+     "maxSupportedTransactionVersion": 0,
+     "commitment": "confirmed"
+    }
+   ]
+  }
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json",
+   "vary": "accept-encoding"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "transaction": {
+     "signatures": [
+      "4jyZh3cj5Ynfxvj9Hjv6U2eahuxkcUTCo9njrsog2dn8VZQgUaDjEyehWjHa1Jx3Nz25Lvvp4gDhxidut33n4itu",
+      "rDsXnuPdL6YEAc5ZVNHfnxD83uiZtHw2ELryXq19yypUTmafdeXNFrJLqjf9aFKuvBnK3VXL9pcmpnhmWQjS4GH"
+     ],
+     "message": {
+      "accountKeys": [
+       {
+        "pubkey": "2ErXxxm9cVTRiUoqiXqwCwyc3A5PKDJS7VhMTfPYhKti",
+        "writable": true,
+        "signer": true,
+        "source": "transaction"
+       },
+       {
+        "pubkey": "4pNgQF1ugBserEDkTrb3GfAEkn4Z12ybt9KVty4Nmscy",
+        "writable": false,
+        "signer": true,
+        "source": "transaction"
+       },
+       {
+        "pubkey": "4ZYg9MH8dts3o2oWusScyGfvrigVpwwTf4AkRgcoC126",
+        "writable": true,
+        "signer": false,
+        "source": "transaction"
+       },
+       {
+        "pubkey": "FAvqAsTMwSy4Zjx3VTnPSz82huFEUNjR3ZzR8sdm3axt",
+        "writable": true,
+        "signer": false,
+        "source": "transaction"
+       },
+       {
+        "pubkey": "11111111111111111111111111111111",
+        "writable": false,
+        "signer": false,
+        "source": "transaction"
+       },
+       {
+        "pubkey": "So11111111111111111111111111111111111111112",
+        "writable": false,
+        "signer": false,
+        "source": "transaction"
+       },
+       {
+        "pubkey": "SysvarRent111111111111111111111111111111111",
+        "writable": false,
+        "signer": false,
+        "source": "transaction"
+       },
+       {
+        "pubkey": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "writable": false,
+        "signer": false,
+        "source": "transaction"
+       }
+      ],
+      "recentBlockhash": "DxWkChsSHovfUatUJMA7wiu3g4qbw7xzvDSLSXvzC82i",
+      "instructions": [
+       {
+        "program": "system",
+        "programId": "11111111111111111111111111111111",
+        "parsed": {
+         "info": {
+          "base": "4pNgQF1ugBserEDkTrb3GfAEkn4Z12ybt9KVty4Nmscy",
+          "lamports": 28237787,
+          "newAccount": "4ZYg9MH8dts3o2oWusScyGfvrigVpwwTf4AkRgcoC126",
+          "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "seed": "cPqTFRXJfPLj6EoH3txAb",
+          "source": "2ErXxxm9cVTRiUoqiXqwCwyc3A5PKDJS7VhMTfPYhKti",
+          "space": 165
+         },
+         "type": "createAccountWithSeed"
+        },
+        "stackHeight": 1
+       },
+       {
+        "program": "spl-token",
+        "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "parsed": {
+         "info": {
+          "account": "4ZYg9MH8dts3o2oWusScyGfvrigVpwwTf4AkRgcoC126",
+          "mint": "So11111111111111111111111111111111111111112",
+          "owner": "4pNgQF1ugBserEDkTrb3GfAEkn4Z12ybt9KVty4Nmscy",
+          "rentSysvar": "SysvarRent111111111111111111111111111111111"
+         },
+         "type": "initializeAccount"
+        },
+        "stackHeight": 1
+       },
+       {
+        "program": "spl-token",
+        "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "parsed": {
+         "info": {
+          "account": "4ZYg9MH8dts3o2oWusScyGfvrigVpwwTf4AkRgcoC126",
+          "destination": "FAvqAsTMwSy4Zjx3VTnPSz82huFEUNjR3ZzR8sdm3axt",
+          "owner": "4pNgQF1ugBserEDkTrb3GfAEkn4Z12ybt9KVty4Nmscy"
+         },
+         "type": "closeAccount"
+        },
+        "stackHeight": 1
+       }
+      ]
+     }
+    },
+    "meta": {
+     "err": {
+      "InstructionError": [
+       0,
+       {
+        "Custom": 1
+       }
+      ]
+     },
+     "status": {
+      "Err": {
+       "InstructionError": [
+        0,
+        {
+         "Custom": 1
+        }
+       ]
+      }
+     },
+     "fee": 10000,
+     "preBalances": [10000000, 0, 0, 271885270670, 1, 1939001168162, 1009200, 241230698],
+     "postBalances": [9990000, 0, 0, 271885270670, 1, 1939001168162, 1009200, 241230698],
+     "innerInstructions": [],
+     "logMessages": [
+      "Program 11111111111111111111111111111111 invoke [1]",
+      "Transfer: insufficient lamports 9990000, need 28237787",
+      "Program 11111111111111111111111111111111 failed: custom program error: 0x1"
+     ],
+     "preTokenBalances": [],
+     "postTokenBalances": [],
+     "rewards": [],
+     "computeUnitsConsumed": 150,
+     "costUnits": 2550
+    },
+    "version": "legacy",
+    "slot": 478529965,
+    "transactionIndex": 121,
+    "blockTime": 1796634411
+   }
+  }
+ }
+}

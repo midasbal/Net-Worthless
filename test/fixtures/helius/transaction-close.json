@@ -1,0 +1,182 @@
+{
+ "provenance": {
+  "upstream": "helius",
+  "kind": "recorded",
+  "origin": "https://mainnet.helius-rpc.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-07T09:12:32.573Z",
+  "script": "scripts/capture/receipts.mjs",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getTransaction",
+   "params": [
+    "3g8ebXFkQp1qCf93Ffh4qGNPUePHBDCPwBE7Zu6Jczq86kwbo1r3AUifZNqBVpgEtd8dS4pp8ZuNKjGgnpUC5b4Z",
+    {
+     "encoding": "jsonParsed",
+     "maxSupportedTransactionVersion": 0,
+     "commitment": "confirmed"
+    }
+   ]
+  }
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json",
+   "vary": "accept-encoding"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "result": {
+    "transaction": {
+     "signatures": [
+      "3g8ebXFkQp1qCf93Ffh4qGNPUePHBDCPwBE7Zu6Jczq86kwbo1r3AUifZNqBVpgEtd8dS4pp8ZuNKjGgnpUC5b4Z"
+     ],
+     "message": {
+      "accountKeys": [
+       {
+        "pubkey": "6PaUbf5S8xVPzDR5QCiz8TPaP5qgrA8VpvmS22bMyauH",
+        "writable": true,
+        "signer": true,
+        "source": "transaction"
+       },
+       {
+        "pubkey": "HVfSFGZvt6ZPd8uqcRcoPdsQ4mDYPHfMikRXj1FyKXN3",
+        "writable": true,
+        "signer": false,
+        "source": "transaction"
+       },
+       {
+        "pubkey": "Bi8oQootW8D5ukoTyNC6Aop9b7atDzPMK8NJYJu3WtaY",
+        "writable": true,
+        "signer": false,
+        "source": "transaction"
+       },
+       {
+        "pubkey": "ComputeBudget111111111111111111111111111111",
+        "writable": false,
+        "signer": false,
+        "source": "transaction"
+       },
+       {
+        "pubkey": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "writable": false,
+        "signer": false,
+        "source": "transaction"
+       },
+       {
+        "pubkey": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "writable": false,
+        "signer": false,
+        "source": "transaction"
+       }
+      ],
+      "recentBlockhash": "9vAaggVGhPNPQHE8EiqBh19x1f9u277LJxPXEscsAhHq",
+      "instructions": [
+       {
+        "programId": "ComputeBudget111111111111111111111111111111",
+        "accounts": [],
+        "data": "Jtpgdu",
+        "stackHeight": 1
+       },
+       {
+        "programId": "ComputeBudget111111111111111111111111111111",
+        "accounts": [],
+        "data": "3gJqkocMWaMm",
+        "stackHeight": 1
+       },
+       {
+        "program": "spl-token",
+        "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "parsed": {
+         "info": {
+          "account": "HVfSFGZvt6ZPd8uqcRcoPdsQ4mDYPHfMikRXj1FyKXN3",
+          "destination": "6PaUbf5S8xVPzDR5QCiz8TPaP5qgrA8VpvmS22bMyauH",
+          "owner": "6PaUbf5S8xVPzDR5QCiz8TPaP5qgrA8VpvmS22bMyauH"
+         },
+         "type": "closeAccount"
+        },
+        "stackHeight": 1
+       },
+       {
+        "program": "spl-token",
+        "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "parsed": {
+         "info": {
+          "account": "Bi8oQootW8D5ukoTyNC6Aop9b7atDzPMK8NJYJu3WtaY",
+          "destination": "6PaUbf5S8xVPzDR5QCiz8TPaP5qgrA8VpvmS22bMyauH",
+          "owner": "6PaUbf5S8xVPzDR5QCiz8TPaP5qgrA8VpvmS22bMyauH"
+         },
+         "type": "closeAccount"
+        },
+        "stackHeight": 1
+       }
+      ],
+      "addressTableLookups": []
+     }
+    },
+    "meta": {
+     "err": null,
+     "status": {
+      "Ok": null
+     },
+     "fee": 5198,
+     "preBalances": [350371713, 1488440, 1513840, 1, 241230698, 75027702],
+     "postBalances": [353368795, 0, 0, 1, 241230698, 75027702],
+     "innerInstructions": [],
+     "logMessages": [
+      "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+      "Program ComputeBudget111111111111111111111111111111 success",
+      "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+      "Program ComputeBudget111111111111111111111111111111 success",
+      "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]",
+      "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 120 of 1680 compute units",
+      "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA success",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb invoke [1]",
+      "Program log: Instruction: CloseAccount",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb consumed 1466 of 1560 compute units",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb success"
+     ],
+     "preTokenBalances": [
+      {
+       "accountIndex": 1,
+       "mint": "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",
+       "uiTokenAmount": {
+        "uiAmount": null,
+        "decimals": 8,
+        "amount": "0",
+        "uiAmountString": "0"
+       },
+       "owner": "6PaUbf5S8xVPzDR5QCiz8TPaP5qgrA8VpvmS22bMyauH",
+       "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      },
+      {
+       "accountIndex": 2,
+       "mint": "HBHtKacqVeVBdanKggya158o49dwbktqosq9ezEhpump",
+       "uiTokenAmount": {
+        "uiAmount": null,
+        "decimals": 6,
+        "amount": "0",
+        "uiAmountString": "0"
+       },
+       "owner": "6PaUbf5S8xVPzDR5QCiz8TPaP5qgrA8VpvmS22bMyauH",
+       "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+      }
+     ],
+     "postTokenBalances": [],
+     "rewards": [],
+     "computeUnitsConsumed": 1886,
+     "costUnits": 3878
+    },
+    "version": 0,
+    "slot": 478531465,
+    "transactionIndex": 65,
+    "blockTime": 1796634730
+   }
+  }
+ }
+}
