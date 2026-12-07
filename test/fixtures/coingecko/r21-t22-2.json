@@ -1,0 +1,251 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/onchain/networks/solana/tokens/multi/E1ACvsno8rdqwuxF5vygfCNKVfKEz41qms8fShdgyoVf,GRbsDibyh7iJrkk18bm49qk7NhkUsAWh9hE3DKVmpump,6B1Bj5NBYyFsQdryghi3UqUB5w4DdthzR2BMdT4AXLcc,763wwGJNP1DqbFTLMAwdxdtWqJB7PPnYhuAsCr9wdaos",
+  "query": {
+   "include": "top_pools"
+  },
+  "capturedAt": "2026-12-07T10:56:14.136Z",
+  "script": "test/live/r21.live.test.ts"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "access-control-allow-headers": "Origin, X-Requested-With, Content-Type, Accept, Authorization",
+   "access-control-allow-methods": "POST, PUT, DELETE, GET, OPTIONS",
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "link, per-page, total",
+   "cache-control": "max-age=30, public, must-revalidate, s-maxage=10",
+   "content-type": "application/json; charset=utf-8",
+   "vary": "Accept-Encoding, Origin"
+  },
+  "body": {
+   "data": [
+    {
+     "id": "solana_E1ACvsno8rdqwuxF5vygfCNKVfKEz41qms8fShdgyoVf",
+     "type": "token",
+     "attributes": {
+      "address": "E1ACvsno8rdqwuxF5vygfCNKVfKEz41qms8fShdgyoVf",
+      "name": "HALLOWEEK",
+      "symbol": "HALLOWEEK",
+      "decimals": 9,
+      "image_url": null,
+      "coingecko_coin_id": null,
+      "total_supply": "999985746448945601.0",
+      "normalized_total_supply": "999985746.448946",
+      "price_usd": null,
+      "fdv_usd": null,
+      "total_reserve_in_usd": "1.691275622017099138915813996",
+      "volume_usd": {
+       "h24": "0.0"
+      },
+      "market_cap_usd": null
+     },
+     "relationships": {
+      "top_pools": {
+       "data": []
+      }
+     }
+    },
+    {
+     "id": "solana_GRbsDibyh7iJrkk18bm49qk7NhkUsAWh9hE3DKVmpump",
+     "type": "token",
+     "attributes": {
+      "address": "GRbsDibyh7iJrkk18bm49qk7NhkUsAWh9hE3DKVmpump",
+      "name": "666X",
+      "symbol": "666X",
+      "decimals": 6,
+      "image_url": "https://assets.geckoterminal.com/2by3zn5xmgjb4bmfphru75sssm1r",
+      "coingecko_coin_id": null,
+      "total_supply": "999145511499958.0",
+      "normalized_total_supply": "999145511.499958",
+      "price_usd": null,
+      "fdv_usd": null,
+      "total_reserve_in_usd": "4198.50584357786411639119990724",
+      "volume_usd": {
+       "h24": "0.0"
+      },
+      "market_cap_usd": null,
+      "launchpad_details": {
+       "graduation_percentage": 1.82,
+       "completed": false,
+       "completed_at": null,
+       "migrated_destination_pool_address": null
+      }
+     },
+     "relationships": {
+      "top_pools": {
+       "data": []
+      }
+     }
+    },
+    {
+     "id": "solana_6B1Bj5NBYyFsQdryghi3UqUB5w4DdthzR2BMdT4AXLcc",
+     "type": "token",
+     "attributes": {
+      "address": "6B1Bj5NBYyFsQdryghi3UqUB5w4DdthzR2BMdT4AXLcc",
+      "name": "PACIFIC LEGEND vStock",
+      "symbol": "PCLDv",
+      "decimals": 9,
+      "image_url": "https://assets.geckoterminal.com/8rv5gmt85j59xmh70fq0atv462bv",
+      "coingecko_coin_id": null,
+      "total_supply": "20000000000000000.0",
+      "normalized_total_supply": "20000000.0",
+      "price_usd": null,
+      "fdv_usd": null,
+      "total_reserve_in_usd": "13399.4843826167992329794983229",
+      "volume_usd": {
+       "h24": "0.0"
+      },
+      "market_cap_usd": null
+     },
+     "relationships": {
+      "top_pools": {
+       "data": []
+      }
+     }
+    },
+    {
+     "id": "solana_763wwGJNP1DqbFTLMAwdxdtWqJB7PPnYhuAsCr9wdaos",
+     "type": "token",
+     "attributes": {
+      "address": "763wwGJNP1DqbFTLMAwdxdtWqJB7PPnYhuAsCr9wdaos",
+      "name": "HOSHIOKA",
+      "symbol": "Hoshi",
+      "decimals": 9,
+      "image_url": "https://assets.geckoterminal.com/7m31f9l84cuv1rjcib81grn4zpsd",
+      "coingecko_coin_id": null,
+      "total_supply": "1000000000000000000.0",
+      "normalized_total_supply": "1000000000.0",
+      "price_usd": "0.000002845533114",
+      "fdv_usd": "2845.533114",
+      "total_reserve_in_usd": "1848.7943870777471015308840474135",
+      "volume_usd": {
+       "h24": "0.0"
+      },
+      "market_cap_usd": null,
+      "launchpad_details": {
+       "graduation_percentage": 9.26,
+       "completed": false,
+       "completed_at": null,
+       "migrated_destination_pool_address": null
+      }
+     },
+     "relationships": {
+      "top_pools": {
+       "data": [
+        {
+         "id": "solana_HASZ1V6tHXMrp8JY1n3cHeciUSoPuhx7uiZfNt4AjPcz",
+         "type": "pool"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "included": [
+    {
+     "id": "solana_HASZ1V6tHXMrp8JY1n3cHeciUSoPuhx7uiZfNt4AjPcz",
+     "type": "pool",
+     "attributes": {
+      "base_token_price_usd": "0.000002845533114",
+      "base_token_price_native_currency": "0.000000039416902967363",
+      "quote_token_price_usd": "72.2470760957",
+      "quote_token_price_native_currency": "1.0",
+      "base_token_price_quote_token": "0.00000003941690297",
+      "quote_token_price_base_token": "25369826.7676686",
+      "address": "HASZ1V6tHXMrp8JY1n3cHeciUSoPuhx7uiZfNt4AjPcz",
+      "name": "Hoshi / SOL",
+      "pool_created_at": "2025-10-18T15:43:01Z",
+      "fdv_usd": "2845.533114",
+      "market_cap_usd": null,
+      "price_change_percentage": {
+       "m5": "0",
+       "m15": "0",
+       "m30": "0",
+       "h1": "0",
+       "h6": "0",
+       "h24": "0"
+      },
+      "transactions": {
+       "m5": {
+        "buys": 0,
+        "sells": 0,
+        "buyers": 0,
+        "sellers": 0,
+        "unique_traders": 0
+       },
+       "m15": {
+        "buys": 0,
+        "sells": 0,
+        "buyers": 0,
+        "sellers": 0,
+        "unique_traders": 0
+       },
+       "m30": {
+        "buys": 0,
+        "sells": 0,
+        "buyers": 0,
+        "sellers": 0,
+        "unique_traders": 0
+       },
+       "h1": {
+        "buys": 0,
+        "sells": 0,
+        "buyers": 0,
+        "sellers": 0,
+        "unique_traders": 0
+       },
+       "h6": {
+        "buys": 0,
+        "sells": 0,
+        "buyers": 0,
+        "sellers": 0,
+        "unique_traders": 0
+       },
+       "h24": {
+        "buys": 0,
+        "sells": 0,
+        "buyers": 0,
+        "sellers": 0,
+        "unique_traders": 0
+       }
+      },
+      "volume_usd": {
+       "m5": "0.0",
+       "m15": "0.0",
+       "m30": "0.0",
+       "h1": "0.0",
+       "h6": "0.0",
+       "h24": "0.0"
+      },
+      "reserve_in_usd": "2587.9632"
+     },
+     "relationships": {
+      "base_token": {
+       "data": {
+        "id": "solana_763wwGJNP1DqbFTLMAwdxdtWqJB7PPnYhuAsCr9wdaos",
+        "type": "token"
+       }
+      },
+      "quote_token": {
+       "data": {
+        "id": "solana_So11111111111111111111111111111111111111112",
+        "type": "token"
+       }
+      },
+      "dex": {
+       "data": {
+        "id": "meteora-dbc",
+        "type": "dex"
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

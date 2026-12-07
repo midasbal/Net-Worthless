@@ -102,8 +102,8 @@ describe('CoinGecko client, live (server only)', () => {
     const pool = tokens.find((t) => t.mint === GOFX)?.topPools[0];
     expect(pool?.address).toBeDefined();
 
-    const prices = await cg.tokenPrices(mints);
-    expect(prices.read.length).toBeGreaterThan(0);
+    const idle = await cg.tokensMulti(mints, { inactiveSource: true });
+    expect(idle.read.length).toBeGreaterThan(0);
     const info = await cg.tokenInfo(GOFX);
     expect(info.mint).toBe(GOFX);
     const pools = await cg.tokenPools(UST_MINT);

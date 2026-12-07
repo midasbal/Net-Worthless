@@ -70,8 +70,7 @@ export const buildInput = z.strictObject({ inputMint: mint, outputMint: mint, am
 
 // ---- CoinGecko ------------------------------------------------------------------------------------------------------
 
-export const tokensInput = z.strictObject({ mints: mints(MINT_LIST_MAX.tokensMulti) });
-export const pricesInput = z.strictObject({ mints: mints(MINT_LIST_MAX.tokenPrice) });
+export const tokensInput = z.strictObject({ mints: mints(MINT_LIST_MAX.tokensMulti), inactiveSource: z.boolean().optional() });
 export const mintQuery = z.strictObject({ mint });
 export const ohlcvQuery = z.strictObject({ pool: mint, mint, before: z.string().regex(/^\d{1,11}$/).optional() });
 export const noInput = z.strictObject({});

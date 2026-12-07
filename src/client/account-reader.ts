@@ -39,7 +39,7 @@ const errorEnvelope = z.object({ error: z.object({ code: z.string(), retryAfterM
 const resultEnvelope = z.object({ result: z.unknown() });
 
 /** A caller for one of our POST routes (`/api/rpc` unless told otherwise): returns the `result`, or throws a ReadError. */
-export function createRpcCall(options: { readonly fetch: Fetch; readonly origin?: string; readonly path?: '/api/rpc' | '/api/send' }): RpcCall {
+export function createRpcCall(options: { readonly fetch: Fetch; readonly origin?: string; readonly path?: '/api/rpc' | '/api/send' | '/api/cg/tokens' }): RpcCall {
   const url = `${options.origin ?? ''}${options.path ?? '/api/rpc'}`;
   return async (body) => {
     let response: Response;

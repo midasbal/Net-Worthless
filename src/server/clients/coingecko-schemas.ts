@@ -77,6 +77,8 @@ const tokenRow = z.object({
     price_usd: optionalDecimal,
     total_reserve_in_usd: optionalDecimal,
     volume_usd: z.object({ h24: optionalDecimal }).optional(),
+    /** Only in an answer asked with `include_inactive_source`: the last trade of the pool the price comes from. */
+    last_trade_timestamp: z.union([timestampSeconds, z.null()]).optional(),
   }),
   relationships: z.object({ top_pools: z.object({ data: z.array(z.object({ id: z.string() })) }).optional() }).optional(),
 });
@@ -91,6 +93,8 @@ export interface CgToken {
   readonly totalReserveUsd: Decimal | null;
   readonly volume24hUsd: Decimal | null;
   readonly topPools: readonly CgPool[];
+  /** Epoch seconds; null when the answer carries none. */
+  readonly lastTradeAt: number | null;
 }
 
 /** The mint a row is about, from its address attribute and its id; undefined when it cannot be told (then the body is rejected). */
@@ -146,46 +150,11 @@ export function tokensMultiSchemaFor(requested: readonly string[]) {
           totalReserveUsd: a.total_reserve_in_usd,
           volume24hUsd: a.volume_usd?.h24 ?? null,
           topPools: pools as CgPool[],
+          lastTradeAt: a.last_trade_timestamp ?? null,
         });
       }
       for (const mint of unreadable) tokens.delete(mint);
       return { success: true, data: partition(requested, [...tokens.values()], unreadable) };
-    },
-  };
-}
-
-// ---- token_price (with include_inactive_source) ------------------------------------------------------------------
-export interface CgPrice {
-  readonly mint: Mint;
-  readonly priceUsd: Decimal | null;
-  readonly totalReserveUsd: Decimal | null;
-  /** Epoch seconds of the last trade of the price-source pool, or null. */
-  readonly lastTradeAt: number | null;
-}
-
-const priceValue = z.union([decimalString, z.null()]);
-const stampValue = z.union([timestampSeconds, z.null()]);
-
-export function tokenPriceSchemaFor(requested: readonly string[]) {
-  return {
-    safeParse(body: unknown): { success: true; data: MintReadings<CgPrice> } | { success: false } {
-      const attributes = isRecord(body) && isRecord(body['data']) ? body['data']['attributes'] : undefined;
-      if (!isRecord(attributes) || !isRecord(attributes['token_prices'])) return { success: false };
-      const reserves = attributes['total_reserve_in_usd'];
-      const stamps = attributes['last_trade_timestamp'];
-      if ((reserves !== undefined && !isRecord(reserves)) || (stamps !== undefined && !isRecord(stamps))) return { success: false };
-      const prices = attributes['token_prices'];
-      const read: CgPrice[] = [];
-      const unreadable = new Set<string>();
-      for (const mint of requested) {
-        if (!(mint in prices)) continue;
-        const price = priceValue.safeParse(prices[mint]);
-        const reserve = reserves === undefined || !(mint in reserves) ? { success: true as const, data: null } : priceValue.safeParse(reserves[mint]);
-        const stamp = stamps === undefined || !(mint in stamps) ? { success: true as const, data: null } : stampValue.safeParse(stamps[mint]);
-        if (!price.success || !reserve.success || !stamp.success) unreadable.add(mint);
-        else read.push({ mint: mint as Mint, priceUsd: price.data, totalReserveUsd: reserve.data, lastTradeAt: stamp.data });
-      }
-      return { success: true, data: partition(requested, read, unreadable) };
     },
   };
 }

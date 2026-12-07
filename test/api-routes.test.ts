@@ -60,7 +60,7 @@ describe('every route: hostile input is refused with a typed error and nothing i
       const response = await routes.rpc(request('POST', `/api/rpc${query}`, getBalance()));
       expect([response.status, (await jsonOf(response)).error?.code], query).toEqual([400, 'query_not_allowed']);
     }
-    for (const route of ['send', 'build', 'tokens', 'prices'] as const) expect((await routes[route](request('POST', `/api/x?w=${WALLET}`, {}))).status, route).toBe(400);
+    for (const route of ['send', 'build', 'tokens'] as const) expect((await routes[route](request('POST', `/api/x?w=${WALLET}`, {}))).status, route).toBe(400);
     expect(upstreamCalls).toHaveLength(0);
   });
 
@@ -76,8 +76,8 @@ describe('every route: hostile input is refused with a typed error and nothing i
   it('mint lists: empty, too long for the endpoint, duplicated, malformed', async () => {
     const { routes, upstreamCalls } = makeApi({ coingecko: () => cg('tokens-multi-top-pools') });
     const mint = (n: number) => `${MINT.slice(0, 40)}${String(n).padStart(4, '1')}`;
-    for (const mints of [[], Array.from({ length: 31 }, (_, i) => mint(i)), [MINT, MINT], ['x']]) expect((await routes.tokens(request('POST', '/api/cg/tokens', { mints }))).status, JSON.stringify(mints).slice(0, 40)).toBe(400);
-    expect((await routes.prices(request('POST', '/api/cg/prices', { mints: Array.from({ length: 101 }, (_, i) => mint(i)) }))).status).toBe(400);
+    for (const mints of [[], Array.from({ length: 51 }, (_, i) => mint(i)), [MINT, MINT], ['x']]) expect((await routes.tokens(request('POST', '/api/cg/tokens', { mints }))).status, JSON.stringify(mints).slice(0, 40)).toBe(400);
+    expect((await routes.tokens(request('POST', '/api/cg/tokens', { mints: [MINT], inactiveSource: 'true' }))).status).toBe(400);
     expect(upstreamCalls).toHaveLength(0);
   });
 

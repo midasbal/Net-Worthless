@@ -109,10 +109,10 @@ export interface HoldingFlags {
 
 /**
  * What CoinGecko's answer says about a token (R0.7 follow-up): `read` (a row was read), `unlisted` (the answer has no row for
- * it) or `unreadable` (its row was malformed). An unreadable token is never priced, never "unlisted" and never "no market",
- * so it cannot pass the burn gate, and it is left out of both header totals.
+ * it), `unreadable` (its row was malformed) or `unchecked` (no answer: its batch failed). An unreadable or unchecked token is
+ * never priced, never "unlisted" and never "no market", so it cannot pass the burn gate, and it is left out of both header totals.
  */
-export type MarketDataState = 'read' | 'unlisted' | 'unreadable';
+export type MarketDataState = 'read' | 'unlisted' | 'unreadable' | 'unchecked';
 
 export interface Holding {
   readonly mint: Mint;

@@ -10,13 +10,12 @@ import { backoffMs, createSingleFlight, createTokenBucket, withRetry } from '@co
 import type { UpstreamIo } from '@core/io';
 import { UpstreamError } from '@core/upstream-error';
 
-import { ohlcvSchema, solPriceSchema, tokenInfoSchema, tokenPoolsSchema, tokenPriceSchemaFor, tokensMultiSchemaFor, type Candle } from './coingecko-schemas';
+import { ohlcvSchema, solPriceSchema, tokenInfoSchema, tokenPoolsSchema, tokensMultiSchemaFor, type Candle } from './coingecko-schemas';
 import { parseJson, retryAfterMs, sendOnce } from '@core/http';
 
 const UPSTREAM_NAME = 'coingecko';
 const MAX_BYTES = 6_000_000;
 const MULTI_MAX = MINT_LIST_MAX.tokensMulti;
-const PRICE_MAX = MINT_LIST_MAX.tokenPrice;
 const DAY_SECONDS = 86_400;
 const POOL_SORT = 'h24_volume_usd_liquidity_desc';
 
@@ -142,13 +141,12 @@ export function createCoinGeckoClient(options: CoinGeckoOptions) {
 
   return {
     /**
-     * Name, logo, price, reserve and the top pools of up to 30 mints. Every requested mint comes back as `read`, `unreadable`
+     * Name, logo, price, reserve and the top pools of up to 50 mints. Every requested mint comes back as `read`, `unreadable`
      * (its row was malformed: never priced, never "unlisted", never "no market") or `unlisted` (the answer has no row for it).
+     * With `inactiveSource`, a token without an active pool is priced from its last trade, and every row says when that was.
      */
-    tokensMulti: async (mints: readonly string[]) => call(`/onchain/networks/solana/tokens/multi/${needMints(mints, MULTI_MAX)}`, { include: 'top_pools' }, tokensMultiSchemaFor(mints)),
-    /** Price, reserve and the last-trade stamp of the price-source pool, for up to 100 mints. */
-    tokenPrices: async (mints: readonly string[]) =>
-      call(`/onchain/simple/networks/solana/token_price/${needMints(mints, PRICE_MAX)}`, { include_inactive_source: 'true', include_total_reserve_in_usd: 'true' }, tokenPriceSchemaFor(mints)),
+    tokensMulti: async (mints: readonly string[], options: { readonly inactiveSource?: boolean } = {}) =>
+      call(`/onchain/networks/solana/tokens/multi/${needMints(mints, MULTI_MAX)}`, { include: 'top_pools', ...(options.inactiveSource ? { include_inactive_source: 'true' } : {}) }, tokensMultiSchemaFor(mints)),
     tokenInfo: async (mint: string) => call(`/onchain/networks/solana/tokens/${needMint(mint)}/info`, {}, tokenInfoSchema),
     /** One page of pools, busiest first. HTTP 404 (`not_found`) means CoinGecko does not know the token. */
     tokenPools: async (mint: string, page = 1) => {

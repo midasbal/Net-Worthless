@@ -1,0 +1,160 @@
+// R2.1, browser side: CoinGecko's data for a wallet's mints through our own routes (planning/R21_DESIGN.md). Batches of 50, four
+// at a time, asked with inactive sources so that every price says when its pool last traded; the ones older than CoinGecko's
+// window are then asked for again by default, because that is the price CoinGecko lists. Kept in memory for a short while; a
+// failed refresh leaves the earlier reading with its earlier time. A batch with no answer is "unchecked", never "unlisted".
+import * as z from 'zod/mini';
+
+import { MINT_LIST_MAX, PRICING } from '@core/constants';
+import type { Clock, Fetch, Random, Sleep } from '@core/io';
+import { priceStatus, UNCHECKED, type MarketReading, type TokenFacts } from '@core/market';
+import { tryParseDecimal, type Decimal } from '@core/money';
+import { safeImageUrl, sanitizeTokenName, sanitizeTokenSymbol } from '@core/untrusted-text';
+
+import { createRpcCall, ReadError, type RpcCall } from './account-reader';
+import { withRetries } from './simulation-gate';
+
+const decimal = z.nullable(z.string());
+const pool = z.object({ address: z.string(), name: z.string(), createdAt: z.nullable(z.string()), reserveUsd: decimal, volume24hUsd: decimal });
+const row = z.object({ mint: z.string(), name: z.string(), symbol: z.string(), decimals: z.number(), imageUrl: z.nullable(z.string()), priceUsd: decimal, totalReserveUsd: decimal, volume24hUsd: decimal, topPools: z.array(pool), lastTradeAt: z.nullable(z.number()) });
+const answer = z.object({ read: z.array(z.unknown()), unreadable: z.array(z.string()), unlisted: z.array(z.string()) });
+const solAnswer = z.object({ result: z.object({ value: z.string() }) });
+
+type Row = z.infer<typeof row>;
+
+const optional = (text: string | null): Decimal | null => (text === null ? null : (tryParseDecimal(text) ?? null));
+
+const factsOf = (r: Row): TokenFacts => ({
+  name: sanitizeTokenName(r.name),
+  symbol: sanitizeTokenSymbol(r.symbol),
+  imageUrl: safeImageUrl(r.imageUrl),
+  decimals: r.decimals,
+  totalReserveUsd: optional(r.totalReserveUsd),
+  volume24hUsd: optional(r.volume24hUsd),
+  topPools: r.topPools.map((p) => ({ address: p.address, name: sanitizeTokenName(p.name), createdAt: p.createdAt, reserveUsd: optional(p.reserveUsd), volume24hUsd: optional(p.volume24hUsd) })),
+});
+
+export interface EnrichmentDeps {
+  readonly fetch: Fetch;
+  readonly origin?: string;
+  readonly clock: Clock;
+  readonly sleep: Sleep;
+  readonly random: Random;
+}
+
+export interface Enrichment {
+  readonly readings: ReadonlyMap<string, MarketReading>;
+  /** The server says CoinGecko is unavailable (SPEC 11). */
+  readonly unavailable: boolean;
+}
+
+export interface SolPrice {
+  readonly usd: Decimal;
+  readonly fetchedAt: number;
+}
+
+const chunks = <T>(list: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+
+/** Runs the jobs, at most `limit` at once, in the order given. */
+async function pooled<T>(jobs: readonly T[], limit: number, run: (job: T) => Promise<void>): Promise<void> {
+  const queue = [...jobs];
+  await Promise.all(
+    Array.from({ length: Math.min(limit, queue.length) }, async () => {
+      for (let job = queue.shift(); job !== undefined; job = queue.shift()) await run(job);
+    }),
+  );
+}
+
+export function createEnrichment(deps: EnrichmentDeps) {
+  const origin = deps.origin === undefined ? {} : { origin: deps.origin };
+  const post: RpcCall = withRetries(createRpcCall({ fetch: deps.fetch, ...origin, path: '/api/cg/tokens' }), deps);
+  const cache = new Map<string, Exclude<MarketReading, { marketData: 'unchecked' }>>();
+  let sol: SolPrice | null = null;
+
+  /** One batch: the rows by mint, and which mints have a broken row or none. Null when there was no usable answer. */
+  async function ask(mints: readonly string[], inactiveSource: boolean, state: { unavailable: boolean }) {
+    if (state.unavailable) return null;
+    try {
+      const parsed = z.safeParse(answer, await post({ mints, inactiveSource }));
+      if (!parsed.success) return null;
+      const rows = new Map<string, Row>();
+      const unreadable = new Set(parsed.data.unreadable);
+      for (const item of parsed.data.read) {
+        const one = z.safeParse(row, item);
+        if (one.success && (one.data.priceUsd === null || tryParseDecimal(one.data.priceUsd) !== undefined)) rows.set(one.data.mint, one.data);
+        else {
+          const mint = (item as { mint?: unknown } | null)?.mint;
+          if (typeof mint === 'string') unreadable.add(mint);
+        }
+      }
+      return { rows, unreadable, unlisted: new Set(parsed.data.unlisted) };
+    } catch (error) {
+      if (!(error instanceof ReadError)) throw error;
+      if (error.apiCode === 'coingecko_unavailable') state.unavailable = true;
+      return null;
+    }
+  }
+
+  async function read(mints: readonly string[], onProgress?: (readings: ReadonlyMap<string, MarketReading>) => void): Promise<Enrichment> {
+    const wanted = [...new Set(mints)];
+    const state = { unavailable: false };
+    const readings = new Map<string, MarketReading>();
+    const due: string[] = [];
+    for (const mint of wanted) {
+      const known = cache.get(mint);
+      readings.set(mint, known ?? UNCHECKED);
+      if (!known || deps.clock.now() - known.fetchedAt >= PRICING.tokenTtlMs) due.push(mint);
+    }
+    const keep = (mint: string, reading: Exclude<MarketReading, { marketData: 'unchecked' }>) => {
+      cache.set(mint, reading);
+      readings.set(mint, reading);
+    };
+
+    /** Prices from an inactive pool, to be asked for again by default. */
+    const old: string[] = [];
+    await pooled(chunks(due, MINT_LIST_MAX.tokensMulti), PRICING.concurrentBatches, async (batch) => {
+      const result = await ask(batch, true, state);
+      if (!result) return; // what was known stays, with its own time; otherwise unchecked
+      const fetchedAt = deps.clock.now();
+      for (const mint of batch) {
+        const found = result.rows.get(mint);
+        if (found) {
+          const usd = optional(found.priceUsd);
+          const status = priceStatus(found.lastTradeAt, fetchedAt);
+          if (usd && status === 'old') old.push(mint);
+          keep(mint, { marketData: 'read', token: factsOf(found), price: usd ? { usd, status, lastTradeAt: found.lastTradeAt } : null, fetchedAt });
+        } else if (result.unreadable.has(mint)) keep(mint, { marketData: 'unreadable', fetchedAt });
+        else if (result.unlisted.has(mint)) keep(mint, { marketData: 'unlisted', fetchedAt });
+      }
+      onProgress?.(readings);
+    });
+
+    await pooled(chunks(old, MINT_LIST_MAX.tokensMulti), PRICING.concurrentBatches, async (batch) => {
+      const result = await ask(batch, false, state);
+      if (!result) return; // stays "old": not shown to be listed
+      for (const mint of batch) {
+        const usd = optional(result.rows.get(mint)?.priceUsd ?? null);
+        const known = cache.get(mint);
+        // CoinGecko's default answer has a price after all: that is what it lists, from a pool it holds to be active.
+        if (usd && known?.marketData === 'read') keep(mint, { ...known, price: { usd, status: 'current', lastTradeAt: null } });
+      }
+      onProgress?.(readings);
+    });
+    return { readings, unavailable: state.unavailable };
+  }
+
+  /** SOL in USD. A failed refresh returns the earlier one with its time; null if there never was one. */
+  async function solPrice(): Promise<SolPrice | null> {
+    if (sol && deps.clock.now() - sol.fetchedAt < PRICING.solTtlMs) return sol;
+    try {
+      const response = await deps.fetch(`${deps.origin ?? ''}/api/cg/sol-price`, { method: 'GET' });
+      const parsed = z.safeParse(solAnswer, await response.json());
+      const usd = parsed.success ? tryParseDecimal(parsed.data.result.value) : undefined;
+      if (response.ok && usd) sol = { usd, fetchedAt: deps.clock.now() };
+    } catch {
+      // no network: the earlier price, if any, with its time
+    }
+    return sol;
+  }
+
+  return { read, solPrice };
+}

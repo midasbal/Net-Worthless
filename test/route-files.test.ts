@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = join(__dirname, '..', 'src', 'app', 'api');
-const EXPECTED = ['cg/pool-ohlcv', 'cg/prices', 'cg/sol-price', 'cg/token-info', 'cg/token-pools', 'cg/tokens', 'health', 'jup/build', 'rpc', 'send'];
+const EXPECTED = ['cg/pool-ohlcv', 'cg/sol-price', 'cg/token-info', 'cg/token-pools', 'cg/tokens', 'health', 'jup/build', 'rpc', 'send'];
 
 function routeFolders(dir: string, prefix = ''): string[] {
   return readdirSync(dir).flatMap((name) => {

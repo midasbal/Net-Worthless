@@ -14,7 +14,7 @@ import { relayTransaction, type RelayDeps } from '../relay-guard';
 import { buildSale, type SaleBuildDeps } from '../sale-builder';
 import { transactionBytes } from './transaction-text';
 import { ApiError, createRoute, type Limiter, type RouteLogLine } from './framework';
-import { buildInput, mintQuery, noInput, ohlcvQuery, pricesInput, rpcEnvelope, rpcInput, RPC_METHODS, sendInput, tokensInput, type RpcInput } from './inputs';
+import { buildInput, mintQuery, noInput, ohlcvQuery, rpcEnvelope, rpcInput, RPC_METHODS, sendInput, tokensInput, type RpcInput } from './inputs';
 import type { z } from 'zod';
 
 export interface ApiDeps {
@@ -22,7 +22,7 @@ export interface ApiDeps {
   readonly limiter: Limiter;
   readonly log: (line: RouteLogLine) => void;
   readonly helius: Pick<HeliusClient, 'call'>;
-  readonly coingecko: Pick<CoinGeckoClient, 'tokensMulti' | 'tokenPrices' | 'tokenInfo' | 'tokenPools' | 'poolOhlcvPage' | 'solPrice'>;
+  readonly coingecko: Pick<CoinGeckoClient, 'tokensMulti' | 'tokenInfo' | 'tokenPools' | 'poolOhlcvPage' | 'solPrice'>;
   readonly jupiterBuild: Pick<JupiterBuildClient, 'build'>;
   readonly board: HealthBoard;
 }
@@ -113,8 +113,7 @@ export function createApiRoutes(deps: ApiDeps) {
       cache: 'no-store',
       run: (input) => buildSale({ inputMint: input.inputMint, outputMint: input.outputMint, amount: parseU64(input.amount), taker: input.taker, slippageBps: input.slippageBps }, saleDeps),
     }),
-    tokens: createRoute(route, { name: 'cg-tokens', method: 'POST', group: 'coingecko', checkOrigin: true, bodyCap: API.bodyCapBytes.coingecko, input: tokensInput, cache: 'no-store', run: (input) => deps.coingecko.tokensMulti(input.mints) }),
-    prices: createRoute(route, { name: 'cg-prices', method: 'POST', group: 'coingecko', checkOrigin: true, bodyCap: API.bodyCapBytes.coingecko, input: pricesInput, cache: 'no-store', run: (input) => deps.coingecko.tokenPrices(input.mints) }),
+    tokens: createRoute(route, { name: 'cg-tokens', method: 'POST', group: 'coingecko', checkOrigin: true, bodyCap: API.bodyCapBytes.coingecko, input: tokensInput, cache: 'no-store', run: (input) => deps.coingecko.tokensMulti(input.mints, { inactiveSource: input.inactiveSource === true }) }),
     tokenInfo: createRoute(route, { name: 'cg-token-info', method: 'GET', group: 'coingecko', checkOrigin: true, queryParams: ['mint'], input: mintQuery, cache: PUBLIC(API.cacheSeconds.tokenInfo), run: (input) => deps.coingecko.tokenInfo(input.mint) }),
     tokenPools: createRoute(route, { name: 'cg-token-pools', method: 'GET', group: 'coingecko', checkOrigin: true, queryParams: ['mint'], input: mintQuery, cache: (pools) => ((pools as { state?: string }).state === 'ok' ? PUBLIC(API.cacheSeconds.tokenPools) : 'no-store'), run: (input) => deps.coingecko.tokenPools(input.mint) }),
     poolOhlcv: createRoute(route, {

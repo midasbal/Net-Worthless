@@ -295,8 +295,21 @@ export const API = {
   maxSignatureStatuses: 30,
 } as const;
 
-/** SPEC 10: at most 30 mints per `tokens/multi` call and 100 per `token_price` call. */
-export const MINT_LIST_MAX = { tokensMulti: 30, tokenPrice: 100 } as const;
+/** `tokens/multi` takes 50 addresses on the Analyst plan and above (its reference page, read 2026-12-07). */
+export const MINT_LIST_MAX = { tokensMulti: 50 } as const;
+
+// R2.1 (planning/R21_DESIGN.md): CoinGecko enrichment.
+export const PRICING = {
+  /**
+   * A price whose pool last traded longer ago than this, with no price by default, is "old". Seven days is CoinGecko's own
+   * definition of an inactive pool (changelog, 16 December 2025: "no valid swaps in the past 7 days").
+   */
+  oldAfterSeconds: 7 * 86_400,
+  /** How long a reading is reused (SPEC 10). */
+  tokenTtlMs: 30_000,
+  solTtlMs: 60_000,
+  concurrentBatches: 4,
+} as const;
 
 // R1.1 (planning/R11_DESIGN.md c, d): how much of a wallet the reader takes. Beyond the page cap the reading says so and is partial.
 export const READER = {
