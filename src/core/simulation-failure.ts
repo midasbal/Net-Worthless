@@ -2,6 +2,7 @@
 // changed or refusing account can cause is blamed on an account; anything else could be our own fault, and dropping accounts
 // would hide it. Sentences are provisional copy.
 import { PROGRAM_IDS } from './constants';
+import { REFUSAL_TEXT } from './copy/run';
 
 /** What blaming needs of an instruction: one we built, or one decoded from a signed transaction. */
 export interface BlamableInstruction {
@@ -64,14 +65,14 @@ export function blameOf(err: unknown, instructions: readonly BlamableInstruction
 export function refusalSentence(code: number | string): string {
   switch (code) {
     case 1:
-      return 'Its balance is lower than when the wallet was read.';
+      return REFUSAL_TEXT.lowerBalance;
     case 11:
-      return 'It holds tokens again, so it cannot be closed.';
+      return REFUSAL_TEXT.holdsTokens;
     case 17:
-      return "The token's issuer froze it.";
+      return REFUSAL_TEXT.frozen;
     case 35:
-      return 'It holds transfer fees that were not moved out.';
+      return REFUSAL_TEXT.withheldFees;
     default:
-      return typeof code === 'number' ? 'The network refused to close it.' : 'It changed since the wallet was read.';
+      return typeof code === 'number' ? REFUSAL_TEXT.refusedClose : REFUSAL_TEXT.changed;
   }
 }

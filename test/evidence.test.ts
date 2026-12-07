@@ -11,6 +11,7 @@ import { createEnrichment } from '@client/enrichment';
 import type { Mint } from '@core/address';
 import { classify, type ClassifiedHolding } from '@core/classify';
 import { FORBIDDEN_PARTNERSHIP_PHRASES, FORBIDDEN_WORDS } from '@core/constants';
+import { KEEP_TEXT } from '@core/copy/accounts';
 import { BLOCKED_NOTE, COLLECTIBLE_ROW, EVIDENCE, RISK_LABEL } from '@core/copy/evidence';
 import type { QuoteResult, TokenAccount } from '@core/domain';
 import { authorityFact, evidenceFor, renderFact, type Evidence, type FactId, type FactInput } from '@core/evidence';
@@ -83,7 +84,7 @@ describe('the catalogue', () => {
   });
 
   it('no rendered fact, note or label holds a word SPEC 8.1 forbids, or says why', () => {
-    const everything = [...Object.values(CATALOGUE).flatMap((s) => s.map(([input]) => renderFact(input).text)), ...Object.values(BLOCKED_NOTE), RISK_LABEL, EVIDENCE.notListed];
+    const everything = [...Object.values(CATALOGUE).flatMap((s) => s.map(([input]) => renderFact(input).text)), BLOCKED_NOTE, KEEP_TEXT.nonTransferable, RISK_LABEL, EVIDENCE.notListed];
     for (const text of everything) {
       expect(text).not.toMatch(forbidden);
       expect(text).not.toMatch(/because|due to|caused/i);
@@ -151,9 +152,9 @@ describe('which rows owe a line', () => {
 
   it('a Blocked row says what holds it and whether burning is possible', () => {
     const soulbound = row({ program: 'token-2022', mintExtensions: [{ kind: 'nonTransferable' }] }, unlisted, null);
-    expect([ids(soulbound.line), soulbound.notes]).toEqual([['not-listed', 'blocked'], [BLOCKED_NOTE.burnPossible]]);
+    expect([ids(soulbound.line), soulbound.notes]).toEqual([['not-listed', 'blocked'], ['Non-transferable: often a receipt or credential, so this app never burns it; its rent stays.']]);
     const frozen = row({ frozen: true }, priced('10'), null);
-    expect([ids(frozen.line), frozen.notes]).toEqual([[...market, 'blocked'], [BLOCKED_NOTE.burnNever]]);
+    expect([ids(frozen.line), frozen.notes]).toEqual([[...market, 'blocked'], [BLOCKED_NOTE]]);
   });
 
   it('a plain sale still says when it is approximate or not offered here, and when the rent stays', () => {

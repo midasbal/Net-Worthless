@@ -2,10 +2,11 @@
 // No secrets here: keys live only in the server environment (src/server/env.ts).
 // USD thresholds are decimal strings so they are compared as Decimal (rule X1); ratios are integer basis points.
 
+import { BURN_CONFIRMATION_TEMPLATE, EXAMPLE_LABEL, SUBTITLE, TAGLINE } from './copy/app';
+
 // SPEC 1: the product name is read from here everywhere.
 export const PRODUCT_NAME = 'Net Worthless';
-export const TAGLINE = 'Net worth, less the worthless.';
-export const SUBTITLE = 'See what your Solana wallet can really sell today, then take your rent back.';
+export { BURN_CONFIRMATION_TEMPLATE, SUBTITLE, TAGLINE };
 
 // SPEC 5 (attribution rules) and 10 (Jupiter). One string each, used everywhere.
 export const ATTRIBUTION = {
@@ -222,9 +223,9 @@ export const RPC_METHOD_ALLOWLIST = [
 
 // SPEC 4.1: public on-chain addresses of unknown holders, from the research probes (read-only examples).
 export const EXAMPLE_WALLETS = [
-  { id: 'tidy', label: 'Example: tidy wallet', address: 'GfE9RfiszsSiXiryNM4JsuncczLoCGHqCFod2gK1kwCk' },
-  { id: 'airdrop-heavy', label: 'Example: airdrop-heavy wallet', address: 'PEwvWiXaDwAN5yDJ18AYn8y892U1KkdqRSwE1UfJzqi' },
-  { id: 'spam-heavy', label: 'Example: spam-heavy wallet', address: '4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW' },
+  { id: 'tidy', label: EXAMPLE_LABEL.tidy, address: 'GfE9RfiszsSiXiryNM4JsuncczLoCGHqCFod2gK1kwCk' },
+  { id: 'airdrop-heavy', label: EXAMPLE_LABEL.airdropHeavy, address: 'PEwvWiXaDwAN5yDJ18AYn8y892U1KkdqRSwE1UfJzqi' },
+  { id: 'spam-heavy', label: EXAMPLE_LABEL.spamHeavy, address: '4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW' },
 ] as const;
 
 // SPEC 8.1. Applied by the copy guard to product copy only; token names are user data and are never checked.
@@ -250,10 +251,6 @@ export const FORBIDDEN_PARTNERSHIP_PHRASES = [
   'recommended by',
   'official',
 ] as const;
-
-// SPEC 8.4. `{X}` is the rent to be returned, filled through core/money.
-export const BURN_CONFIRMATION_TEMPLATE =
-  "Burning permanently destroys these tokens. No market was found for them on CoinGecko or Jupiter, but that does not prove they are worthless: some tokens are receipts for something else (deposits, claims, memberships). If you aren't sure, keep them. Closing the account returns about {X} SOL.";
 
 // SPEC 9 and 10: the programs a transaction may call, and the wrapped SOL mint.
 export const PROGRAM_IDS = {
@@ -285,7 +282,15 @@ export const API = {
   wafPerMinutePerIp: 360,
   limiterMaxKeys: 5_000,
   /** `s-maxage` in seconds (SPEC 10); `stale-while-revalidate` is twice it. */
-  cacheSeconds: { tokenInfo: 300, tokenPools: 300, poolOhlcv: 3_600, solPrice: 60 },
+  cacheSeconds: {
+    tokenInfo: 300,
+    tokenPools: 300,
+    /** Page 0 of a pool's candles: today's is still growing. */
+    poolOhlcv: 300,
+    /** A page of days before the day before yesterday: it does not change. */
+    poolOhlcvOlder: 7 * 86_400,
+    solPrice: 60,
+  },
   maxTransactionBase64Chars: 1_644, // ceil(1,232 / 3) x 4
   maxLookupTablesRead: 10,
   maxMultipleAccounts: 100,

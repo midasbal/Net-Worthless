@@ -31,6 +31,12 @@ const wordRe = (words) => new RegExp(`(?<![\\w-])(?:${words.map((w) => w.replace
 const ENDORSEMENT_RE = wordRe(ENDORSEMENT);
 const FORBIDDEN_RE = wordRe(FORBIDDEN);
 
+// All product copy lives in src/core/copy (or the UI), where the words above are checked. A sentence anywhere else in the logic
+// would escape them. A sentence: three words or more, starting with a capital or a placeholder and ending like one. Developer
+// errors in this repository start in lower case, so they are not caught.
+const isLogicFile = (rel) => /^src\/(?:core|client|server)\//.test(rel) && !rel.startsWith('src/core/copy/') && ['ts', 'tsx'].includes(extensionOf(rel));
+const isSentence = (text) => /^(?:\$\{|["']?[A-Z])/.test(text) && /[.!?]["']?$/.test(text) && text.split(/\s+/).filter((w) => /[A-Za-z]/.test(w)).length >= 3;
+
 const isCopyFile = (rel) =>
   (/^src\/(?:ui|app)\//.test(rel) || /^src\/core\/(?:copy|templates)\//.test(rel) || /^src\/server\/api\//.test(rel)) && ['ts', 'tsx', 'js', 'jsx'].includes(extensionOf(rel));
 
@@ -55,7 +61,11 @@ export async function check(root) {
       if (line.includes(EN_DASH) && /(?<!\d)\u2013|\u2013(?!\$?\d)/.test(line)) findings.push(finding(GUARD, 'en-dash', file.rel, 'an en dash (U+2013) that is not inside a number range', lineOf(text, offset)));
       offset += line.length + 1;
     }
-    // 2 to 4. copy surfaces
+    // 2. no product sentence outside the copy folder
+    if (isLogicFile(file.rel)) {
+      for (const piece of copyStrings(text)) if (isSentence(piece.text)) findings.push(finding(GUARD, 'sentence-outside-copy', file.rel, 'a sentence a user could read belongs in src/core/copy', piece.line));
+    }
+    // 3 to 5. copy surfaces
     const isDoc = file.rel === 'README.md' || file.rel === 'FEEDBACK.md';
     if (!isCopyFile(file.rel) && !isDoc) continue;
     if (/^src\/ui\//.test(file.rel) && file.rel !== 'src/ui/index.ts') {

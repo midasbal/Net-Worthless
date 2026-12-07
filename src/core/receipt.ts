@@ -7,6 +7,7 @@ import * as z from 'zod/mini';
 import { EXPLORER_TX_URL } from './constants';
 import { tryParseU64 } from './money';
 import type { Purpose } from './solana';
+import { RECEIPT_TEXT } from './copy/run';
 
 export type Outcome =
   | 'confirmed'
@@ -110,7 +111,7 @@ export interface Receipt {
   readonly balanceLamports: bigint | null;
 }
 
-const OVERRULED = { confirmed: "The network's record shows it did go through.", failed: "The network's record shows it ran and failed. Nothing in it happened, and its fee was charged." } as const;
+const OVERRULED = { confirmed: RECEIPT_TEXT.overruledConfirmed, failed: RECEIPT_TEXT.overruledFailed } as const;
 
 function entry(owner: string, report: TransactionReport, record: TransactionRecord | null): ReceiptTransaction {
   const explorerUrl = report.signature === null ? null : `${EXPLORER_TX_URL}${report.signature}`;
@@ -154,7 +155,7 @@ export interface ReceiptInput {
   readonly balanceLamports: bigint | null;
 }
 
-const NOT_REACHED = 'The run stopped before it got to this one.';
+const NOT_REACHED = RECEIPT_TEXT.notReached;
 
 export function buildReceipt(input: ReceiptInput): Receipt {
   const transactions = input.transactions.map((t) => entry(input.owner, t, t.signature === null ? null : (input.records.get(t.signature) ?? null)));

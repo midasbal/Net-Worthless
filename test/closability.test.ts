@@ -38,7 +38,7 @@ const close = { kind: 'close', harvest: false };
 const burn = { kind: 'burn-close', harvest: false };
 const harvestClose = { kind: 'close', harvest: true };
 const harvestBurn = { kind: 'burn-close', harvest: true };
-const RENT_STAYS = /rent stays in the account\.$/i;
+const RENT_STAYS = /rent stays( in the account)?\.$/i;
 const blocked = (...reasons: string[]) => ({ kind: 'blocked', reasons });
 const keep = (reason: string) => ({ kind: 'keep', reason });
 const held = 5n;
@@ -74,7 +74,7 @@ const TABLE: readonly [string, Case, object, 'possible' | 'not-here' | 'none'][]
   ['collectible holding with a withheld fee', { amount: 1n, decimals: 0, mint: fee, account: withheld }, keep('collectible'), 'possible'],
   ['holding, someone else as close authority', { amount: held, account: { closeAuthority: AUTH } }, blocked('foreign-close-authority'), 'possible'],
   ['every blocker at once', { amount: held, mint: [...fee, EXT.pausableConfig(true)], account: { ...withheld, state: 'frozen', closeAuthority: AUTH } }, blocked('frozen-with-balance', 'paused', 'foreign-close-authority'), 'none'],
-  ['non-transferable holding', { amount: held, mint: [EXT.nonTransferable()] }, burn, 'none'],
+  ['non-transferable holding', { amount: held, mint: [EXT.nonTransferable()] }, keep('non-transferable'), 'none'],
   ['holding of a hooked token', { amount: held, mint: [EXT.transferHook(HOOK)] }, burn, 'not-here'],
   ['holding of a hook with no program', { amount: held, mint: [EXT.transferHook(null)] }, burn, 'possible'],
   ['holding with CPI Guard', { amount: held, account: { extensions: [EXT.cpiGuard(true)] } }, burn, 'not-here'],
@@ -146,7 +146,7 @@ describe('the recorded 423 accounts of a real wallet', () => {
       const key = closability.kind === 'blocked' ? `blocked:${closability.reasons.join('+')}` : closability.kind === 'keep' ? `keep:${closability.reason}` : closability.kind;
       count[key] = (count[key] ?? 0) + 1;
     }
-    expect(count).toEqual({ close: 249, 'burn-close': 122, 'keep:collectible': 49, 'blocked:frozen-with-balance': 3 }); // 423 in all
+    expect(count).toEqual({ close: 249, 'burn-close': 122, 'keep:collectible': 47, 'keep:non-transferable': 2, 'blocked:frozen-with-balance': 3 }); // 423 in all
     expect(harvests).toBe(2);
   });
 });

@@ -1,0 +1,52 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the recorded GOFX, UST and RTX histories > gofx pages to its creation, one repeated candle removed at every boundary 1`] = `
+{
+  "below": "99.9",
+  "days": 1071,
+  "first": "2023-07-05",
+  "last": "2026-12-06",
+  "peak": [
+    "0.0880",
+    "2023-11-26",
+  ],
+  "recent": [
+    "9",
+    26,
+  ],
+}
+`;
+
+exports[`the recorded GOFX, UST and RTX histories > rtx pages to its creation, one repeated candle removed at every boundary 1`] = `
+{
+  "below": "85.4",
+  "days": 310,
+  "first": "2025-12-19",
+  "last": "2026-11-15",
+  "peak": [
+    "3.68",
+    "2025-12-24",
+  ],
+  "recent": [
+    "26",
+    2,
+  ],
+}
+`;
+
+exports[`the recorded GOFX, UST and RTX histories > ust pages to its creation, one repeated candle removed at every boundary 1`] = `
+{
+  "below": "88.7",
+  "days": 850,
+  "first": "2024-08-06",
+  "last": "2026-12-06",
+  "peak": [
+    "0.0298",
+    "2024-12-04",
+  ],
+  "recent": [
+    "2063",
+    29,
+  ],
+}
+`;

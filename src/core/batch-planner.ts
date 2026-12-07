@@ -11,6 +11,7 @@ import type { GateApproved } from './gate';
 import { assembleV0, decodeTransaction, feeLamportsOf, priorityFeeLamports, type ClosePlan, type InstructionSpec } from './solana';
 import { runPausing, runToEnd } from './steps';
 import type { WalletReading } from './wallet-reading';
+import { PLAN_NOTICE } from './copy/run';
 
 export interface PlannedTransaction {
   readonly purpose: 'close' | 'burn-close';
@@ -51,9 +52,6 @@ export interface BatchPlan {
   /** The read this plan was derived from. */
   readonly derivedAt: EpochMs;
 }
-
-const SLOWER_NOTICE = 'Some transactions may take longer to land: the network is asking for a higher priority fee than this app pays.';
-const NO_ESTIMATE_NOTICE = 'The priority fee could not be estimated, so none is added; transactions may take longer to land.';
 
 /**
  * The highest limit a wallet is expected to leave on a transaction we built with `units`. A guard's cost is added, but the one
@@ -254,7 +252,7 @@ function* planSteps(input: PlanInput): Generator<PlanProgress, BatchPlan, void> 
   const burns = yield* build('burn-close', toBurn, approved);
   const all = [...closes, ...burns];
   const sum = (of: (t: PlannedTransaction) => bigint) => all.reduce((n, t) => n + of(t), 0n);
-  const notices = all.some((t) => t.slower) ? [priorityEstimate === null ? NO_ESTIMATE_NOTICE : SLOWER_NOTICE] : [];
+  const notices = all.some((t) => t.slower) ? [priorityEstimate === null ? PLAN_NOTICE.noEstimate : PLAN_NOTICE.slower] : [];
   return {
     closes,
     burns,

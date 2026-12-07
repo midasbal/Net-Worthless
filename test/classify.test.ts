@@ -157,21 +157,18 @@ describe('one rule per row', () => {
     expect(plan.skipped.get(mint(1) as Mint)).toEqual({ kind: 'skipped', reason: 'collectible' });
   });
 
-  it('Blocked for selling is not "nothing can be done": a non-transferable token can still be burned, if the gate allows it', () => {
-    const of = (patch: Record<string, unknown>[], reading: MarketReading = unlisted) => {
-      const holding = one({ accounts: patch, reading, quote: 'none', expect: '' });
-      return [holding.status, holding.burn, quoteAllowsBurn(holding.quote, holding.marketData), analyzeAccount(holding.accounts[0]).closability.kind];
-    };
-    expect(of([nonTransferable])).toEqual(['Blocked', 'if-gate-allows', true, 'burn-close']);
-    expect(of([nonTransferable], priced('10'))).toEqual(['Blocked', 'if-gate-allows', true, 'burn-close']);
-    // CoinGecko not reached: the gate's other half is unknown, so no.
-    expect(of([nonTransferable], { marketData: 'unchecked' })).toEqual(['Blocked', 'if-gate-allows', false, 'burn-close']);
-    // Frozen, also when non-transferable too: neither sold nor burned.
-    expect(of([frozen])).toEqual(['Blocked', 'never', false, 'blocked']);
-    expect(of([{ ...nonTransferable, frozen: true }])).toEqual(['Blocked', 'never', false, 'blocked']);
-    // A collectible is never burned, transferable or not.
-    expect(of([{ ...nonTransferable, ...nft }]).slice(0, 2)).toEqual(['Blocked', 'never']);
-    expect(planQuotes([valueHolding(holdingsOf([account(1, nonTransferable)])[0]!, unlisted)]).skipped.get(mint(1) as Mint)).toEqual({ kind: 'skipped', reason: 'non-transferable' });
+  it('a non-transferable token is never burned, whatever the market says; its empty account still closes', () => {
+    for (const reading of [unlisted, priced('10')]) {
+      const holding = one({ accounts: [nonTransferable], reading, quote: 'none', expect: '' });
+      expect([holding.status, holding.burn, quoteAllowsBurn(holding.quote, holding.marketData)]).toEqual(['Blocked', 'never', false]);
+      expect(analyzeAccount(holding.accounts[0])).toMatchObject({ closability: { kind: 'keep', reason: 'non-transferable' }, explanation: 'Non-transferable: often a receipt or credential, so this app never burns it; its rent stays.' });
+    }
+    // Also when the account, not the mint, says so, and for a collectible: this sentence, not the collectible's.
+    expect(analyzeAccount(account(1, { accountExtensions: [{ kind: 'nonTransferableAccount' }] })).closability).toEqual({ kind: 'keep', reason: 'non-transferable' });
+    expect(analyzeAccount(account(1, { ...nonTransferable, ...nft })).closability).toEqual({ kind: 'keep', reason: 'non-transferable' });
+    expect(analyzeAccount(account(1, { ...nonTransferable, amount: 0n, condition: { kind: 'closable-empty' } })).closability).toEqual({ kind: 'close', harvest: false });
+    // Frozen too: blocked before anything else is considered.
+    expect(analyzeAccount(account(1, { ...nonTransferable, frozen: true })).closability.kind).toBe('blocked');
   });
 
   it('a collectible and wrapped SOL are never in a burn plan', () => {

@@ -3,6 +3,7 @@
 import { ordinaryGap } from './aggregate';
 import type { ClassifiedHolding } from './classify';
 import type { TransferBlock } from './closability';
+import { KEEP_TEXT } from './copy/accounts';
 import { BLOCKED_NOTE, COLLECTIBLE_ROW, EVIDENCE } from './copy/evidence';
 import { div, formatDecimal, formatUsd, fromBaseUnits, fromInteger, isZero, lt, mul, parseDecimal, sub, ZERO, type Decimal } from './money';
 import { lamportsUsd, movableAccounts } from './sellable';
@@ -203,6 +204,6 @@ export function evidenceFor(input: EvidenceInput): Evidence {
     ...(holding.flags.saleNotHere ? [{ id: 'not-offered' as const, sentence: holding.flags.saleNotHere }] : []),
   ];
   const line = holding.status === 'Collectible' ? [{ id: 'collectible' } as const] : isPlain(input) ? beside : [...marketFacts(input), ...(holding.status === 'Blocked' ? [] : quoteFacts(input)), ...beside];
-  const notes = holding.status === 'Blocked' ? [holding.burn === 'if-gate-allows' ? BLOCKED_NOTE.burnPossible : BLOCKED_NOTE.burnNever] : [];
+  const notes = holding.status === 'Blocked' ? [holding.transferBlocks.includes('non-transferable') ? KEEP_TEXT.nonTransferable : BLOCKED_NOTE] : [];
   return { line: line.map(renderFact), risk: riskFacts(input).map(renderFact), notes: [...notes, ...holding.rentNotes] };
 }

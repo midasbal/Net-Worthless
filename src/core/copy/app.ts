@@ -1,0 +1,22 @@
+// Copy of the app itself (SPEC 1, 4.1, 8.4) and of its totals (SPEC 4.2). check:copy reads this folder.
+
+export const TAGLINE = 'Net worth, less the worthless.';
+export const SUBTITLE = 'See what your Solana wallet can really sell today, then take your rent back.';
+
+export const EXAMPLE_LABEL = {
+  tidy: 'Example: tidy wallet',
+  airdropHeavy: 'Example: airdrop-heavy wallet',
+  spamHeavy: 'Example: spam-heavy wallet',
+} as const;
+
+// SPEC 8.4. `{X}` is the rent to be returned, filled through core/money.
+export const BURN_CONFIRMATION_TEMPLATE =
+  "Burning permanently destroys these tokens. No market was found for them on CoinGecko or Jupiter, but that does not prove they are worthless: some tokens are receipts for something else (deposits, claims, memberships). If you aren't sure, keep them. Closing the account returns about {X} SOL.";
+
+/** Why a total reads "-". */
+export const NO_TOTAL = {
+  rpc: 'The wallet could not be read.',
+  coingecko: 'CoinGecko is unavailable.',
+  sol: 'The SOL price could not be read.',
+  jupiter: 'Jupiter could not be reached.',
+} as const;

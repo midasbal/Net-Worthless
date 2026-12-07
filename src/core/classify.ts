@@ -71,7 +71,6 @@ function verdict(quote: QuoteResult): Verdict {
     case 'skipped':
       switch (quote.reason) {
         case 'cannot-move':
-        case 'non-transferable':
           return { status: 'Blocked', why: null };
         case 'dust':
           return { status: 'Dust', why: null };

@@ -117,10 +117,8 @@ export type SkipReason =
   | 'unlisted'
   | 'collectible'
   | 'zero-reserve'
-  /** Frozen or paused: it cannot be moved now, and cannot be burned either. */
-  | 'cannot-move'
-  /** The token can never be transferred, so no sale can exist. It can still be burned (R1.2). */
-  | 'non-transferable';
+  /** Frozen, paused or non-transferable: it cannot be moved, so no sale of it can be asked for. */
+  | 'cannot-move';
 
 export type QuoteResult =
   | { readonly kind: 'pending' }

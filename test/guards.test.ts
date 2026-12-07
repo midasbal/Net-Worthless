@@ -138,6 +138,19 @@ describe('check:copy', () => {
     expect(findings).toEqual([]);
   });
 
+  it('flags a sentence in the logic folders that is not in src/core/copy, where the words are checked', async () => {
+    const { findings } = await on({
+      'src/core/a.ts': "export const a = 'Your account is closed.';\n",
+      'src/client/b.ts': 'export const b = (n: number) => `${n} accounts were left alone.`;\n',
+      'src/server/api/c.ts': "export const c = 'Something went wrong here.';\n",
+      'src/core/copy/d.ts': "export const d = 'Your account is closed.';\n",
+      // Developer errors start in lower case; an upstream's words to match end like nothing; comments are not strings.
+      'src/core/e.ts': "// A sentence in a comment is fine.\nthrow new Error('decimals must be an integer.');\nexport const e = 'Failed to get quotes';\n",
+      'test/f.test.ts': "export const f = 'This is only a test.';\n",
+    });
+    expect(findings.filter((f) => f.rule === 'sentence-outside-copy').map((f) => f.file).sort()).toEqual(['src/client/b.ts', 'src/core/a.ts', 'src/server/api/c.ts']);
+  });
+
   it('flags partnership and endorsement wording and the words SPEC 8.1 forbids, in strings and JSX text only', async () => {
     const { findings } = await on({
       'src/ui/a.tsx': [

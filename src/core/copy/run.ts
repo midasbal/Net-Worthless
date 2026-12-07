@@ -1,0 +1,66 @@
+// PROVISIONAL COPY: what the app says while it plans, signs, sends and reports (SPEC 9; R1.4 to R1.8). check:copy reads this folder.
+
+/** What became of one transaction. */
+export const OUTCOME_TEXT = {
+  confirmed: 'Confirmed.',
+  expired: 'It did not land before its time ran out, so nothing in it happened and no fee was charged.',
+  refused: 'It was refused before it reached the network, so nothing happened.',
+  unresolved: 'It could not be checked. It may still have landed: look again before doing anything else with these accounts.',
+  held: 'An earlier transaction for this may still land, so it is not offered again yet.',
+} as const;
+
+export const RUN_TEXT = {
+  heldReason: 'An earlier transaction for it may still land.',
+  notRecorded: 'This browser could not keep a record of the sale, so it was not sent.',
+  noNetwork: 'The network could not be reached. Nothing more was asked of your wallet.',
+  /** Ends every run that did not finish. */
+  signAgain: 'To continue, start again: your wallet will ask you to sign again.',
+  saleElsewhere: 'A sale is already in progress in another tab of this browser.',
+  lessThanSale: 'The wallet now holds less of this token than the sale is for, so it was not offered. Read the wallet again.',
+  notSentUnchecked: 'It was signed but not sent: the network could not be reached to check how long it stays valid.',
+  walletGuardStopped: 'A safety check your wallet added stopped it. ',
+  ranAndFailed: (why: string) => `The network ran it and it failed. ${why}Nothing in it happened, and its fee was charged.`,
+  waitingOnEarlier: 'Some accounts are waiting for an earlier transaction that may still land. Look again in a few minutes.',
+  partial: 'Part of it did not go through.',
+  done: 'Done.',
+  nothingToDo: 'There is nothing to take back here.',
+  alreadyClosed: (closed: number, remaining: number) => `You've already closed ${closed} accounts; ${remaining} remain.`,
+} as const;
+
+/** Why nothing is offered for signing. */
+export const STOPPED_TEXT = {
+  'kept-failing': 'The wallet kept changing, or the network kept refusing, so nothing was prepared. Read the wallet again in a moment.',
+  mismatch: 'A simulated transaction did not do exactly what was planned, so nothing is offered for signing.',
+  unexpected: 'The network answered in a way this app does not expect, so nothing is offered for signing.',
+  network: 'The network could not be reached. Try again in a moment.',
+} as const;
+
+export const PLAN_NOTICE = {
+  bootstrap: 'This wallet has little SOL, so one transaction goes first. The rent it returns pays for the rest, which are prepared after it confirms.',
+  firstWithoutPriority: 'The first transaction carries no priority fee and may take longer to land.',
+  slower: 'Some transactions may take longer to land: the network is asking for a higher priority fee than this app pays.',
+  noEstimate: 'The priority fee could not be estimated, so none is added; transactions may take longer to land.',
+} as const;
+
+export const needsSol = (shortfall: string, fee: string, rentMinimum: string): string =>
+  `Add at least ${shortfall} SOL to this wallet. The first transaction costs ${fee} SOL, and the network requires a wallet that pays a fee to keep at least ${rentMinimum} SOL. The rent you get back covers everything after that.`;
+
+/** Why an account was left out, by the program's error code; a new read of the wallet usually says more. */
+export const REFUSAL_TEXT = {
+  lowerBalance: 'Its balance is lower than when the wallet was read.',
+  holdsTokens: 'It holds tokens again, so it cannot be closed.',
+  frozen: "The token's issuer froze it.",
+  withheldFees: 'It holds transfer fees that were not moved out.',
+  refusedClose: 'The network refused to close it.',
+  changed: 'It changed since the wallet was read.',
+} as const;
+export const ALREADY_CLOSED = 'It was already closed.';
+
+/** The receipt, from the network's record. */
+export const RECEIPT_TEXT = {
+  overruledConfirmed: "The network's record shows it did go through.",
+  overruledFailed: "The network's record shows it ran and failed. Nothing in it happened, and its fee was charged.",
+  notReached: 'The run stopped before it got to this one.',
+} as const;
+
+export const SALE_BLOCKED_MESSAGE = "Couldn't verify this sale right now. Please try again later.";

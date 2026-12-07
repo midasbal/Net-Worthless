@@ -123,7 +123,8 @@ export function createApiRoutes(deps: ApiDeps) {
       checkOrigin: true,
       queryParams: ['pool', 'mint', 'before'],
       input: ohlcvQuery,
-      cache: PUBLIC(API.cacheSeconds.poolOhlcv),
+      // Pages of days gone by do not change; the newest page does.
+      cache: (_candles, input) => PUBLIC(input.before !== undefined && parseInt(input.before, 10) < deps.clock.now() / 1000 - 2 * 86_400 ? API.cacheSeconds.poolOhlcvOlder : API.cacheSeconds.poolOhlcv),
       run: (input) => deps.coingecko.poolOhlcvPage(input.pool, input.mint, input.before === undefined ? undefined : parseInt(input.before, 10)),
     }),
     solPrice: createRoute(route, { name: 'cg-sol-price', method: 'GET', group: 'coingecko', checkOrigin: true, queryParams: [], input: noInput, cache: PUBLIC(API.cacheSeconds.solPrice), run: () => deps.coingecko.solPrice() }),

@@ -16,7 +16,6 @@ const make = (steps: Parameters<typeof testIo>[0], options: { forceUnavailable?:
 const fx = (name: string) => fixtureStep('coingecko', name);
 const mintsOf = (name: string) => (loadFixture('coingecko', name).provenance.path.match(/multi\/([^/]+)$/) ?? [])[1]?.split(',') ?? [];
 const poolOf = (name: string) => (loadFixture('coingecko', name).provenance.path.match(/pools\/([^/]+)\/ohlcv/) ?? [])[1] ?? '';
-const tokenOf = (name: string) => String(loadFixture('coingecko', name).provenance.query['token']);
 
 describe('CoinGecko client: the recorded answers', () => {
   it('tokens/multi: names, logos, exact prices, reserves and top pools; an unpriced token has null; the request is the Pro URL with the key header only', async () => {
@@ -103,47 +102,6 @@ describe('CoinGecko client: hostile bodies are rejected whole', () => {
     const [token] = (await make([{ status: 200, body }]).cg.tokensMulti(mintsOf('tokens-multi-top-pools'))).read;
     expect(token?.name).toBe('Free SOL <img src=x onerror=alert(1)>');
     expect(token?.imageUrl).toBeNull();
-  });
-});
-
-describe('CoinGecko client: OHLCV paging on the recorded pages', () => {
-  const pages = (prefix: string, n: number): Step[] => Array.from({ length: n }, (_, i) => fx(`ohlcv-day-${prefix}-page${i}`));
-  const created = (iso: string) => Math.floor(Date.parse(iso) / 1000);
-
-  it.each([
-    ['gofx', 6, '2023-07-05T14:39:01Z'],
-    ['ust', 5, '2024-08-06T05:14:00Z'],
-    ['rtx', 2, '2025-12-19T00:00:00Z'],
-  ])('%s: pages to the creation day, each next request starts at the previous oldest candle (inclusive), the duplicate of every boundary is removed', async (prefix, count, createdAt) => {
-    const { t, cg } = make(pages(prefix, count));
-    const pool = poolOf(`ohlcv-day-${prefix}-page0`);
-    const mint = tokenOf(`ohlcv-day-${prefix}-page0`);
-    const history = await cg.poolOhlcvHistory(pool, mint, created(createdAt));
-    expect(history.pages).toBe(count);
-    expect(history.truncated).toBe(false);
-    const stamps = history.candles.map((c) => c.timestamp);
-    expect(new Set(stamps).size).toBe(stamps.length);
-    expect(stamps).toEqual([...stamps].sort((a, b) => b - a));
-    const recordedRows = pages(prefix, count).flatMap((s) => (s as ReturnType<typeof fx>).response.body as { data: { attributes: { ohlcv_list: number[][] } } }).flatMap((b) => b.data.attributes.ohlcv_list);
-    expect(recordedRows.length - stamps.length).toBe(count - 1); // exactly one repeated candle per boundary
-    const befores = t.calls.map((c) => new URL(c.url).searchParams.get('before_timestamp'));
-    expect(befores[0]).toBeNull();
-    for (let i = 1; i < count; i += 1) {
-      const previous = (pages(prefix, count)[i - 1] as ReturnType<typeof fx>).response.body as { data: { attributes: { ohlcv_list: number[][] } } };
-      expect(befores[i]).toBe(String(Math.min(...previous.data.attributes.ohlcv_list.map((r) => r[0] ?? Infinity))));
-    }
-    expect(new URL(t.calls[0]?.url ?? '').searchParams.get('token')).toBe(mint);
-  });
-
-  it('stops at the page cap and says the first day is "or earlier"', async () => {
-    const { cg } = make(pages('gofx', 6));
-    const history = await cg.poolOhlcvHistory(poolOf('ohlcv-day-gofx-page0'), tokenOf('ohlcv-day-gofx-page0'), created('2023-07-05T14:39:01Z'), 3);
-    expect(history).toMatchObject({ pages: 3, truncated: true });
-  });
-
-  it('stops at an empty page', async () => {
-    const { cg } = make([{ status: 200, body: { data: { attributes: { ohlcv_list: [] } } } }]);
-    expect(await cg.poolOhlcvHistory(poolOf('ohlcv-day-gofx-page0'), tokenOf('ohlcv-day-gofx-page0'), null)).toMatchObject({ pages: 1, candles: [], truncated: false });
   });
 });
 

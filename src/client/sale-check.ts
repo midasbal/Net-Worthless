@@ -4,8 +4,9 @@
 // plain message. There is no third attempt and no fallback to a weaker check, and a verification mismatch is never overridden.
 import type { Verdict, Violation } from '@core/solana';
 import { isUpstreamError } from '@core/upstream-error';
+import { SALE_BLOCKED_MESSAGE } from '@core/copy/run';
 
-export const SALE_BLOCKED_MESSAGE = "Couldn't verify this sale right now. Please try again later.";
+export { SALE_BLOCKED_MESSAGE };
 
 export type SaleCheck =
   | { readonly kind: 'verified' }

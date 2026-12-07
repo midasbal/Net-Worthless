@@ -71,7 +71,7 @@ export function createRpcCall(options: { readonly fetch: Fetch; readonly origin?
 }
 
 /** A caller for one of our GET routes that takes one public key in the query (SPEC A11). */
-export function createLookup(options: { readonly fetch: Fetch; readonly origin?: string; readonly path: '/api/cg/token-info' }): RpcCall {
+export function createLookup(options: { readonly fetch: Fetch; readonly origin?: string; readonly path: '/api/cg/token-info' | '/api/cg/token-pools' | '/api/cg/pool-ohlcv' }): RpcCall {
   return (query) => resultOf(options.fetch, `${options.origin ?? ''}${options.path}?${new URLSearchParams(query as Record<string, string>)}`, { method: 'GET' });
 }
 

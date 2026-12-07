@@ -16,6 +16,8 @@ import type { WalletReading } from '@core/wallet-reading';
 
 import { ReadError, readWallet, type RpcCall } from './account-reader';
 import { checkTransaction, priorityEstimate, readRows, writableOf, type CheckedTransaction } from './plan-check';
+import { RENT_STAYS } from '@core/copy/accounts';
+import { ALREADY_CLOSED, needsSol, PLAN_NOTICE, STOPPED_TEXT } from '@core/copy/run';
 
 export interface LeftOut {
   readonly account: string;
@@ -56,13 +58,7 @@ export interface GateOptions {
   readonly onStage?: (stage: 'planning' | 'simulating') => void;
 }
 
-const STOPPED: Record<StopCause, string> = {
-  'kept-failing': 'The wallet kept changing, or the network kept refusing, so nothing was prepared. Read the wallet again in a moment.',
-  mismatch: 'A simulated transaction did not do exactly what was planned, so nothing is offered for signing.',
-  unexpected: 'The network answered in a way this app does not expect, so nothing is offered for signing.',
-  network: 'The network could not be reached. Try again in a moment.',
-};
-const BOOTSTRAP_NOTICE = 'This wallet has little SOL, so one transaction goes first. The rent it returns pays for the rest, which are prepared after it confirms.';
+const STOPPED: Record<StopCause, string> = STOPPED_TEXT;
 
 const TRANSIENT_API: ReadonlySet<string> = new Set(['rate_limited', 'upstream_unavailable', 'upstream_timeout']);
 /** JSON-RPC codes for a node that is behind: unhealthy, and "minimum context slot not reached". */
@@ -94,9 +90,9 @@ interface Blamed {
 /** What the new read says about a blamed account, if it explains the failure; else what the error said. */
 function reasonFor(blamed: Blamed, reading: WalletReading | null): string {
   const account = reading?.accounts.find((a) => a.address === blamed.account);
-  if (reading !== null && account === undefined) return 'It was already closed.';
+  if (reading !== null && account === undefined) return ALREADY_CLOSED;
   const analysis = account ? analyzeAccount(account) : null;
-  return analysis && (analysis.closability.kind === 'blocked' || analysis.closability.kind === 'keep') ? analysis.explanation : `${refusalSentence(blamed.code)} Its rent stays in the account.`;
+  return analysis && (analysis.closability.kind === 'blocked' || analysis.closability.kind === 'keep') ? analysis.explanation : `${refusalSentence(blamed.code)} ${RENT_STAYS}`;
 }
 
 export async function prepareNextWave(owner: string, deps: GateDeps, options: GateOptions = {}): Promise<GateResult> {
@@ -131,7 +127,7 @@ export async function prepareNextWave(owner: string, deps: GateDeps, options: Ga
       if (rentMinimum === null || balance === undefined) return stop('unexpected', 'the rent or the balance could not be read');
       const funds = fundingFor(wave, balance, rentMinimum);
       if (funds.kind === 'needs-sol') {
-        const explanation = `Add at least ${sol(funds.shortfallLamports)} SOL to this wallet. The first transaction costs ${sol(funds.feeLamports)} SOL, and the network requires a wallet that pays a fee to keep at least ${sol(funds.rentMinimumLamports)} SOL. The rent you get back covers everything after that.`;
+        const explanation = needsSol(sol(funds.shortfallLamports), sol(funds.feeLamports), sol(funds.rentMinimumLamports));
         return { kind: 'needs-sol', shortfallLamports: funds.shortfallLamports, explanation, ...common() };
       }
 
@@ -146,7 +142,7 @@ export async function prepareNextWave(owner: string, deps: GateDeps, options: Ga
         const after = checked[0]?.walletAfter ?? 0n;
         if (!plan.waves.flat().every((t) => covers(after, t.maxFeeLamports, rentMinimum))) return stop('unexpected', 'the first transaction would not pay for the rest');
         const slower = funds.transaction.microLamportsPerUnit === 0n && funds.transaction.slower;
-        return { kind: 'ready', plan, wave: checked, bootstrap: true, notices: [BOOTSTRAP_NOTICE, ...(slower ? ['The first transaction carries no priority fee and may take longer to land.'] : plan.notices)], ...common() };
+        return { kind: 'ready', plan, wave: checked, bootstrap: true, notices: [PLAN_NOTICE.bootstrap, ...(slower ? [PLAN_NOTICE.firstWithoutPriority] : plan.notices)], ...common() };
       }
 
       for (const { transaction, failure } of failed) {

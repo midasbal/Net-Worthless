@@ -9,6 +9,7 @@ import { add, div, floorTo, fromBaseUnits, fromInteger, isZero, lt, mul, parseDe
 import { effectiveQuote, lamportsUsd, movableAccounts, notQuotable, saleNotHere } from './sellable';
 import type { UntrustedText } from './untrusted-text';
 import type { WalletReading } from './wallet-reading';
+import { NO_TOTAL } from './copy/app';
 
 export interface AggregateInput {
   /** The wallet as read from the chain; null when it could not be read. A truncated read makes every total incomplete. */
@@ -112,13 +113,6 @@ export interface Valuation {
   readonly gap: Gap | null;
 }
 
-const WHY = {
-  rpc: 'The wallet could not be read.',
-  coingecko: 'CoinGecko is unavailable.',
-  sol: 'The SOL price could not be read.',
-  jupiter: 'Jupiter could not be reached.',
-} as const;
-
 const GAP_FLOOR = parseDecimal(THRESHOLDS.dustUsd);
 const IMPACT_AT = parseDecimal(String(-PRICE_IMPACT_CONFIRM_BPS / 10_000));
 const DAY_SECONDS = 86_400;
@@ -145,8 +139,8 @@ function marksOf(facts: GapRow['facts'], listedUsd: Decimal, nowMs: number): Gap
 }
 
 const NOTHING: Valuation = {
-  listed: { usd: null, count: 0, complete: false, why: WHY.rpc },
-  couldSell: { usd: null, lamports: 0n, count: 0, beyondListedUsd: null, notOfferedHere: { count: 0, usd: null }, approximate: 0, quotedBetween: null, complete: false, why: WHY.rpc },
+  listed: { usd: null, count: 0, complete: false, why: NO_TOTAL.rpc },
+  couldSell: { usd: null, lamports: 0n, count: 0, beyondListedUsd: null, notOfferedHere: { count: 0, usd: null }, approximate: 0, quotedBetween: null, complete: false, why: NO_TOTAL.rpc },
   cannotSell: { usd: null, count: 0, complete: false },
   smallerSales: { count: 0, listedUsd: ZERO },
   oldPrices: { usd: ZERO, count: 0, ranked: [], largest: null },
@@ -244,7 +238,7 @@ export function aggregate(input: AggregateInput): Valuation {
         unknown = add(unknown, movableListed);
         break;
       case 'skipped':
-        if (quote.reason === 'cannot-move' || quote.reason === 'non-transferable') outcome = 'cannot-move';
+        if (quote.reason === 'cannot-move') outcome = 'cannot-move';
         else {
           if (quote.reason === 'dust') note(dust, movableListed);
           if (quote.reason === 'zero-reserve') note(emptyPool, movableListed);
@@ -284,7 +278,7 @@ export function aggregate(input: AggregateInput): Valuation {
     .sort((a, b) => b.usd.cmp(a.usd));
 
   return {
-    listed: { usd: nothingKnown ? null : listed, count: listedCount, complete: coingecko === 'ok' && wholeWallet, why: nothingKnown ? WHY.coingecko : null },
+    listed: { usd: nothingKnown ? null : listed, count: listedCount, complete: coingecko === 'ok' && wholeWallet, why: nothingKnown ? NO_TOTAL.coingecko : null },
     couldSell: {
       usd: noAnswer ? null : inSol(lamports),
       lamports,
@@ -294,7 +288,7 @@ export function aggregate(input: AggregateInput): Valuation {
       approximate,
       quotedBetween: times.length > 0 ? [Math.min(...times), Math.max(...times)] : null,
       complete,
-      why: noAnswer ? WHY.jupiter : solUsd ? null : WHY.sol,
+      why: noAnswer ? NO_TOTAL.jupiter : solUsd ? null : NO_TOTAL.sol,
     },
     cannotSell: { usd: nothingKnown ? null : cannot.listedUsd, count: cannot.count, complete: complete && coingecko === 'ok' },
     smallerSales: smaller,

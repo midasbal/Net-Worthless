@@ -5,18 +5,17 @@ import 'server-only';
 
 import { isMint } from '@core/address';
 import { classifyCoinGeckoResponse, createBreaker, type Breaker } from '@core/breaker';
-import { MARKET_RECORD, MINT_LIST_MAX, UPSTREAM } from '@core/constants';
+import { MINT_LIST_MAX, UPSTREAM } from '@core/constants';
 import { backoffMs, createSingleFlight, createTokenBucket, withRetry } from '@core/flow';
 import type { UpstreamIo } from '@core/io';
 import { UpstreamError } from '@core/upstream-error';
 
-import { ohlcvSchema, solPriceSchema, tokenInfoSchema, tokenPoolsSchema, tokensMultiSchemaFor, type Candle } from './coingecko-schemas';
+import { ohlcvSchema, solPriceSchema, tokenInfoSchema, tokenPoolsSchema, tokensMultiSchemaFor } from './coingecko-schemas';
 import { parseJson, retryAfterMs, sendOnce } from '@core/http';
 
 const UPSTREAM_NAME = 'coingecko';
 const MAX_BYTES = 6_000_000;
 const MULTI_MAX = MINT_LIST_MAX.tokensMulti;
-const DAY_SECONDS = 86_400;
 const POOL_SORT = 'h24_volume_usd_liquidity_desc';
 
 export interface CoinGeckoOptions {
@@ -29,14 +28,6 @@ export interface CoinGeckoOptions {
 }
 
 type Schema<T> = { safeParse: (input: unknown) => { success: true; data: T } | { success: false } };
-
-export interface OhlcvHistory {
-  /** Newest first, one candle per timestamp (the boundary duplicate of each page is removed). */
-  readonly candles: readonly Candle[];
-  readonly pages: number;
-  /** True when the page cap was hit before the pool's first day: the first day is "or earlier". */
-  readonly truncated: boolean;
-}
 
 export function createCoinGeckoClient(options: CoinGeckoOptions) {
   const { io, apiKey } = options;
@@ -155,28 +146,6 @@ export function createCoinGeckoClient(options: CoinGeckoOptions) {
     },
     /** One page of day candles (newest first, about six months). `beforeTimestamp` is inclusive. */
     poolOhlcvPage,
-    /**
-     * The paging algorithm of SPEC 4.3: page 0, then `before_timestamp` = the oldest candle (inclusive, so each page repeats
-     * one candle, removed here), stopping at the pool's creation day plus one day, at an empty page, or at `maxPages`.
-     */
-    async poolOhlcvHistory(pool: string, mint: string, createdAtSeconds: number | null, maxPages: number = MARKET_RECORD.maxPagesPerPool): Promise<OhlcvHistory> {
-      const byTimestamp = new Map<number, Candle>();
-      let before: number | undefined;
-      let pages = 0;
-      let truncated = false;
-      while (pages < maxPages) {
-        const page = await poolOhlcvPage(pool, mint, before);
-        pages += 1;
-        for (const candle of page) if (!byTimestamp.has(candle.timestamp)) byTimestamp.set(candle.timestamp, candle);
-        if (page.length === 0) break;
-        const oldest = Math.min(...page.map((c) => c.timestamp));
-        if (createdAtSeconds !== null && oldest <= createdAtSeconds + DAY_SECONDS) break;
-        if (oldest === before) break; // the page added nothing: a safeguard against looping
-        before = oldest;
-        if (pages === maxPages) truncated = true;
-      }
-      return { candles: [...byTimestamp.values()].sort((a, b) => b.timestamp - a.timestamp), pages, truncated };
-    },
     /** SOL in USD (a JSON double, flagged). Also the breaker's probe. */
     solPrice: async () => call('/simple/price', { ids: 'solana', vs_currencies: 'usd' }, solPriceSchema),
     /** What the circuit breaker currently says (for the degraded-mode banner, R5.3). */

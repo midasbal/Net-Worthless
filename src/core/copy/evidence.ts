@@ -49,8 +49,5 @@ export const RISK_LABEL = 'Risk facts';
 export const COLLECTIBLE_ROW = 'Collectible: not valued here (this app checks token markets, not NFT marketplaces) and never burned';
 export const COLLECTIBLE_GROUP = 'Collectibles, not valued here';
 
-/** On a Blocked row: what can still be done. */
-export const BLOCKED_NOTE = {
-  burnPossible: 'It cannot be sold or moved. Burning it is possible if the burn check finds no market for it.',
-  burnNever: 'It cannot be sold or moved, and this app does not burn it.',
-} as const;
+/** On a Blocked row that is not a non-transferable one, which has its own sentence (`KEEP_TEXT.nonTransferable`). */
+export const BLOCKED_NOTE = 'It cannot be sold or moved, and this app does not burn it.';

@@ -8,6 +8,7 @@ import { isAddress } from '@core/address';
 import { checkSignedAgainstPrepared, decodeTransaction, DecodeError, signatureProblem, SolanaSignTransaction, type ChainLookupTables, type Purpose, type SolanaSignTransactionFeature, type SolanaSignTransactionInput } from '@core/solana';
 import { sanitizeUntrusted, type UntrustedText } from '@core/untrusted-text';
 import type { OwnerKind } from '@core/wallet-reading';
+import { MAY_NOT_ACT, SIGN_REFUSED, WALLET_PROBLEM } from '@core/copy/wallet';
 
 export interface WalletRegistry {
   get(): readonly Wallet[];
@@ -66,19 +67,8 @@ export type SignResult =
   /** Nothing of the batch is kept. `details` are our own codes. */
   | { readonly kind: 'refused'; readonly reason: SignRefusal; readonly explanation: string; readonly details: readonly string[] };
 
-const PROBLEM: Record<Problem, string> = {
-  'no-account': 'This wallet shared no Solana account.',
-  'wrong-chain': 'This wallet account is not on Solana mainnet, and this app works on mainnet only.',
-  'cannot-sign': 'This wallet cannot sign the kind of transaction this app builds.',
-};
-const REFUSED: Record<SignRefusal, string> = {
-  'not-allowed': 'This wallet cannot act on the address you are looking at.',
-  declined: 'You declined in your wallet. Nothing was sent.',
-  'wallet-failed': 'Your wallet could not sign. Nothing was sent.',
-  changed: 'Your wallet changed the transaction in a way this app does not accept. Nothing was sent.',
-  'bad-signature': 'The signature that came back is not valid for this wallet. Nothing was sent.',
-  'account-changed': 'The wallet or account changed while it was signing, so what came back was discarded. Nothing was sent.',
-};
+const PROBLEM: Record<Problem, string> = WALLET_PROBLEM;
+const REFUSED: Record<SignRefusal, string> = SIGN_REFUSED;
 
 type SignFeature = SolanaSignTransactionFeature[typeof SolanaSignTransaction];
 const feature = <T>(wallet: Wallet, name: string): T | undefined => (wallet.features as Readonly<Record<string, unknown>>)[name] as T | undefined;
@@ -178,10 +168,10 @@ export function createWalletSession(registry: WalletRegistry): WalletSession {
 
   function mayAct(viewed: ViewedWallet): Permission {
     const no = (reason: Exclude<Permission, { allowed: true }>['reason'], explanation: string): Permission => ({ allowed: false, reason, explanation });
-    if (viewed.ownerKind === 'program-owned') return no('program-owned', 'This address is controlled by a program, not a key, so it cannot sign here. It is shown read-only.');
+    if (viewed.ownerKind === 'program-owned') return no('program-owned', MAY_NOT_ACT.programOwned);
     if (state.status === 'unusable') return no('unusable', state.explanation);
-    if (state.status !== 'connected') return no('not-connected', 'Connect the wallet you are looking at to act on it.');
-    if (state.address !== viewed.address) return no('another-address', 'The connected wallet is a different address from the one on screen. Switch accounts in your wallet, or view the connected address.');
+    if (state.status !== 'connected') return no('not-connected', MAY_NOT_ACT.notConnected);
+    if (state.address !== viewed.address) return no('another-address', MAY_NOT_ACT.anotherAddress);
     return { allowed: true };
   }
 

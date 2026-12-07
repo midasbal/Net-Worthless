@@ -1,0 +1,22 @@
+// The fixed messages of our own routes' errors. check:copy reads this folder.
+export const API_MESSAGE = {
+  method_not_allowed: 'This route does not accept that method.',
+  rpc_method_not_allowed: 'That network method is not available here.',
+  query_not_allowed: 'This route takes no query string.',
+  cross_origin: 'Requests from other sites are not accepted.',
+  rate_limited: 'Too many requests. Please slow down.',
+  unsupported_media_type: 'The request must be JSON.',
+  payload_too_large: 'The request is too large.',
+  bad_request: 'The request is not valid.',
+  not_found: 'Not found.',
+  coingecko_unavailable: 'CoinGecko data is unavailable right now.',
+  upstream_unavailable: 'A service we depend on is unavailable right now.',
+  upstream_timeout: 'A service we depend on took too long.',
+  upstream_malformed: 'A service we depend on sent an answer we cannot use.',
+  upstream_rejected: 'A service we depend on refused the request.',
+  rpc_error: 'The network refused the request.',
+  rejected: 'This transaction is not one this app relays.',
+  no_quote: 'There is no quote for this token.',
+  simulation_failed: 'The simulation of this transaction failed.',
+  internal: 'Something went wrong.',
+} as const;

@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { API } from '@core/constants';
 import type { Clock } from '@core/io';
 import { UpstreamError } from '@core/upstream-error';
+import { API_MESSAGE } from '@core/copy/api';
 
 export type ApiErrorCode =
   | 'method_not_allowed'
@@ -54,27 +55,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   internal: 500,
 };
 
-const MESSAGE: Record<ApiErrorCode, string> = {
-  method_not_allowed: 'This route does not accept that method.',
-  rpc_method_not_allowed: 'That network method is not available here.',
-  query_not_allowed: 'This route takes no query string.',
-  cross_origin: 'Requests from other sites are not accepted.',
-  rate_limited: 'Too many requests. Please slow down.',
-  unsupported_media_type: 'The request must be JSON.',
-  payload_too_large: 'The request is too large.',
-  bad_request: 'The request is not valid.',
-  not_found: 'Not found.',
-  coingecko_unavailable: 'CoinGecko data is unavailable right now.',
-  upstream_unavailable: 'A service we depend on is unavailable right now.',
-  upstream_timeout: 'A service we depend on took too long.',
-  upstream_malformed: 'A service we depend on sent an answer we cannot use.',
-  upstream_rejected: 'A service we depend on refused the request.',
-  rpc_error: 'The network refused the request.',
-  rejected: 'This transaction is not one this app relays.',
-  no_quote: 'There is no quote for this token.',
-  simulation_failed: 'The simulation of this transaction failed.',
-  internal: 'Something went wrong.',
-};
+const MESSAGE: Record<ApiErrorCode, string> = API_MESSAGE;
 
 /** A failure with a code and, optionally, fixed machine-readable details (never free text). */
 export class ApiError extends Error {
@@ -309,7 +290,7 @@ export interface RouteSpec<Input> {
   readonly queryParams?: readonly string[];
   readonly input: z.ZodType<Input>;
   /** `Cache-Control` of a success (a function of the result, so an answer that is only partly readable is never cached). */
-  readonly cache: string | ((result: unknown) => string);
+  readonly cache: string | ((result: unknown, input: Input) => string);
   readonly run: (input: Input) => Promise<unknown>;
 }
 
@@ -344,7 +325,7 @@ export function createRoute<Input>(deps: RouteDeps, spec: RouteSpec<Input>): (re
       const parsed = spec.input.safeParse(raw);
       if (!parsed.success) throw new ApiError('bad_request');
       const result = await spec.run(parsed.data);
-      response = jsonResponse(200, { result }, typeof spec.cache === 'function' ? spec.cache(result) : spec.cache);
+      response = jsonResponse(200, { result }, typeof spec.cache === 'function' ? spec.cache(result, parsed.data) : spec.cache);
     } catch (error) {
       const failure = apiErrorFrom(error);
       code = failure.code;

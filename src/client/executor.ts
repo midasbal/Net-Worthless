@@ -19,6 +19,7 @@ import { readRows } from './plan-check';
 import { readReceipt } from './receipt-reader';
 import { prepareNextWave, withRetries, type GateDeps, type LeftOut } from './simulation-gate';
 import type { ViewedWallet, WalletSession } from './wallet/session';
+import { OUTCOME_TEXT, RUN_TEXT } from '@core/copy/run';
 
 export type RunStage = 'idle' | 'planning' | 'simulating' | 'awaiting-signature' | 'sending' | 'confirming' | 'done' | 'partial' | 'failed';
 
@@ -87,21 +88,7 @@ export interface TabLocks {
   tryHold<T>(name: string, work: () => Promise<T>, busy: () => Promise<T>): Promise<T>;
 }
 
-const SAID: Record<Exclude<Outcome, 'failed' | 'not-signed'>, string> = {
-  confirmed: 'Confirmed.',
-  expired: 'It did not land before its time ran out, so nothing in it happened and no fee was charged.',
-  refused: 'It was refused before it reached the network, so nothing happened.',
-  unresolved: 'It could not be checked. It may still have landed: look again before doing anything else with these accounts.',
-  held: 'An earlier transaction for this may still land, so it is not offered again yet.',
-};
-const HELD_REASON = 'An earlier transaction for it may still land.';
-const NOT_RECORDED = 'This browser could not keep a record of the sale, so it was not sent.';
-const NO_NETWORK = 'The network could not be reached. Nothing more was asked of your wallet.';
-/** Ends every run that did not finish (provisional copy). */
-const SIGN_AGAIN = 'To continue, start again: your wallet will ask you to sign again.';
-const SALE_ELSEWHERE = 'A sale is already in progress in another tab of this browser.';
-const LESS_THAN_SALE = 'The wallet now holds less of this token than the sale is for, so it was not offered. Read the wallet again.';
-const NOT_SENT_UNCHECKED = 'It was signed but not sent: the network could not be reached to check how long it stays valid.';
+const SAID: Record<Exclude<Outcome, 'failed' | 'not-signed'>, string> = OUTCOME_TEXT;
 /** Answers of our relay that mean it passed nothing on. */
 const NOT_FORWARDED: ReadonlySet<string> = new Set(['rejected', 'bad_request', 'payload_too_large', 'unsupported_media_type', 'method_not_allowed', 'cross_origin', 'not_found', 'query_not_allowed']);
 /** The preflight's code in a JSON-RPC answer: the node did not forward the transaction. */
@@ -154,8 +141,8 @@ const unsent = (job: Job, outcome: 'held' | 'not-signed' | 'refused', explanatio
 function failureText(error: unknown, instructions: readonly DecodedInstruction[]): string {
   // Indices are those of what was SIGNED: a wallet's assertions may come before our instructions.
   const blame = blameOf(error, instructions);
-  const why = failedInstruction(error, instructions)?.programId === LIGHTHOUSE.programId ? 'A safety check your wallet added stopped it. ' : blame.kind === 'accounts' ? `${refusalSentence(blame.code)} ` : '';
-  return `The network ran it and it failed. ${why}Nothing in it happened, and its fee was charged.`;
+  const why = failedInstruction(error, instructions)?.programId === LIGHTHOUSE.programId ? RUN_TEXT.walletGuardStopped : blame.kind === 'accounts' ? `${refusalSentence(blame.code)} ` : '';
+  return RUN_TEXT.ranAndFailed(why);
 }
 
 export function createExecutor(deps: ExecutorDeps) {
@@ -324,10 +311,10 @@ export function createExecutor(deps: ExecutorDeps) {
       const row = (await readRows(rpc, [sale.account])).get(sale.account);
       const state = row ? accountStateFromRaw({ address: sale.account, lamports: 0n, owner: row.owner, data: fromBase64(row.data[0]), decodeAddress: base58Of32Bytes }) : null;
       const token = state?.token;
-      return token && token.mint === sale.mint && token.owner === owner && token.amount >= sale.rawAmount ? null : LESS_THAN_SALE;
+      return token && token.mint === sale.mint && token.owner === owner && token.amount >= sale.rawAmount ? null : RUN_TEXT.lessThanSale;
     } catch (error) {
       if (!(error instanceof ReadError)) throw error;
-      return NO_NETWORK;
+      return RUN_TEXT.noNetwork;
     }
   }
 
@@ -335,7 +322,7 @@ export function createExecutor(deps: ExecutorDeps) {
   async function submitJobs(viewed: ViewedWallet, jobs: readonly Job[], planned: readonly string[]): Promise<TransactionReport[]> {
     const go = () => signAndSettle(viewed, jobs, planned);
     const selling = jobs.some((j) => j.sale);
-    const reports = await (selling && deps.tabLocks ? deps.tabLocks.tryHold(`net-worthless.sale.${viewed.address}`, go, async () => jobs.map((j) => unsent(j, 'held', SALE_ELSEWHERE))) : go());
+    const reports = await (selling && deps.tabLocks ? deps.tabLocks.tryHold(`net-worthless.sale.${viewed.address}`, go, async () => jobs.map((j) => unsent(j, 'held', RUN_TEXT.saleElsewhere))) : go());
     remember(viewed.address, reports, planned);
     return reports;
   }
@@ -372,7 +359,7 @@ export function createExecutor(deps: ExecutorDeps) {
       recent = parse(blockhashAnswer, await rpc({ method: 'getLatestBlockhash' })).value;
     } catch (error) {
       if (!(error instanceof ReadError)) throw error;
-      return giveBack('not-signed', NO_NETWORK);
+      return giveBack('not-signed', RUN_TEXT.noNetwork);
     }
     const prepared = free.map((job) => job.prepare(recent));
     set({ stage: 'awaiting-signature' });
@@ -387,7 +374,7 @@ export function createExecutor(deps: ExecutorDeps) {
         heightAfterSigning = await blockHeight();
       } catch (error) {
         if (!(error instanceof ReadError)) throw error;
-        return giveBack('refused', NOT_SENT_UNCHECKED);
+        return giveBack('refused', RUN_TEXT.notSentUnchecked);
       }
     }
     // Looked at again now: another tab may have signed over the same accounts while the wallet was open.
@@ -415,7 +402,7 @@ export function createExecutor(deps: ExecutorDeps) {
     // Written before the first send: a reload or a closed tab must still know what is out.
     const recorded = ledger.hold(owner, items.map((x) => x.item.pending), planned);
     const sending = items.filter(({ job }) => recorded || job.purpose !== 'swap');
-    for (const { job } of items) if (!recorded && job.purpose === 'swap') reports.set(job, unsent(job, 'refused', NOT_RECORDED));
+    for (const { job } of items) if (!recorded && job.purpose === 'swap') reports.set(job, unsent(job, 'refused', RUN_TEXT.notRecorded));
     set({ stage: 'sending' });
     await settle(
       owner,
@@ -439,7 +426,7 @@ export function createExecutor(deps: ExecutorDeps) {
   const finished = (owner: string, stage: RunReport['stage'], transactions: readonly TransactionReport[], leftOut: readonly LeftOut[], why: string): RunReport => {
     historyOf(owner).leftOut = leftOut;
     set({ stage, transactions });
-    return { stage, transactions, leftOut, explanation: stage === 'done' ? why : `${why} ${SIGN_AGAIN}` };
+    return { stage, transactions, leftOut, explanation: stage === 'done' ? why : `${why} ${RUN_TEXT.signAgain}` };
   };
 
   async function run(viewed: ViewedWallet, burns: readonly GateApproved[]): Promise<RunReport> {
@@ -460,7 +447,7 @@ export function createExecutor(deps: ExecutorDeps) {
         const gate = await prepareNextWave(owner, deps, {
           burns,
           // What this run has closed stays out even if a node that is behind still lists it.
-          leftOut: [...leftOut.filter((l) => l.reason !== HELD_REASON), ...held.map((account) => ({ account, reason: HELD_REASON })), ...[...closedHere].map((account) => ({ account, reason: SAID.confirmed }))],
+          leftOut: [...leftOut.filter((l) => l.reason !== RUN_TEXT.heldReason), ...held.map((account) => ({ account, reason: RUN_TEXT.heldReason })), ...[...closedHere].map((account) => ({ account, reason: SAID.confirmed }))],
           rebuildsAllowed: Math.max(0, BATCH.maxReplansPerRun - rebuilds),
           onStage: (stage) => set({ stage }),
         });
@@ -468,8 +455,8 @@ export function createExecutor(deps: ExecutorDeps) {
         leftOut = [...new Map(gate.leftOut.filter((l) => !closedHere.has(l.account)).map((l) => [l.account, l])).values()];
         if (gate.kind === 'nothing-to-do') {
           return held.length > 0
-            ? stopAt('Some accounts are waiting for an earlier transaction that may still land. Look again in a few minutes.')
-            : finished(owner, 'done', done, leftOut, done.length > 0 ? 'Done.' : 'There is nothing to take back here.');
+            ? stopAt(RUN_TEXT.waitingOnEarlier)
+            : finished(owner, 'done', done, leftOut, done.length > 0 ? RUN_TEXT.done : RUN_TEXT.nothingToDo);
         }
         if (gate.kind !== 'ready') return stopAt(gate.explanation);
 
@@ -486,12 +473,12 @@ export function createExecutor(deps: ExecutorDeps) {
         const trouble = reports.find((r) => r.outcome === 'unresolved') ?? reports.find((r) => r.outcome !== 'confirmed');
         if (trouble) {
           const own = trouble.outcome === 'not-signed' || trouble.outcome === 'unresolved' || trouble.outcome === 'held';
-          return stopAt(own ? trouble.explanation : 'Part of it did not go through.');
+          return stopAt(own ? trouble.explanation : RUN_TEXT.partial);
         }
       }
     } catch (error) {
       if (!(error instanceof ReadError)) throw error;
-      return stopAt(NO_NETWORK);
+      return stopAt(RUN_TEXT.noNetwork);
     } finally {
       ledger.tidy(owner);
     }
@@ -533,8 +520,8 @@ export function createExecutor(deps: ExecutorDeps) {
           const counts = resumeCounts(before.planned, new Set(reading.accounts.map((a) => a.address as string)));
           set({ transactions });
           ledger.tidy(owner);
-          const said = `You've already closed ${counts.closed} accounts; ${counts.remaining} remain.`;
-          return { ...counts, transactions, explanation: counts.remaining > 0 ? `${said} ${SIGN_AGAIN}` : said };
+          const said = RUN_TEXT.alreadyClosed(counts.closed, counts.remaining);
+          return { ...counts, transactions, explanation: counts.remaining > 0 ? `${said} ${RUN_TEXT.signAgain}` : said };
         } finally {
           set({ stage: 'idle' });
         }
