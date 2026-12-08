@@ -38,6 +38,22 @@ export const fallbackView = (state: CoinGeckoState) => ({
   attribution: { coingecko: state.unavailable ? null : ATTRIBUTION.coingecko, jupiter: ATTRIBUTION.jupiter },
 });
 
+export interface SolRate {
+  readonly usd: Decimal;
+  readonly source: 'coingecko' | 'jupiter';
+}
+
+/**
+ * The SOL price behind every dollar figure of a sale value (SPEC 5): CoinGecko's `/simple/price` (`enrichment.solPrice`), and
+ * Jupiter's only in fallback. Never the onchain wrapped-SOL row, which lags it (FB-37). Null when the chosen source has none:
+ * nothing stands in, and the totals say the SOL price could not be read.
+ */
+export function solRate(state: CoinGeckoState, from: { readonly coingeckoSimple: Decimal | null; readonly jupiter: Decimal | null }): SolRate | null {
+  const source = state.unavailable ? 'jupiter' : 'coingecko';
+  const usd = source === 'jupiter' ? from.jupiter : from.coingeckoSimple;
+  return usd ? { usd, source } : null;
+}
+
 /** The CoinGecko data a screen may show. */
 export const shownReadings = (readings: ReadonlyMap<string, MarketReading>, state: CoinGeckoState): ReadonlyMap<string, MarketReading> => (state.unavailable ? new Map() : readings);
 

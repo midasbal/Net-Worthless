@@ -9,9 +9,9 @@ import { createJupiterPriceClient } from '@client/jupiter-price';
 import { createMarketRecords } from '@client/market-record';
 import { aggregate } from '@core/aggregate';
 import type { Mint } from '@core/address';
-import { ATTRIBUTION, HACKATHON_KEY_ENDS_AT_MS, UPSTREAM } from '@core/constants';
+import { ATTRIBUTION, HACKATHON_KEY_ENDS_AT_MS, PRICING, UPSTREAM } from '@core/constants';
 import { FALLBACK_TEXT } from '@core/copy/fallback';
-import { createCoinGeckoStatus, fallbackView, jupiterValues, shownReadings } from '@core/fallback';
+import { createCoinGeckoStatus, fallbackView, jupiterValues, shownReadings, solRate } from '@core/fallback';
 import type { Fetch } from '@core/io';
 import { holdingsOf, UNCHECKED, valueHolding } from '@core/market';
 import { parseDecimal } from '@core/money';
@@ -169,6 +169,44 @@ describe('the manual override is the deployment’s, never a request’s', () =>
     expect(header.status).toBe(503);
     expect((await jsonOf(await routes.health(request('GET', '/api/health')))).result).toMatchObject({ coingecko: 'degraded' });
     expect(upstreamCalls).toHaveLength(0);
+  });
+});
+
+describe('the SOL price behind sale values (SPEC 5, FB-37)', () => {
+  const [simple, onchain, jupiter] = [parseDecimal('60.87'), parseDecimal('59.024000944'), parseDecimal('60.78')];
+  const ok = { unavailable: false, keyEnded: false };
+  const down = { unavailable: true, keyEnded: false };
+  /** A wallet holding one wrapped SOL that the onchain row prices at $59.02. */
+  const wrapped = (solUsd: ReturnType<typeof parseDecimal> | null) => ({
+    reading: { accounts: [{ address: addressFrom(1), mint: SOL_MINT, amount: 1_000_000_000n, decimals: 9, display: null, frozen: false, isNative: true, lamports: 1_002_039_280n, mintExtensions: [], accountExtensions: [], flags: [], condition: { kind: 'holding' } } as never], pages: [] },
+    readings: new Map([[SOL_MINT, { marketData: 'read' as const, fetchedAt: 0, token: { name: 'W' as never, symbol: 'SOL' as never, imageUrl: null, decimals: 9, totalReserveUsd: null, volume24hUsd: null, topPools: [] }, price: { usd: onchain, status: 'current' as const, lastTradeAt: 0 } }]]),
+    quotes: new Map([[SOL_MINT, { kind: 'ok' as const, sellable: 1_000_000_000n as never, quotedOut: 1_000_000_000n as never, priceImpact: null, quotedAt: 0 as never, approximate: false }]]),
+    solUsd, coingeckoUnavailable: false, nowMs: 0,
+  });
+
+  it('is CoinGecko\u2019s /simple/price, and Jupiter\u2019s only in fallback', () => {
+    expect(solRate(ok, { coingeckoSimple: simple, jupiter })).toEqual({ usd: simple, source: 'coingecko' });
+    expect(solRate(down, { coingeckoSimple: simple, jupiter })).toEqual({ usd: jupiter, source: 'jupiter' });
+    expect(aggregate(wrapped(solRate(ok, { coingeckoSimple: simple, jupiter })!.usd)).couldSell.usd?.toFixed()).toBe('60.87');
+  });
+
+  it('with none from the chosen source there are no dollars: neither the other source nor the onchain row stands in', () => {
+    expect(solRate(ok, { coingeckoSimple: null, jupiter })).toBeNull();
+    expect(solRate(down, { coingeckoSimple: simple, jupiter: null })).toBeNull();
+    const none = aggregate(wrapped(null));
+    expect([none.couldSell.usd, none.couldSell.why, none.gap]).toEqual([null, 'The SOL price could not be read.', null]);
+  });
+
+  it('a refresh that fails keeps the earlier /simple/price with its own time; one never read is none', async () => {
+    const down = { now: false };
+    const a = app(() => (down.now ? { status: 503, body: {} } : fixtureStep('coingecko', 'simple-price-sol')));
+    const first = (await a.enrichment.solPrice())!;
+    down.now = true;
+    a.server.t.advance(PRICING.solTtlMs);
+    expect(await a.enrichment.solPrice()).toEqual(first);
+    expect(await app(() => ({ status: 503, body: {} })).enrichment.solPrice()).toBeNull();
+    // No other route was asked for a price to put in its place.
+    expect(a.server.upstreamCalls.every((c) => c.url.includes('/simple/price'))).toBe(true);
   });
 });
 

@@ -32,6 +32,8 @@ interface Held {
   quote: bigint | 'no' | 'part' | 'pending' | 'error';
   /** With 'part': what Jupiter quoted for the part it would take. */
   partLamports?: bigint;
+  /** Jupiter's quoted figure, when a transfer fee makes `quote` (what arrives) less than it. */
+  quotedOut?: bigint;
   old?: boolean;
   pool?: string | null;
   frozen?: boolean;
@@ -62,16 +64,16 @@ function wallet(held: readonly Held[], over: Partial<CardInput> = {}): CardInput
           },
     ]),
   );
-  const quoteOf = (q: Held['quote'], partLamports?: bigint): QuoteResult =>
+  const quoteOf = (q: Held['quote'], partLamports?: bigint, quotedOut?: bigint): QuoteResult =>
     typeof q === 'bigint'
-      ? { kind: 'ok', sellable: q as never, quotedOut: q as never, priceImpact: null, quotedAt: NOW as never, approximate: false }
+      ? { kind: 'ok', sellable: q as never, quotedOut: (quotedOut ?? q) as never, priceImpact: null, quotedAt: NOW as never, approximate: false }
       : q === 'no' || q === 'part'
         ? { kind: 'noQuote', scope: q === 'no' ? 'atAnySize' : 'atFullSize', part: partLamports ? { amount: 1n as never, sellable: partLamports as never } : null, quotedAt: NOW as never }
         : q === 'error'
           ? { kind: 'error', transient: true, code: 'timeout' }
           : { kind: 'pending' };
   return {
-    ...{ reading: { accounts, pages: [] }, readings, quotes: new Map(held.map((h) => [mintOf(h) as string, quoteOf(h.quote, h.partLamports)])), solUsd: parseDecimal(SOL_USD), coingeckoUnavailable: false, nowMs: NOW },
+    ...{ reading: { accounts, pages: [] }, readings, quotes: new Map(held.map((h) => [mintOf(h) as string, quoteOf(h.quote, h.partLamports, h.quotedOut)])), solUsd: parseDecimal(SOL_USD), coingeckoUnavailable: false, nowMs: NOW },
     ...{ owner: OWNER, connected: null, receipt: null, showAddress: false, solPriceSource: 'coingecko' as const },
     ...over,
   };
@@ -155,6 +157,15 @@ describe('which sentence', () => {
     expect(slot(wallet([{ n: 1, usd: '100', quote: 'part', partLamports: 950_000_000n }, fair(2)]))).toBe('S4');
     // A big gap under a tenth does not hide a smaller one that is a story.
     expect(headline(wallet([sells('1000', 9_100_000_000n), { n: 2, symbol: 'SMALL', usd: '20', quote: 10_000_000n }]))?.fields).toMatchObject({ slot: 'S1', symbol: 'SMALL' });
+  });
+
+  it('a transfer-fee token: S1 prints Jupiter\u2019s quote, "Could sell" what would arrive; a gap that is all fee is no headline', () => {
+    // Listed $100; Jupiter quotes $60 and the token's own 10% fee leaves $54 to arrive.
+    const fee = card(wallet([{ n: 1, symbol: 'FEE', usd: '100', quote: 540_000_000n, quotedOut: 600_000_000n }]));
+    expect(fee.headline?.text).toContain('Jupiter quotes $60.00 right now.');
+    expect(fee.figures).toContain('Could sell $54.00');
+    // Quoted at what is listed, half of it kept by the fee: the sentence would show no gap.
+    expect(slot(wallet([{ n: 1, usd: '100', quote: 500_000_000n, quotedOut: 1_000_000_000n }]))).toBe('S4');
   });
 
   it('the figures under the headline never contradict it', () => {

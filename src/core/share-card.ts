@@ -30,6 +30,7 @@ export interface CardInput extends AggregateInput {
 
 /** The typed fields of a slot, as SPEC 8.5 names them: raw figures, formatted only into the sentence. */
 export type SlotFields =
+  /** `saleUsd` is Jupiter's quoted amount, before a token's own transfer fee ("Could sell" is after it); null: refused. */
   | { readonly slot: 'S1'; readonly mint: string; readonly symbol: string; readonly listedUsd: Decimal; readonly reserveUsd: Decimal | null; readonly saleUsd: Decimal | null }
   | { readonly slot: 'S2'; readonly count: number; readonly totalUsd: Decimal }
   | { readonly slot: 'S3'; readonly accounts: number; readonly transactions: number; readonly grossLamports: bigint }
@@ -107,17 +108,26 @@ interface Facts {
   readonly input: CardInput;
 }
 
+/** Jupiter's own figure for a holding that sells, in dollars: what S1's "Jupiter quotes" prints. Null for any other. */
+function quotedUsd(holding: ClassifiedHolding, solUsd: Decimal | null): Decimal | null {
+  return holding.quote.kind === 'ok' && solUsd ? lamportsUsd(holding.quote.quotedOut, solUsd) : null;
+}
+
 /**
  * S1's holding: the first by SPEC 8.5's rule (the totals' rows are already in its order) whose gap is a story, with an evidence
  * fact, that sells, or that was refused at any size and is the only one so refused (two or more are S2's). One that sells only in
- * parts is S5's, so S1's "no quote for it" is never said of it; a frozen or paused one was never asked.
+ * parts is S5's, so S1's "no quote for it" is never said of it; a frozen or paused one was never asked. The story must also show
+ * in the two figures the sentence prints: a gap that is all transfer fee is not one Jupiter's quote tells.
  */
-function largestGap({ valuation, holdings, input }: Facts, oneRefused: boolean): GapRow | undefined {
-  return valuation.gap?.rows.find((row) => {
-    if (!(row.outcome === 'sells' || (row.outcome === 'no-quote' && oneRefused)) || !isStory(row.gapUsd, row.listedUsd)) return false;
+function largestGap({ valuation, holdings, input }: Facts, oneRefused: boolean): { readonly row: GapRow; readonly saleUsd: Decimal | null } | undefined {
+  for (const row of valuation.gap?.rows ?? []) {
+    if (!(row.outcome === 'sells' || (row.outcome === 'no-quote' && oneRefused)) || !isStory(row.gapUsd, row.listedUsd)) continue;
     const holding = holdings.find((h) => h.mint === row.mint);
-    return holding !== undefined && evidenceFor({ holding, solUsd: input.solUsd, info: undefined, nowMs: input.nowMs }).line.length > 0;
-  });
+    if (!holding || evidenceFor({ holding, solUsd: input.solUsd, info: undefined, nowMs: input.nowMs }).line.length === 0) continue;
+    const saleUsd = row.outcome === 'sells' ? quotedUsd(holding, input.solUsd) : null;
+    if (saleUsd === null || isStory(sub(row.listedUsd, saleUsd), row.listedUsd)) return { row, saleUsd };
+  }
+  return undefined;
 }
 
 /** Holdings CoinGecko lists at a current price that Jupiter really refused, at any size or only at the whole amount. */
@@ -140,7 +150,7 @@ function headlineFields(facts: Facts): SlotFields | null {
   const { valuation, holdings, input } = facts;
   const unsellable = refused(holdings, 'atAnySize');
   const smaller = refused(holdings, 'atFullSize');
-  const row = largestGap(facts, unsellable.length === 1);
+  const one = largestGap(facts, unsellable.length === 1);
   // In the order a tie is settled.
   const stories: { readonly gap: Decimal; readonly fields: SlotFields }[] = [];
   if (unsellable.length >= 2) {
@@ -150,11 +160,11 @@ function headlineFields(facts: Facts): SlotFields | null {
   if (smaller.length > 0) {
     const listedUsd = sum(smaller.map((s) => s.listed));
     const gap = sum(smaller.map((s) => gapBeyondPart(s, input.solUsd)));
-    const one = smaller.length === 1 ? smaller[0]!.mint : null;
-    if (isStory(gap, listedUsd)) stories.push({ gap, fields: { slot: 'S5', count: smaller.length, listedUsd, mint: one, symbol: one ? cardSymbol(one, holdings) : null } });
+    const mint = smaller.length === 1 ? smaller[0]!.mint : null;
+    if (isStory(gap, listedUsd)) stories.push({ gap, fields: { slot: 'S5', count: smaller.length, listedUsd, mint, symbol: mint ? cardSymbol(mint, holdings) : null } });
   }
-  if (row) {
-    const saleUsd = row.outcome === 'sells' ? row.sellableUsd : null;
+  if (one) {
+    const { row, saleUsd } = one;
     stories.push({ gap: row.gapUsd, fields: { slot: 'S1', mint: row.mint, symbol: cardSymbol(row.mint, holdings), listedUsd: row.listedUsd, reserveUsd: row.facts.poolMoneyUsd, saleUsd } });
   }
   const biggest = stories.reduce<(typeof stories)[number] | null>((top, s) => (!top || s.gap.gt(top.gap) ? s : top), null);
