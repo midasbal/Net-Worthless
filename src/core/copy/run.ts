@@ -62,6 +62,19 @@ export const RECEIPT_TEXT = {
   overruledConfirmed: "The network's record shows it did go through.",
   overruledFailed: "The network's record shows it ran and failed. Nothing in it happened, and its fee was charged.",
   notReached: 'The run stopped before it got to this one.',
+  stillThere: 'It is still there. Read the wallet again to see whether it can be closed.',
+  notSigned: 'It was never signed, so nothing happened.',
+  figuresNotRead: 'The network says it went through, but its record could not be read yet, so none of its figures are counted.',
+  failedNotRead: 'The network says it ran and failed, but its record could not be read yet.',
+  /** The one line over the receipt. Only the first says everything went through. */
+  headline: {
+    complete: 'Everything planned went through.',
+    partial: 'Only part of this went through. What did not is listed below.',
+    nothing: 'Nothing went through.',
+    unknown: 'Not everything could be checked, so this receipt is not finished. Read it again in a moment.',
+  },
+  gross: 'Gross returned: the SOL held by the accounts that were closed, as the network recorded it.',
+  net: "Net change: how much the wallet's SOL changed over these transactions, fees included, and anything a sale paid.",
   unwrapped: (sol: string) => `Your wallet's SOL grew by more than this sale paid: ${sol} SOL that was already wrapped came back with it.`,
 } as const;
 

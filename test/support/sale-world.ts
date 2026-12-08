@@ -66,6 +66,15 @@ export interface SaleWorldOptions {
 }
 
 const meta = (pubkey: string, isSigner: boolean, isWritable: boolean) => ({ pubkey, isSigner, isWritable });
+
+function base58(bytes: Uint8Array): string {
+  const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  let value = bytes.reduce((n, b) => n * 256n + BigInt(b), 0n);
+  let out = '';
+  for (; value > 0n; value /= 58n) out = alphabet[Number(value % 58n)]! + out;
+  const zeros = bytes.findIndex((b) => b !== 0);
+  return '1'.repeat(zeros === -1 ? bytes.length : zeros) + out;
+}
 const u16 = (n: number) => Uint8Array.from([n & 0xff, n >> 8]);
 const join = (...parts: Uint8Array[]) => Uint8Array.from(parts.flatMap((p) => [...p]));
 
@@ -215,7 +224,8 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
   /** Applies a sent sale to the model and keeps what the chain would say of it. */
   const land = (base64: string, signature: string) => {
     const tx = decodeTransaction(fromBase64(base64), tables());
-    const keys = [...new Set([...writableAccountsOf(tx), OWNER])];
+    // The fee payer first, as in a message.
+    const keys = [...new Set([OWNER, ...writableAccountsOf(tx)])];
     const route = routeArgumentsOf(tx)!;
     const fee = feeLamportsOf(tx);
     const lamports = () => keys.map((k) => (row(k)?.lamports ?? 0n).toString());
@@ -226,7 +236,9 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
     balance += route.quotedOutAmount - fee + (wrapped === undefined ? 0n : TOKEN_ACCOUNT_RENT + wrapped);
     held -= route.inAmount;
     wrapped = undefined;
-    records.set(signature, { meta: { err: null, fee: parseInt(fee.toString(), 10), preBalances, postBalances: lamports(), preTokenBalances, postTokenBalances: tokens() }, transaction: { signatures: [signature], message: { accountKeys: keys.map((pubkey) => ({ pubkey })) } } });
+    // As `getTransaction` writes instructions it does not parse: the program, base58 data and the account addresses.
+    const instructions = tx.instructions.map((i) => ({ programId: i.programId, data: base58(i.data), accounts: i.accounts.map((a) => a.address) }));
+    records.set(signature, { meta: { err: null, fee: parseInt(fee.toString(), 10), preBalances, postBalances: lamports(), preTokenBalances, postTokenBalances: tokens() }, transaction: { signatures: [signature], message: { accountKeys: keys.map((pubkey) => ({ pubkey })), instructions } } });
   };
 
   const status: SignatureStatus = { err: null, confirmationStatus: 'confirmed', confirmations: 1 };

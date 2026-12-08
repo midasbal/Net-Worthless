@@ -114,11 +114,14 @@ export async function world(tokens: Record<number, Token>, options: WorldOptions
   const session = createWalletSession(registryDouble([wallet.wallet]).registry);
   await session.connect('Phantom', OWNER);
   const storage = memory();
+  /** The tab's session storage: it outlives a reload, so a second executor over these deps sees it. */
+  const receipts = memory();
   const sleeps = { crashAfter: Number.POSITIVE_INFINITY };
   const deps: ExecutorDeps = {
     rpc,
     send,
     storage,
+    receipts,
     session,
     clock: { now: () => now },
     sleep: async (ms) => {

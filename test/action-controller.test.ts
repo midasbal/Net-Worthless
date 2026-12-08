@@ -85,7 +85,7 @@ describe('confirming', () => {
     // Account 2 is emptied elsewhere after the review (test-input).
     w.model.state.set(2, {});
     const result = await w.controller.confirm(review);
-    expect(result).toMatchObject({ kind: 'done', receipt: { grossReturnedLamports: 2n * RENT, closedAccounts: 2, complete: true } });
+    expect(result).toMatchObject({ kind: 'done', receipt: { grossReturnedLamports: 2n * RENT, closedAccounts: 2, status: 'complete', figuresComplete: true } });
     expect(w.sent.flatMap((s) => decodeTransaction(fromBase64(s.transaction)).instructions.filter((i) => i.data[0] === 9).map((i) => i.accounts[0]?.address)).sort()).toEqual(names(0, 1));
   });
 

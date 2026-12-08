@@ -16,10 +16,11 @@ import { accountStateFromRaw, assembleV0, base58Of32Bytes, decodeTransaction, fr
 
 import { ReadError, readWallet, type RpcCall } from './account-reader';
 import { readRows } from './plan-check';
-import { readReceipt } from './receipt-reader';
+import { readReceipt, type ReceiptDeps } from './receipt-reader';
 import { prepareNextWave, withRetries, type GateDeps, type LeftOut } from './simulation-gate';
 import type { ViewedWallet, WalletSession } from './wallet/session';
-import { OUTCOME_TEXT, RUN_TEXT } from '@core/copy/run';
+import { OUTCOME_TEXT, RECEIPT_TEXT, RUN_TEXT } from '@core/copy/run';
+import { createReceiptJournal, journalKey } from '@core/receipt-journal';
 
 export type RunStage = 'idle' | 'planning' | 'simulating' | 'awaiting-signature' | 'sending' | 'confirming' | 'done' | 'partial' | 'failed';
 
@@ -101,6 +102,10 @@ export interface ExecutorDeps extends GateDeps {
   /** `POST /api/send` (createRpcCall with that path). Never retried by itself: what a failure means is decided here. */
   readonly send: RpcCall;
   readonly storage: RecordStore;
+  /** This tab's session storage (browser-store.ts): what a receipt is rebuilt from after a reload. */
+  readonly receipts?: RecordStore;
+  /** CoinGecko's symbols for the receipt's lines. */
+  readonly symbols?: ReceiptDeps['symbols'];
   /** The other tabs of this browser (browser-store.ts); null or absent where the browser has none. */
   readonly channel?: TabChannel | null;
   readonly tabLocks?: TabLocks | null;
@@ -188,17 +193,27 @@ export function createExecutor(deps: ExecutorDeps) {
     readonly planned: Set<string>;
     leftOut: readonly LeftOut[];
     readonly records: Map<string, TransactionRecord>;
+    /** This page has signed or tried to: its own reasons are known, which after a reload they are not. */
+    ranHere: boolean;
   }
   const histories = new Map<string, History>();
   const historyOf = (owner: string): History => {
-    const known = histories.get(owner) ?? { reports: new Map(), planned: new Set(), leftOut: [], records: new Map() };
+    const known = histories.get(owner) ?? { reports: new Map(), planned: new Set(), leftOut: [], records: new Map(), ranHere: false };
     histories.set(owner, known);
     return known;
   };
+  const journal = deps.receipts ? createReceiptJournal(deps.receipts) : null;
+  /** What was not sent, as the code the journal keeps. A signed one needs no word: the chain is asked. */
+  const unsentCode = (outcome: Outcome) => (outcome === 'not-signed' || outcome === 'held' || outcome === 'refused' ? outcome : null);
   const remember = (owner: string, reports: readonly TransactionReport[], planned: readonly string[] = []) => {
     const history = historyOf(owner);
-    for (const r of reports) history.reports.set(r.signature ?? `unsigned:${r.accounts.join()}`, r);
+    for (const r of reports) history.reports.set(journalKey(r), r);
     for (const account of planned) history.planned.add(account);
+    journal?.add(
+      owner,
+      reports.map((r) => ({ signature: r.signature, purpose: r.purpose, accounts: r.accounts, lastValidBlockHeight: null, unsent: unsentCode(r.outcome) })),
+      planned,
+    );
   };
 
   // ---- asking the chain -------------------------------------------------------------------------------------------------
@@ -346,6 +361,7 @@ export function createExecutor(deps: ExecutorDeps) {
     const go = () => signAndSettle(viewed, jobs, planned);
     const selling = jobs.some((j) => j.sale);
     const reports = await (selling && deps.tabLocks ? deps.tabLocks.tryHold(`net-worthless.sale.${viewed.address}`, go, async () => jobs.map((j) => unsent(j, 'held', RUN_TEXT.saleElsewhere))) : go());
+    historyOf(viewed.address).ranHere = true;
     remember(viewed.address, reports, planned);
     return reports;
   }
@@ -426,6 +442,12 @@ export function createExecutor(deps: ExecutorDeps) {
 
     // Written before the first send: a reload or a closed tab must still know what is out.
     const recorded = ledger.hold(owner, items.map((x) => x.item.pending), planned);
+    // And what the receipt needs of them, before anything is sent: a reload must still be able to ask the chain.
+    journal?.add(
+      owner,
+      items.map(({ item: { pending } }) => ({ signature: pending.signature, purpose: pending.purpose, accounts: pending.accounts, lastValidBlockHeight: pending.lastValidBlockHeight, unsent: null })),
+      planned,
+    );
     const sending = items.filter(({ job }) => recorded || job.purpose !== 'swap');
     for (const { job } of items) if (!recorded && job.purpose === 'swap') reports.set(job, unsent(job, 'refused', RUN_TEXT.notRecorded));
     set({ stage: 'sending' });
@@ -450,6 +472,8 @@ export function createExecutor(deps: ExecutorDeps) {
 
   const finished = (owner: string, stage: RunReport['stage'], transactions: readonly TransactionReport[], leftOut: readonly LeftOut[], why: string): RunReport => {
     historyOf(owner).leftOut = leftOut;
+    historyOf(owner).ranHere = true;
+    remember(owner, [], leftOut.map((l) => l.account));
     set({ stage, request: null, transactions });
     const lapsed = leftOut.some((l) => l.reason === RUN_TEXT.checkLapsed) || transactions.some((t) => t.outcome === 'not-signed' && t.explanation === RUN_TEXT.checkLapsed);
     return { stage, transactions, leftOut, explanation: stage === 'done' ? why : `${why} ${RUN_TEXT.signAgain}`, lapsed };
@@ -563,12 +587,37 @@ export function createExecutor(deps: ExecutorDeps) {
           set({ stage: 'idle' });
         }
       }),
-    /** What the chain says of everything this session did for the owner (SPEC 4.7). */
+    /**
+     * What the chain says of everything this session did for the owner (SPEC 4.7). After a reload the list comes from the journal and
+     * everything else is read again: a signed transaction is unknown until the chain says otherwise.
+     */
     receipt: (owner: string): Promise<Receipt> => {
       const history = historyOf(owner);
-      return readReceipt({ owner, transactions: [...history.reports.values()], planned: [...history.planned], leftOut: history.leftOut }, { rpc, sleep: deps.sleep }, history.records);
+      const kept = journal?.read(owner) ?? { planned: [], entries: [] };
+      const reports = new Map<string, TransactionReport>(
+        kept.entries.map((e) => {
+          const outcome: Outcome = e.unsent ?? 'unresolved';
+          const explanation = e.unsent === 'not-signed' ? RECEIPT_TEXT.notSigned : OUTCOME_TEXT[e.unsent ?? 'unresolved'];
+          return [journalKey(e), { outcome, purpose: e.purpose, accounts: e.accounts, signature: e.signature, explanation }];
+        }),
+      );
+      // What this page saw itself replaces what the journal could only name, in the order first seen.
+      for (const [key, report] of history.reports) reports.set(key, report);
+      return readReceipt(
+        {
+          ...{ owner, transactions: [...reports.values()], planned: [...new Set([...kept.planned, ...history.planned])], leftOut: history.leftOut },
+          lastValid: new Map(kept.entries.flatMap((e) => (e.signature !== null && e.lastValidBlockHeight !== null ? [[e.signature, e.lastValidBlockHeight] as const] : []))),
+          ...(history.ranHere ? {} : { unexplained: RECEIPT_TEXT.stillThere }),
+        },
+        { rpc, sleep: deps.sleep, ...(deps.symbols ? { symbols: deps.symbols } : {}) },
+        history.records,
+      );
     },
-    clearLocalData: (): void => ledger.clear(),
+    clearLocalData: (): void => {
+      ledger.clear();
+      journal?.clear();
+      histories.clear();
+    },
   };
 }
 

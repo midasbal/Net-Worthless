@@ -79,8 +79,8 @@ describe('R1.8 live', { timeout: 120_000 }, () => {
 
   it('the receipt of a public close: gross is what the two accounts held, net is the payer’s change, apart by the fee', async () => {
     const r = await readReceipt({ owner: CLOSE.owner, transactions: [{ outcome: 'confirmed', purpose: 'close', accounts: CLOSE.accounts, signature: CLOSE.signature, explanation: '' }], planned: CLOSE.accounts, leftOut: [] }, { rpc, sleep });
-    note(`receipt: complete ${r.complete}, closed ${r.closedAccounts}, gross ${r.grossReturnedLamports}, net ${r.netChangeLamports}, fee ${r.feeLamports}, still there ${r.undone?.length}, balance now ${r.balanceLamports}; calls ${used()}`);
-    expect([r.complete, r.closedAccounts]).toEqual([true, 2]);
+    note(`receipt: complete ${r.figuresComplete}, closed ${r.closedAccounts}, gross ${r.grossReturnedLamports}, net ${r.netChangeLamports}, fee ${r.feeLamports}, still there ${r.undone?.length}, balance now ${r.balanceLamports}; calls ${used()}`);
+    expect([r.figuresComplete, r.closedAccounts]).toEqual([true, 2]);
     expect(r.grossReturnedLamports).toBe(r.transactions[0]?.closed.reduce((sum, c) => sum + c.lamports, 0n));
     expect(r.netChangeLamports).toBe(r.grossReturnedLamports - r.feeLamports);
   });

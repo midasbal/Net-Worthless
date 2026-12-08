@@ -8,6 +8,7 @@ import { browserStore } from '@client/browser-store';
 import { createExecutor, type Job, type RunStage, type TabLocks } from '@client/executor';
 import { lastValidHeightOfSigned, observe, PENDING, type SignatureStatus } from '@core/confirmation';
 import { EXECUTION, LIGHTHOUSE } from '@core/constants';
+import { OUTCOME_TEXT, RECEIPT_TEXT } from '@core/copy/run';
 import { createLedger, RECORD_KEY, type TabChannel } from '@core/run-record';
 import { assembleV0, base58Of32Bytes, bytesOfAddress, closeAccount, decodeTransaction, fromBase64, setComputeUnitLimit, type InstructionSpec } from '@core/solana';
 
@@ -402,7 +403,7 @@ describe('the receipt of a session', () => {
     const executor = w.executor();
     await executor.run(viewed);
     const r = await executor.receipt(OWNER);
-    expect([r.complete, r.transactions.length, r.closedAccounts, r.undone]).toEqual([true, 2, 30, []]);
+    expect([r.figuresComplete, r.transactions.length, r.closedAccounts, r.undone]).toEqual([true, 2, 30, []]);
     expect(r.grossReturnedLamports).toBe(30n * RENT);
     expect(r.netChangeLamports).toBe(30n * RENT - r.feeLamports);
     expect(r.balanceLamports).toBe(1_000_000_000n + r.netChangeLamports);
@@ -414,7 +415,7 @@ describe('the receipt of a session', () => {
     await executor.run(viewed);
     const r = await executor.receipt(OWNER);
     const first = r.transactions[0]?.accounts.length ?? 0;
-    expect([r.complete, r.closedAccounts, r.undone?.length]).toEqual([true, first, 30 - first]);
+    expect([r.figuresComplete, r.closedAccounts, r.undone?.length]).toEqual([true, first, 30 - first]);
     expect(r.undone?.[0]?.reason).toContain('did not land');
   });
 
@@ -437,8 +438,63 @@ describe('the receipt of a session', () => {
     await executor.resume(OWNER);
     const r = await executor.receipt(OWNER);
     expect(r.transactions.map((t) => [t.outcome, t.verified])).toEqual([['confirmed', true], ['confirmed', true]]);
-    expect([r.complete, r.closedAccounts, r.grossReturnedLamports, r.undone]).toEqual([true, 30, 30n * RENT, []]);
+    expect([r.figuresComplete, r.closedAccounts, r.grossReturnedLamports, r.undone]).toEqual([true, 30, 30n * RENT, []]);
     expect(w.storage.data.size).toBe(0);
+  });
+});
+
+describe('R5.1: after a reload the receipt is read from the chain again', () => {
+  it('an unknown confirmation is shown as unknown, and resolved by the next reading', async () => {
+    const w = await world(empties(3));
+    // Sent, and then the network cannot be asked: the run gives up with it unresolved (test-input).
+    const send = w.deps.send;
+    Object.assign(w.deps, { send: async (body: Record<string, unknown>) => { const answer = await send(body); w.offline.reads = true; return answer; } });
+    const first = w.executor();
+    await first.run(viewed);
+    const unknown = await first.receipt(OWNER);
+    expect([unknown.status, unknown.transactions[0]?.standing, unknown.closedAccounts, unknown.headline]).toEqual(['unknown', 'unknown', 0, RECEIPT_TEXT.headline.unknown]);
+
+    // The tab is reloaded and the network is back: nothing is taken from storage but the transaction's name.
+    w.offline.reads = false;
+    const after = await w.executor().receipt(OWNER);
+    expect(after.transactions.map((t) => [t.standing, t.verified])).toEqual([['landed', true]]);
+    expect([after.status, after.closedAccounts, after.grossReturnedLamports, after.undone]).toEqual(['complete', 3, 3n * RENT, []]);
+  });
+
+  it('one that never landed is unknown until well past its expiry, then did not land', async () => {
+    const w = await world(empties(1), { fates: ['lost'] });
+    // A tab closed before it knew: only the signature and its last valid height are kept.
+    w.sleeps.crashAfter = 1;
+    await expect(w.executor().run(viewed)).rejects.toThrow('the tab was closed');
+    w.sleeps.crashAfter = Number.POSITIVE_INFINITY;
+    expect((await w.executor().receipt(OWNER)).transactions.map((t) => t.standing)).toEqual(['unknown']);
+    w.pass(150 + 150 + 5); // past its blockhash, and then the margin
+    const late = await w.executor().receipt(OWNER);
+    expect([late.transactions.map((t) => t.standing), late.status, late.undone?.[0]?.reason]).toEqual([['did-not-land'], 'nothing', OUTCOME_TEXT.expired]);
+  });
+
+  it('a partial run reads the same after a reload: what landed, what failed, and what was never asked for', async () => {
+    // 150 accounts are two wallet requests; the second of the first request\u2019s transactions fails, so the second request is never made.
+    const w = await world(empties(150), { fates: ['lands', 'fails'] });
+    const executor = w.executor();
+    await executor.run(viewed);
+    const before = await executor.receipt(OWNER);
+    const after = await w.executor().receipt(OWNER);
+    const shape = (r: typeof before) => [r.status, r.transactions.filter((t) => t.standing === 'landed').length, r.transactions.filter((t) => t.standing === 'failed').length, r.closedAccounts, r.undone?.length];
+    expect(shape(before)).toEqual(['partial', 7, 1, 119, 31]);
+    expect(shape(after)).toEqual(shape(before));
+    expect(w.wallet.calls.length).toBe(1);
+    // The run\u2019s own reasons are gone with the page; what is left is still listed.
+    expect(after.undone?.filter((u) => u.reason === RECEIPT_TEXT.stillThere).length).toBe(14);
+  }, 30_000);
+
+  it('"Clear local data" removes the list', async () => {
+    const w = await world(empties(1));
+    const executor = w.executor();
+    await executor.run(viewed);
+    executor.clearLocalData();
+    expect((await w.executor().receipt(OWNER)).transactions).toEqual([]);
+    expect([w.deps.receipts!.getItem('net-worthless.receipt.v1'), w.storage.data.size]).toEqual([null, 0]);
   });
 });
 

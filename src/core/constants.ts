@@ -99,6 +99,8 @@ export const EXECUTION = {
   sendSpacingMs: 1_000,
   /** After the preflight refused a first send: once more, for a node that is behind. */
   preflightRetryMs: 2_000,
+  /** Reading a receipt: a transaction with no record and no status is called not landed only this many blocks past its expiry. */
+  receiptExpiryBlocks: 150,
   /** Past expiry with no status: looked at again no sooner than this before it is called not landed. */
   recheckMs: 5_000,
   /** Without any answer from the network for this long, the run stops and leaves them unresolved. */

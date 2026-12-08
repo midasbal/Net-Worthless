@@ -4,6 +4,7 @@
 // transaction contains must equal what the client agreed to, item for item.
 import { identifyTokenInstruction, TokenInstruction } from '@solana-program/token';
 import { identifyToken2022Instruction, Token2022Instruction } from '@solana-program/token-2022';
+import { getBase58Encoder } from '@solana/kit';
 
 import { BATCH, PRIORITY_FEE_CAP_LAMPORTS, PROGRAM_IDS, VERIFIED_TRANSFER_HOOK_PROGRAMS, WRAPPED_SOL_MINT } from '../constants';
 import { programIdOf } from './builders';
@@ -39,12 +40,38 @@ export interface RouteArguments {
   readonly steps: number;
 }
 
+function argumentsOfData(data: Uint8Array | undefined): RouteArguments | null {
+  if (!data || !startsWith(data, ROUTE_V2.discriminator) || data.length < ROUTE_V2.argumentsBytes + ROUTE_V2.planLengthBytes) return null;
+  return { inAmount: u64(data, 9), quotedOutAmount: u64(data, 17), slippageBps: u16(data, 25), steps: new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(ROUTE_V2.argumentsBytes, true) };
+}
+
 /** The arguments of the one route instruction this app understands; null if there is not exactly one. */
 export function routeArgumentsOf(tx: DecodedTransaction): RouteArguments | null {
   const routes = tx.instructions.filter((i) => i.programId === PROGRAM_IDS.jupiterV6);
-  const data = routes[0]?.data;
-  if (routes.length !== 1 || !data || !startsWith(data, ROUTE_V2.discriminator) || data.length < ROUTE_V2.argumentsBytes + ROUTE_V2.planLengthBytes) return null;
-  return { inAmount: u64(data, 9), quotedOutAmount: u64(data, 17), slippageBps: u16(data, 25), steps: new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(ROUTE_V2.argumentsBytes, true) };
+  return routes.length === 1 ? argumentsOfData(routes[0]?.data) : null;
+}
+
+/** An instruction as `getTransaction` (jsonParsed) writes one it does not parse: base58 data and account addresses. */
+export interface RecordedInstruction {
+  readonly programId: string;
+  readonly data?: string | undefined;
+  readonly accounts?: readonly string[] | undefined;
+}
+
+/** The same, from a landed transaction's own record, with the mint the route pays out in. Null when it cannot be read as that. */
+export function recordedRouteOf(instructions: readonly RecordedInstruction[]): (RouteArguments & { readonly destinationMint: string }) | null {
+  const routes = instructions.filter((i) => i.programId === PROGRAM_IDS.jupiterV6);
+  const route = routes[0];
+  const destinationMint = route?.accounts?.[ROUTE_ACCOUNT.destinationMint];
+  if (routes.length !== 1 || !route?.data || destinationMint === undefined) return null;
+  let data: Uint8Array;
+  try {
+    data = Uint8Array.from(getBase58Encoder().encode(route.data));
+  } catch {
+    return null;
+  }
+  const args = argumentsOfData(data);
+  return args && { ...args, destinationMint };
 }
 
 export interface ClosePolicyOptions {

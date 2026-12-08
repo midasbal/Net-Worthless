@@ -9,7 +9,7 @@ import type { Clock, Fetch, Random, Sleep } from '@core/io';
 import { priceStatus, UNCHECKED, type MarketReading, type PoolMoney, type TokenFacts } from '@core/market';
 import { lt, parseDecimal, tryParseDecimal, ZERO, type Decimal } from '@core/money';
 import type { InfoReading, RiskFacts } from '@core/token-info';
-import { safeImageUrl, sanitizeTokenName, sanitizeTokenSymbol } from '@core/untrusted-text';
+import { safeImageUrl, sanitizeTokenName, sanitizeTokenSymbol, type UntrustedText } from '@core/untrusted-text';
 
 import { createLookup, createRpcCall, ReadError, type RpcCall } from './account-reader';
 import { withRetries } from './simulation-gate';
@@ -221,5 +221,11 @@ export function createEnrichment(deps: EnrichmentDeps) {
     return sol;
   }
 
-  return { read, solPrice, info };
+  /** CoinGecko's symbols for these mints, as already sanitised by `read`: what the receipt names tokens by (R5.1). */
+  async function symbols(mints: readonly string[]): Promise<ReadonlyMap<string, UntrustedText>> {
+    const { readings } = await read(mints);
+    return new Map([...readings].flatMap(([mint, r]) => (r.marketData === 'read' && r.token.symbol !== '' ? [[mint, r.token.symbol] as const] : [])));
+  }
+
+  return { read, solPrice, info, symbols };
 }

@@ -20,8 +20,8 @@ export { JupiterBuildError, jupiterBuildQuery, partsFromJupiterBuild } from './j
 export type { JupiterBuildParts } from './jupiter-build';
 export { BASE_FEE_LAMPORTS_PER_SIGNATURE, priorityFeeLamports } from './introspect';
 export { verifyClosePlan, verifyForRelay, verifySale } from './verify';
-export { routeArgumentsOf } from './policy';
-export type { RouteArguments } from './policy';
+export { recordedRouteOf, routeArgumentsOf } from './policy';
+export type { RecordedInstruction, RouteArguments } from './policy';
 export type {
   AccountRoleName,
   AccountSpec,
