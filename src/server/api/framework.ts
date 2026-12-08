@@ -87,7 +87,7 @@ export function apiErrorFrom(error: unknown): ApiError {
       case 'rate_limited':
         return new ApiError('rate_limited', error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs });
       case 'breaker_open':
-        return new ApiError('coingecko_unavailable');
+        return new ApiError('coingecko_unavailable', error.keyEnded ? { reason: 'key-ended' } : {});
       case 'timeout':
         return new ApiError('upstream_timeout');
       case 'unavailable':

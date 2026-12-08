@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { Mint } from '@core/address';
-import { ATTRIBUTION, CANONICAL_ADDRESS, CARD_BANNED_WORDS } from '@core/constants';
+import { ATTRIBUTION, CARD_BANNED_WORDS } from '@core/constants';
 import { SHARE_CARD_WORDING } from '@core/copy/share-card';
 import type { QuoteResult, TokenAccount } from '@core/domain';
 import type { MarketReading } from '@core/market';
@@ -30,6 +30,8 @@ interface Held {
   usd: string | null;
   /** What Jupiter answered: lamports for a quote, or a refusal, or no answer. */
   quote: bigint | 'no' | 'part' | 'pending' | 'error';
+  /** With 'part': what Jupiter quoted for the part it would take. */
+  partLamports?: bigint;
   old?: boolean;
   pool?: string | null;
   frozen?: boolean;
@@ -60,17 +62,17 @@ function wallet(held: readonly Held[], over: Partial<CardInput> = {}): CardInput
           },
     ]),
   );
-  const quoteOf = (q: Held['quote']): QuoteResult =>
+  const quoteOf = (q: Held['quote'], partLamports?: bigint): QuoteResult =>
     typeof q === 'bigint'
       ? { kind: 'ok', sellable: q as never, quotedOut: q as never, priceImpact: null, quotedAt: NOW as never, approximate: false }
       : q === 'no' || q === 'part'
-        ? { kind: 'noQuote', scope: q === 'no' ? 'atAnySize' : 'atFullSize', part: null, quotedAt: NOW as never }
+        ? { kind: 'noQuote', scope: q === 'no' ? 'atAnySize' : 'atFullSize', part: partLamports ? { amount: 1n as never, sellable: partLamports as never } : null, quotedAt: NOW as never }
         : q === 'error'
           ? { kind: 'error', transient: true, code: 'timeout' }
           : { kind: 'pending' };
   return {
-    ...{ reading: { accounts, pages: [] }, readings, quotes: new Map(held.map((h) => [mintOf(h) as string, quoteOf(h.quote)])), solUsd: parseDecimal(SOL_USD), coingeckoUnavailable: false, nowMs: NOW },
-    ...{ owner: OWNER, connected: null, receipt: null, showAddress: false, solPriceSource: 'coingecko' as const, canonicalAddress: 'networthless.example' },
+    ...{ reading: { accounts, pages: [] }, readings, quotes: new Map(held.map((h) => [mintOf(h) as string, quoteOf(h.quote, h.partLamports)])), solUsd: parseDecimal(SOL_USD), coingeckoUnavailable: false, nowMs: NOW },
+    ...{ owner: OWNER, connected: null, receipt: null, showAddress: false, solPriceSource: 'coingecko' as const },
     ...over,
   };
 }
@@ -136,9 +138,23 @@ describe('which sentence', () => {
     expect(slot(wallet([...two, gap]))).toBe('S2');
   });
 
-  it('nothing above $0.05 is no story: S4', () => {
-    expect(slot(wallet([{ n: 1, usd: '0.05', quote: 'part' }, fair(2)]))).toBe('S4');
-    expect(slot(wallet([{ n: 1, usd: '0.05', quote: 'no' }, fair(2)]))).toBe('S4');
+  it('S5 competes with what is left after the quoted part', () => {
+    const sells: Held = { n: 9, symbol: 'GAP', usd: '30', quote: 100_000_000n }; // a gap of $20
+    const part = (partLamports: bigint): Held => ({ n: 3, usd: '50', quote: 'part', partLamports });
+    expect(slot(wallet([part(290_000_000n), sells]))).toBe('S5'); // $29 of it quoted: $21 left
+    expect(slot(wallet([part(310_000_000n), sells]))).toBe('S1'); // $31 quoted: $19 left
+  });
+
+  it('a headline needs a gap of at least $1 and a tenth of what it concerns; else S4', () => {
+    const sells = (usd: string, lamports: bigint): Held => ({ n: 1, usd, quote: lamports });
+    expect(slot(wallet([sells('5', 40_000_000n)]))).toBe('S1'); // $1 of $5
+    expect(slot(wallet([sells('5', 40_100_000n)]))).toBe('S4'); // $0.99
+    expect(slot(wallet([sells('100', 900_000_000n)]))).toBe('S1'); // exactly a tenth
+    expect(slot(wallet([sells('100', 901_000_000n)]))).toBe('S4');
+    expect(slot(wallet([{ n: 1, usd: '0.50', quote: 'no' }, { n: 2, usd: '0.49', quote: 'no' }, fair(3)]))).toBe('S4');
+    expect(slot(wallet([{ n: 1, usd: '100', quote: 'part', partLamports: 950_000_000n }, fair(2)]))).toBe('S4');
+    // A big gap under a tenth does not hide a smaller one that is a story.
+    expect(headline(wallet([sells('1000', 9_100_000_000n), { n: 2, symbol: 'SMALL', usd: '20', quote: 10_000_000n }]))?.fields).toMatchObject({ slot: 'S1', symbol: 'SMALL' });
   });
 
   it('the figures under the headline never contradict it', () => {
@@ -215,12 +231,6 @@ describe('fails closed', () => {
     expect(shareCard(wallet([fair(1)], { wording: { ...SHARE_CARD_WORDING, s4: 'Lists {listed}, pays {nothing}.' } }))).toEqual({ kind: 'none', reason: 'wording-missing' });
   });
 
-  it('with no canonical address chosen there is no card, and nothing stands in for it', () => {
-    expect(CANONICAL_ADDRESS).toBeNull();
-    const input = wallet([fair(1)]);
-    delete (input as { canonicalAddress?: string }).canonicalAddress;
-    expect(shareCard(input)).toEqual({ kind: 'none', reason: 'no-canonical-address' });
-  });
 });
 
 describe('symbols (decision E)', () => {
@@ -277,7 +287,7 @@ describe('voice, address and the lines every card carries', () => {
   it('carries the tagline, both attributions, the address of the app and the day of the quotes', () => {
     const got = card(wallet(held));
     expect(got.coingecko).toEqual(ATTRIBUTION.coingecko);
-    expect(got.lines.slice(-5)).toEqual(['2026-12-08', 'Net worth, less the worthless.', 'Powered by Coingecko API', 'Quotes: Powered by Jupiter', 'networthless.example']);
+    expect(got.lines.slice(-5)).toEqual(['2026-12-08', 'Net worth, less the worthless.', 'Powered by Coingecko API', 'Quotes: Powered by Jupiter', 'https://networthless.vercel.app']);
     expect(got.jupiter).toContain(ATTRIBUTION.jupiter.text);
   });
 });
@@ -318,7 +328,7 @@ describe('the recorded wallet 4mAeCB', () => {
     const { quotes, solUsd } = finishedQuotes(wallets.many, 'many', at);
     const input: CardInput = {
       ...{ reading: wallets.many.reading, readings: new Map(wallets.many.valued.map((h) => [h.mint, h.reading])), quotes, solUsd, coingeckoUnavailable: false, nowMs: at },
-      ...{ owner: WALLETS.many, connected: null, receipt: null, showAddress: false, solPriceSource: 'coingecko', canonicalAddress: 'networthless.example' },
+      ...{ owner: WALLETS.many, connected: null, receipt: null, showAddress: false, solPriceSource: 'coingecko' },
     };
     return { at, quotes, input };
   };

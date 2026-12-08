@@ -114,7 +114,7 @@ describe('the burn plan for 4mAeCB, up to the wallet’s request', () => {
     const deps = { rpc, clock, session, sleep, random: Math.random, pause: yieldToBrowser };
     const executor = createExecutor({ ...deps, storage: memory(), send: async () => Promise.reject(new Error('nothing may be sent')) });
     const market = async (mints: readonly string[]) => (await enrichment.read(mints)).readings;
-    const controller = createBurnController({ wallet, market, quotes: createQuoteScheduler({ order: jupiter.order, clock, sleep }), records: (mint) => records.record(mint, 'recent'), clock, executor, session });
+    const controller = createBurnController({ wallet, market, quotes: createQuoteScheduler({ order: jupiter.order, clock, sleep }), records: (mint) => records.record(mint, 'recent'), clock, executor, session, coingecko: () => ({ unavailable: false, keyEnded: false }) });
 
     const reading = await wallet();
     const mints = APPROVED.map((prefix) => reading.accounts.find((a) => a.mint?.startsWith(prefix))!.mint!) as Mint[];

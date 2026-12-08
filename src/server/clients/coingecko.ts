@@ -5,10 +5,11 @@ import 'server-only';
 
 import { isMint } from '@core/address';
 import { classifyCoinGeckoResponse, createBreaker, type Breaker } from '@core/breaker';
-import { MINT_LIST_MAX, UPSTREAM } from '@core/constants';
+import { HACKATHON_KEY_ENDS_AT_MS, MINT_LIST_MAX, UPSTREAM } from '@core/constants';
 import { backoffMs, createSingleFlight, createTokenBucket, withRetry } from '@core/flow';
 import type { UpstreamIo } from '@core/io';
-import { UpstreamError } from '@core/upstream-error';
+import { SOL_MINT } from '@core/sellable';
+import { UpstreamError, type UpstreamErrorCode } from '@core/upstream-error';
 
 import { ohlcvSchema, solPriceSchema, tokenInfoSchema, tokenPoolsSchema, tokensMultiSchemaFor } from './coingecko-schemas';
 import { parseJson, retryAfterMs, sendOnce } from '@core/http';
@@ -79,39 +80,58 @@ export function createCoinGeckoClient(options: CoinGeckoOptions) {
     }
   }
 
-  /** The breaker's own fixed request: the SOL price (no user input in it). Any answer that is not a counted failure means "reachable". */
+  /** How the probe that opened the breaker failed: an authentication failure after the key's end is the key's end. */
+  let openedBy: UpstreamErrorCode | null = null;
+  const forced = options.forceUnavailable === true;
+  if (forced) io.log({ upstream: UPSTREAM_NAME, event: 'breaker_open', code: 'override' });
+
+  const paused = (): UpstreamError =>
+    new UpstreamError(UPSTREAM_NAME, 'breaker_open', { keyEnded: (forced || openedBy === 'unauthorized') && io.clock.now() > HACKATHON_KEY_ENDS_AT_MS });
+
+  /**
+   * The breaker's own fixed request: wrapped SOL on the onchain endpoint that prices every wallet (no user input in it). It opens
+   * on a counted failure only; once open, only an answer closes it (a 429 says nothing).
+   */
   async function runProbe(): Promise<void> {
     await singleFlight('probe', async () => {
-      let healthy = true;
+      let outcome: 'answered' | 'counted' | 'other' = 'answered';
       try {
-        await fetchJson('/simple/price', { ids: 'solana', vs_currencies: 'usd' }, solPriceSchema, true);
+        await fetchJson(`/onchain/networks/solana/tokens/multi/${SOL_MINT}`, {}, tokensMultiSchemaFor([SOL_MINT]), true);
       } catch (error) {
-        healthy = !(error instanceof UpstreamError && error.counted);
+        if (!(error instanceof UpstreamError)) throw error;
+        outcome = error.counted ? 'counted' : 'other';
+        if (error.counted) openedBy = error.code;
       }
       const wasOpen = breaker.isOpen();
-      breaker.recordProbe(healthy);
-      io.log({ upstream: UPSTREAM_NAME, event: 'probe', code: healthy ? 'healthy' : 'failed' });
-      if (!healthy && !wasOpen) io.log({ upstream: UPSTREAM_NAME, event: 'breaker_open' });
-      if (healthy && wasOpen) io.log({ upstream: UPSTREAM_NAME, event: 'breaker_closed' });
+      const open = outcome === 'counted' || (wasOpen && outcome !== 'answered');
+      breaker.recordProbe(!open);
+      io.log({ upstream: UPSTREAM_NAME, event: 'probe', code: outcome });
+      if (open && !wasOpen) io.log({ upstream: UPSTREAM_NAME, event: 'breaker_open' });
+      if (!open && wasOpen) io.log({ upstream: UPSTREAM_NAME, event: 'breaker_closed' });
     });
   }
 
   /** A call as the app makes it: override and breaker first, then the request, then the breaker's bookkeeping. */
   async function call<T>(path: string, query: Record<string, string>, schema: Schema<T>): Promise<T> {
-    if (options.forceUnavailable === true) throw new UpstreamError(UPSTREAM_NAME, 'breaker_open');
+    if (forced) throw paused();
     if (breaker.isOpen()) {
       if (breaker.probeDue()) await runProbe();
-      if (breaker.isOpen()) throw new UpstreamError(UPSTREAM_NAME, 'breaker_open');
+      if (breaker.isOpen()) throw paused();
     }
-    const key = `${path}?${new URLSearchParams(query)}`;
-    try {
-      const value = await singleFlight(key, () => fetchJson(path, query, schema, false));
-      breaker.recordSuccess();
-      return value;
-    } catch (error) {
-      if (error instanceof UpstreamError && error.counted && breaker.recordCountedFailure()) await runProbe();
-      throw error;
-    }
+    // The bookkeeping is the shared request's, not each caller's: one failure upstream counts once.
+    return singleFlight(`${path}?${new URLSearchParams(query)}`, async () => {
+      try {
+        const value = await fetchJson(path, query, schema, false);
+        breaker.recordSuccess();
+        return value;
+      } catch (error) {
+        if (error instanceof UpstreamError && error.counted && breaker.recordCountedFailure()) {
+          await runProbe();
+          if (breaker.isOpen()) throw paused();
+        }
+        throw error;
+      }
+    });
   }
 
   const needMints = (mints: readonly string[], max: number): string => {

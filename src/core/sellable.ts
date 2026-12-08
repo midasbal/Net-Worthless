@@ -87,7 +87,7 @@ export function effectiveQuote(holding: ValuedHolding, quotes: ReadonlyMap<strin
   return reason ? { kind: 'skipped', reason } : (quotes.get(holding.mint) ?? { kind: 'pending' });
 }
 
-export function planQuotes(holdings: readonly ValuedHolding[], options: { readonly unlisted?: boolean } = {}): QuotePlan {
+export function planQuotes(holdings: readonly ValuedHolding[], options: { readonly unlisted?: boolean; readonly orderBy?: ReadonlyMap<string, Decimal> } = {}): QuotePlan {
   const skipped = new Map<Mint, QuoteResult>();
   const tiers: { job: QuoteJob; value: Decimal | null }[][] = [[], [], [], []];
   const skip = (mint: Mint, reason: SkipReason) => skipped.set(mint, { kind: 'skipped', reason });
@@ -95,7 +95,8 @@ export function planQuotes(holdings: readonly ValuedHolding[], options: { readon
     const movable = movableAccounts(holding);
     const total = movable.reduce((sum, a) => sum + (a.amount ?? 0n), 0n);
     const amount = total > U64_MAX ? U64_MAX : total;
-    const value = holding.listedValueUsd ?? holding.oldValueUsd;
+    // `orderBy` (Jupiter's values, in fallback) only orders: nothing is skipped or called dust on it.
+    const value = holding.listedValueUsd ?? holding.oldValueUsd ?? options.orderBy?.get(holding.mint) ?? null;
     // No reserve at all, unless the pool behind the price holds money after all: then Jupiter is asked.
     const token = holding.reading.marketData === 'read' ? holding.reading.token : null;
     const money = token ? poolMoney(token) : null;
@@ -109,6 +110,7 @@ export function planQuotes(holdings: readonly ValuedHolding[], options: { readon
       tiers[tier]?.push({ job, value });
     }
   }
-  const largestFirst = (a: { value: Decimal | null; job: QuoteJob }, b: { value: Decimal | null; job: QuoteJob }) => (a.value && b.value ? b.value.cmp(a.value) : 0) || (a.job.mint < b.job.mint ? -1 : 1);
+  // Those with a value first, largest first.
+  const largestFirst = (a: { value: Decimal | null; job: QuoteJob }, b: { value: Decimal | null; job: QuoteJob }) => (a.value && b.value ? b.value.cmp(a.value) : a.value ? -1 : b.value ? 1 : 0) || (a.job.mint < b.job.mint ? -1 : 1);
   return { jobs: tiers.flatMap((tier) => tier.sort(largestFirst).map((t) => t.job)), skipped };
 }

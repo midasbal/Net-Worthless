@@ -25,8 +25,10 @@ export class UpstreamError extends Error {
   readonly rpcCode: number | undefined;
   /** CoinGecko only: this failure counts toward the circuit breaker (SPEC 11). */
   readonly counted: boolean;
+  /** CoinGecko only, with `breaker_open`: the pause is the hackathon key's end. */
+  readonly keyEnded: boolean;
 
-  constructor(upstream: string, code: UpstreamErrorCode, details: { status?: number; retryAfterMs?: number; rpcCode?: number; counted?: boolean } = {}) {
+  constructor(upstream: string, code: UpstreamErrorCode, details: { status?: number; retryAfterMs?: number; rpcCode?: number; counted?: boolean; keyEnded?: boolean } = {}) {
     super(`${upstream}: ${code}`);
     this.name = 'UpstreamError';
     this.upstream = upstream;
@@ -35,6 +37,7 @@ export class UpstreamError extends Error {
     this.retryAfterMs = details.retryAfterMs;
     this.rpcCode = details.rpcCode;
     this.counted = details.counted ?? false;
+    this.keyEnded = details.keyEnded ?? false;
   }
 
   /** True when trying again later may work (network, timeout, 429, 5xx). */

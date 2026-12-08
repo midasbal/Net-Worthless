@@ -3,6 +3,7 @@
 // never change: they are kept for the session, and only page 0 is asked for again after a few minutes.
 import * as z from 'zod/mini';
 
+import type { CoinGeckoStatus } from '@core/fallback';
 import { isMint } from '@core/address';
 import { API, MARKET_RECORD } from '@core/constants';
 import type { Clock, Fetch, Random, Sleep } from '@core/io';
@@ -57,6 +58,8 @@ export interface MarketRecordDeps {
   readonly random: Random;
   /** Requests allowed for full records this session; SPEC's 40 unless told otherwise. */
   readonly sessionBudget?: number;
+  /** `enrichment.status`: an unavailable answer here counts too. */
+  readonly status?: CoinGeckoStatus;
 }
 
 export function createMarketRecords(deps: MarketRecordDeps) {
@@ -88,6 +91,7 @@ export function createMarketRecords(deps: MarketRecordDeps) {
       return result;
     } catch (error) {
       if (!(error instanceof ReadError)) throw error;
+      deps.status?.failed(error.apiCode, error.reason);
       if (error.apiCode !== 'not_found') return 'unavailable';
       lists.set(mint, { listing: 'none', at: deps.clock.now() });
       return 'none';
@@ -108,6 +112,7 @@ export function createMarketRecords(deps: MarketRecordDeps) {
       return candles;
     } catch (error) {
       if (!(error instanceof ReadError)) throw error;
+      deps.status?.failed(error.apiCode, error.reason);
       return null;
     }
   }
@@ -209,6 +214,8 @@ export function createMarketRecords(deps: MarketRecordDeps) {
    * row, which decides whether a full record reads beyond the two busiest pools.
    */
   function record(mint: string, mode: RecordMode, options: { readonly shownUsd?: Decimal | null } = {}): Promise<MarketRecord> {
+    // In fallback a record kept from before is not shown either (SPEC 11).
+    if (deps.status?.state().unavailable) return Promise.resolve({ mint, mode, calls: 0, state: 'unavailable' });
     const shownUsd = options.shownUsd ?? null;
     const key = `${mode}:${mint}:${shownUsd?.toString() ?? ''}`;
     let running = flying.get(key);

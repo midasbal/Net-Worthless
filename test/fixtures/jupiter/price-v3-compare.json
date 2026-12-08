@@ -1,0 +1,133 @@
+{
+  "provenance": {
+    "upstream": "jupiter",
+    "kind": "recorded",
+    "origin": "https://api.jup.ag",
+    "method": "GET",
+    "path": "/price/v3",
+    "query": {
+      "ids": "So11111111111111111111111111111111111111112,EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v,XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB,9vMJfxuKxXBoEa7rM12mYLMwTacLMLDJqHozw96WQL8i,CvB1ztJvpYQPvdPBePtRzjL4aQidjydtUz61NWgcgQtP,4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump,GFX1ZjR2P15tmrSwow6FjyDYcEkoFb4p4gJCpLBjaxHD,21rweMLGYeMNonHW7H3xa5py17X6ZFRcHirCp9inRBQA,25hAyBQfoDhfWx9ay6rarbgvWGwDdNqcHsXS3jQ3mTDJ,2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv,4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R,6NwarBvDkXhByqVp2Qkq5i9XbtA2B3Bwe8SWGu9vpump,6gnCPhXtLnUD76HjQuSYPENLSZdG8RvDB1pTLM5aLSJA,7mki412wXATW1T3m9YVw6Msxu1JcJtDuT72Ft4Qfpump,7raHqUrZXAqtxFJ2wcmtpH7SQYLeN9447vD4KhZM7tcP"
+    },
+    "capturedAt": "2026-12-08T18:09:49.421Z",
+    "script": ".raw-capture/r53/compare.mjs",
+    "note": "15 public mints, keyless; two of them (EPCT, GOFX) are not priced and are absent from the answer."
+  },
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "21rweMLGYeMNonHW7H3xa5py17X6ZFRcHirCp9inRBQA": {
+        "createdAt": "2024-06-07T15:00:33.876Z",
+        "liquidity": 41457.5178481564,
+        "usdPrice": 2.5536237494515686e-07,
+        "blockId": 479011075,
+        "decimals": 6,
+        "priceChange24h": -0.38141218595933163
+      },
+      "25hAyBQfoDhfWx9ay6rarbgvWGwDdNqcHsXS3jQ3mTDJ": {
+        "createdAt": "2024-06-07T10:15:02.516Z",
+        "liquidity": 1405714.2678072404,
+        "usdPrice": 0.00015049657435375454,
+        "blockId": 479069120,
+        "decimals": 5,
+        "priceChange24h": -2.3855226168893298
+      },
+      "2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv": {
+        "createdAt": "2024-11-29T23:13:41Z",
+        "liquidity": 1181072.6634126448,
+        "usdPrice": 0.003408904351846345,
+        "blockId": 479087384,
+        "decimals": 6,
+        "priceChange24h": -0.9713721627833577
+      },
+      "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump": {
+        "createdAt": "2026-10-25T13:27:41Z",
+        "liquidity": 674927.18910718,
+        "usdPrice": 0.0031537419870649817,
+        "blockId": 479087656,
+        "decimals": 6,
+        "priceChange24h": 14.32249139528998,
+        "launchpad": "pump.fun"
+      },
+      "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R": {
+        "createdAt": "2024-06-07T10:56:42.584Z",
+        "liquidity": 11671494.357702838,
+        "usdPrice": 1.205645301686821,
+        "blockId": 479087662,
+        "decimals": 6,
+        "priceChange24h": 1.5338298213693455
+      },
+      "6NwarBvDkXhByqVp2Qkq5i9XbtA2B3Bwe8SWGu9vpump": {
+        "createdAt": "2026-01-20T18:59:31Z",
+        "liquidity": 97273.48123446481,
+        "usdPrice": 0.0018194711645362239,
+        "blockId": 479087272,
+        "decimals": 6,
+        "priceChange24h": -6.709130352436538,
+        "launchpad": "pump.fun"
+      },
+      "6gnCPhXtLnUD76HjQuSYPENLSZdG8RvDB1pTLM5aLSJA": {
+        "createdAt": "2024-06-07T10:51:21.979Z",
+        "liquidity": 3996.986472909309,
+        "usdPrice": 4.9302871490875085e-08,
+        "blockId": 479087341,
+        "decimals": 5,
+        "priceChange24h": -0.07786943716462552
+      },
+      "7mki412wXATW1T3m9YVw6Msxu1JcJtDuT72Ft4Qfpump": {
+        "createdAt": "2026-07-12T17:46:23Z",
+        "liquidity": 1928.8272694283476,
+        "usdPrice": 2.589327859006056e-06,
+        "blockId": 479065682,
+        "decimals": 6,
+        "priceChange24h": -0.3698156112102687,
+        "launchpad": "pump.fun"
+      },
+      "7raHqUrZXAqtxFJ2wcmtpH7SQYLeN9447vD4KhZM7tcP": {
+        "createdAt": "2024-06-07T10:30:07.011Z",
+        "liquidity": 10605.79637128049,
+        "usdPrice": 0.028314503573844036,
+        "blockId": 477998026,
+        "decimals": 2
+      },
+      "9vMJfxuKxXBoEa7rM12mYLMwTacLMLDJqHozw96WQL8i": {
+        "createdAt": "2024-06-07T10:56:42.584Z",
+        "liquidity": 127.85246155702083,
+        "usdPrice": 0.0029623171705290214,
+        "blockId": 478912925,
+        "decimals": 6,
+        "priceChange24h": 0.7116139242132891
+      },
+      "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": {
+        "createdAt": "2024-06-05T08:55:25.527Z",
+        "liquidity": 338200836.90704346,
+        "usdPrice": 0.9997018263972272,
+        "blockId": 479087669,
+        "decimals": 6,
+        "priceChange24h": -0.00867071274757009
+      },
+      "So11111111111111111111111111111111111111112": {
+        "createdAt": "2024-06-05T08:55:25.527Z",
+        "liquidity": 720940629.5140517,
+        "usdPrice": 60.753754476117585,
+        "blockId": 479087674,
+        "decimals": 9,
+        "priceChange24h": 0.7122140469167958
+      },
+      "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB": {
+        "createdAt": "2025-06-11T09:41:10Z",
+        "liquidity": 1318280.3665322002,
+        "usdPrice": 358.1785494023816,
+        "blockId": 479087682,
+        "decimals": 8,
+        "priceChange24h": -2.0014483603366813,
+        "stockData": {
+          "id": "xstocks",
+          "price": 359.1,
+          "mcap": 1455089255081.52,
+          "updatedAt": "2026-12-08T18:09:23.753Z"
+        }
+      }
+    }
+  }
+}

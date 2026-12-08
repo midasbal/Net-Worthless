@@ -5,6 +5,7 @@
 import * as z from 'zod/mini';
 
 import { API, MINT_LIST_MAX, PRICING } from '@core/constants';
+import { createCoinGeckoStatus, type CoinGeckoStatus } from '@core/fallback';
 import type { Clock, Fetch, Random, Sleep } from '@core/io';
 import { priceStatus, UNCHECKED, type MarketReading, type PoolMoney, type TokenFacts } from '@core/market';
 import { lt, parseDecimal, tryParseDecimal, ZERO, type Decimal } from '@core/money';
@@ -19,6 +20,7 @@ const pool = z.object({ address: z.string(), name: z.string(), createdAt: z.null
 const row = z.object({ mint: z.string(), name: z.string(), symbol: z.string(), decimals: z.number(), imageUrl: z.nullable(z.string()), priceUsd: decimal, totalReserveUsd: decimal, volume24hUsd: decimal, topPools: z.array(pool), lastTradeAt: z.nullable(z.number()) });
 const answer = z.object({ read: z.array(z.unknown()), unreadable: z.array(z.string()), unlisted: z.array(z.string()) });
 const solAnswer = z.object({ result: z.object({ value: z.string() }) });
+const failure = z.object({ error: z.object({ code: z.string(), reason: z.optional(z.string()) }) });
 const authority = z.enum(['yes', 'no', 'unknown']);
 const infoAnswer = z.object({ mint: z.string(), gtScore: z.nullable(z.number()), holderCount: z.nullable(z.number()), holdersAsOf: z.nullable(z.string()), top10SharePercent: z.nullable(z.string()), mintAuthority: authority, freezeAuthority: authority });
 
@@ -62,6 +64,8 @@ export interface EnrichmentDeps {
   readonly clock: Clock;
   readonly sleep: Sleep;
   readonly random: Random;
+  /** Shared with the market records, so that one state says whether CoinGecko is there. */
+  readonly status?: CoinGeckoStatus;
 }
 
 export interface Enrichment {
@@ -88,6 +92,7 @@ async function pooled<T>(jobs: readonly T[], limit: number, run: (job: T) => Pro
 }
 
 export function createEnrichment(deps: EnrichmentDeps) {
+  const status = deps.status ?? createCoinGeckoStatus();
   const origin = deps.origin === undefined ? {} : { origin: deps.origin };
   const post: RpcCall = withRetries(createRpcCall({ fetch: deps.fetch, ...origin, path: '/api/cg/tokens' }), deps);
   const cache = new Map<string, Exclude<MarketReading, { marketData: 'unchecked' }>>();
@@ -102,6 +107,7 @@ export function createEnrichment(deps: EnrichmentDeps) {
     try {
       const parsed = z.safeParse(answer, await post({ mints, inactiveSource }));
       if (!parsed.success) return null;
+      status.answered();
       const rows = new Map<string, Row>();
       const unreadable = new Set(parsed.data.unreadable);
       for (const item of parsed.data.read) {
@@ -115,6 +121,7 @@ export function createEnrichment(deps: EnrichmentDeps) {
       return { rows, unreadable, unlisted: new Set(parsed.data.unlisted) };
     } catch (error) {
       if (!(error instanceof ReadError)) throw error;
+      status.failed(error.apiCode, error.reason);
       if (error.apiCode === 'coingecko_unavailable') state.unavailable = true;
       return null;
     }
@@ -179,6 +186,7 @@ export function createEnrichment(deps: EnrichmentDeps) {
       return reading;
     } catch (error) {
       if (!(error instanceof ReadError)) throw error;
+      status.failed(error.apiCode, error.reason);
       if (error.apiCode === 'coingecko_unavailable') state.unavailable = true;
       if (error.apiCode !== 'not_found') return { state: 'unchecked' };
       const reading = { state: 'none' as const, fetchedAt: deps.clock.now() };
@@ -189,8 +197,10 @@ export function createEnrichment(deps: EnrichmentDeps) {
 
   /** Token information (R2.5), each mint asked once: kept for the route's own cache time, and shared while in flight. */
   async function info(mints: readonly string[], onProgress?: (readings: ReadonlyMap<string, InfoReading>) => void): Promise<{ readonly readings: ReadonlyMap<string, InfoReading>; readonly unavailable: boolean }> {
-    const state = { unavailable: false };
+    const state = { unavailable: status.state().unavailable };
     const readings = new Map<string, InfoReading>();
+    // In fallback nothing kept from before is handed out (SPEC 11).
+    if (state.unavailable) return { readings: new Map([...new Set(mints)].map((mint) => [mint, { state: 'unchecked' }])), unavailable: true };
     await pooled([...new Set(mints)], PRICING.concurrentBatches, async (mint) => {
       const kept = infoKept.get(mint);
       if (kept && deps.clock.now() - kept.fetchedAt < API.cacheSeconds.tokenInfo * 1000) readings.set(mint, kept);
@@ -207,25 +217,31 @@ export function createEnrichment(deps: EnrichmentDeps) {
     return { readings, unavailable: state.unavailable };
   }
 
-  /** SOL in USD. A failed refresh returns the earlier one with its time; null if there never was one. */
+  /** SOL in USD. A failed refresh returns the earlier one with its time; null if there never was one, and in fallback. */
   async function solPrice(): Promise<SolPrice | null> {
-    if (sol && deps.clock.now() - sol.fetchedAt < PRICING.solTtlMs) return sol;
+    const shown = () => (status.state().unavailable ? null : sol);
+    if (sol && deps.clock.now() - sol.fetchedAt < PRICING.solTtlMs) return shown();
     try {
       const response = await deps.fetch(`${deps.origin ?? ''}/api/cg/sol-price`, { method: 'GET' });
-      const parsed = z.safeParse(solAnswer, await response.json());
+      const body: unknown = await response.json();
+      const failed = z.safeParse(failure, body);
+      if (failed.success) status.failed(failed.data.error.code, failed.data.error.reason);
+      const parsed = z.safeParse(solAnswer, body);
       const usd = parsed.success ? tryParseDecimal(parsed.data.result.value) : undefined;
       if (response.ok && usd) sol = { usd, fetchedAt: deps.clock.now() };
     } catch {
       // no network: the earlier price, if any, with its time
     }
-    return sol;
+    return shown();
   }
 
   /** CoinGecko's symbols for these mints, as already sanitised by `read`: what the receipt names tokens by (R5.1). */
   async function symbols(mints: readonly string[]): Promise<ReadonlyMap<string, UntrustedText>> {
     const { readings } = await read(mints);
+    // In fallback no CoinGecko data is shown, a name kept from before included.
+    if (status.state().unavailable) return new Map();
     return new Map([...readings].flatMap(([mint, r]) => (r.marketData === 'read' && r.token.symbol !== '' ? [[mint, r.token.symbol] as const] : [])));
   }
 
-  return { read, solPrice, info, symbols };
+  return { read, solPrice, info, symbols, status };
 }

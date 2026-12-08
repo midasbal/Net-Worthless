@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { BREAKER, UPSTREAM } from '@core/constants';
+import { BREAKER, HACKATHON_KEY_ENDS_AT_MS, UPSTREAM } from '@core/constants';
 import { createCoinGeckoClient } from '@server/clients/coingecko';
 
 import { loadFixture } from './support/fixtures';
@@ -9,6 +9,8 @@ import { fixtureStep, START, testIo, timeoutError, type Step } from './support/u
 const KEY = 'test-cg-key-not-real';
 const GOFX = 'GFX1ZjR2P15tmrSwow6FjyDYcEkoFb4p4gJCpLBjaxHD';
 const UST = 'UST' as const;
+/** The breaker's fixed request: wrapped SOL on the onchain endpoint. */
+const PROBE = '/onchain/networks/solana/tokens/multi/So11111111111111111111111111111111111111112';
 const make = (steps: Parameters<typeof testIo>[0], options: { forceUnavailable?: boolean } = {}) => {
   const t = testIo(steps);
   return { t, cg: createCoinGeckoClient({ apiKey: KEY, io: t.io, ...options }) };
@@ -118,7 +120,7 @@ describe('CoinGecko client: retries', () => {
   it('a 429 that persists ends as rate_limited after two retries and never counts toward the breaker', async () => {
     const { t, cg } = make([{ status: 429, body: {} }]);
     for (let i = 0; i < 4; i += 1) await expect(cg.tokenInfo(GOFX)).rejects.toMatchObject({ code: 'rate_limited', counted: false });
-    expect(t.calls.filter((c) => c.url.includes('/simple/price'))).toHaveLength(0); // no probe: nothing counted
+    expect(t.calls.filter((c) => c.url.includes(PROBE))).toHaveLength(0); // no probe: nothing counted
     expect(cg.unavailable()).toBe(false);
   });
 
@@ -139,33 +141,37 @@ describe('CoinGecko client: retries', () => {
 });
 
 describe('CoinGecko client: the circuit breaker (SPEC 11)', () => {
-  const sol = fx('simple-price-sol');
-  /** CoinGecko answers `bad` to everything while `state.down` is true, and the SOL price (or info) otherwise. */
+  const healthy = fx('tokens-multi-top-pools');
+  /** CoinGecko answers `bad` to everything while `state.down` is true, and as it should otherwise. */
   const flipping = (bad: Step) => {
     const state = { down: true };
-    const route = (call: { url: string }): Step => (state.down ? bad : call.url.includes('/simple/price') ? sol : fx('token-info-gofx'));
+    const route = (call: { url: string }): Step => (state.down ? bad : call.url.includes(PROBE) ? healthy : fx('token-info-gofx'));
     return { state, route };
   };
-  const probes = (calls: readonly { url: string }[]) => calls.filter((c) => c.url.includes('/simple/price')).length;
+  const probes = (calls: readonly { url: string }[]) => calls.filter((c) => c.url.includes(PROBE)).length;
+  /** Three calls that fail; the third is the one the breaker answers if it opens. */
+  const three = async (cg: ReturnType<typeof make>['cg'], first: object, third: object = { code: 'breaker_open' }) => {
+    for (const expected of [first, first, third]) await expect(cg.tokenInfo(GOFX)).rejects.toMatchObject(expected);
+  };
 
   it('opens on the recorded authentication failure (invalid key): three failed calls, then the probe also fails; afterwards nothing is sent', async () => {
-    const { state, route } = flipping(fx('error-401-invalid-key-fake'));
+    const { route } = flipping(fx('error-401-invalid-key-fake'));
     const { t, cg } = make((call) => route(call));
-    for (let i = 0; i < 3; i += 1) await expect(cg.tokenInfo(GOFX)).rejects.toMatchObject({ code: 'unauthorized', counted: true });
+    await three(cg, { code: 'unauthorized', counted: true });
     expect(probes(t.calls)).toBe(1);
+    expect(t.calls.find((c) => c.url.includes(PROBE))?.url).toBe(`${UPSTREAM.coingecko.origin}${UPSTREAM.coingecko.basePath}${PROBE}`);
     expect(cg.unavailable()).toBe(true);
     const sent = t.calls.length;
-    await expect(cg.tokenInfo(GOFX)).rejects.toMatchObject({ code: 'breaker_open' });
+    await expect(cg.tokenInfo(GOFX)).rejects.toMatchObject({ code: 'breaker_open', keyEnded: false });
     expect(t.calls).toHaveLength(sent);
     expect(t.logs.map((l) => l.event)).toContain('breaker_open');
-    void state;
   });
 
   it('also opens on the recorded missing-key body and on 403', async () => {
     for (const bad of [fx('error-401-missing-key'), { status: 403, body: {} }] as Step[]) {
       const { route } = flipping(bad);
       const { cg } = make((call) => route(call));
-      for (let i = 0; i < 3; i += 1) await expect(cg.tokenInfo(GOFX)).rejects.toMatchObject({ counted: true });
+      await three(cg, { counted: true });
       expect(cg.unavailable()).toBe(true);
     }
   });
@@ -179,39 +185,63 @@ describe('CoinGecko client: the circuit breaker (SPEC 11)', () => {
     }
   });
 
-  it('runs its own probe before opening and does not open when the probe is healthy (a flaky patch, not an outage)', async () => {
-    const { t, cg } = make((call) => (call.url.includes('/simple/price') ? sol : { status: 500, body: {} }));
-    for (let i = 0; i < 3; i += 1) await expect(cg.tokenInfo(GOFX)).rejects.toMatchObject({ code: 'unavailable', counted: true });
+  it('runs its own probe before opening and does not open when the probe is healthy (input that makes CoinGecko fail)', async () => {
+    const { t, cg } = make((call) => (call.url.includes(PROBE) ? healthy : { status: 500, body: {} }));
+    await three(cg, { code: 'unavailable', counted: true }, { code: 'unavailable' });
     expect(probes(t.calls)).toBe(1);
     expect(cg.unavailable()).toBe(false);
   });
 
   it('counts a connection failure like a timeout (the probe confirms before anything opens)', async () => {
     const { cg } = make([new TypeError('fetch failed')]);
-    for (let i = 0; i < 3; i += 1) await expect(cg.tokenInfo(GOFX)).rejects.toMatchObject({ code: 'network', counted: true });
+    await three(cg, { code: 'network', counted: true });
     expect(cg.unavailable()).toBe(true);
   });
 
-  it('while open, the first call after the interval runs the probe and recovers when it succeeds; before the interval nothing is sent', async () => {
+  it('while open, the first call after the interval runs the probe and recovers only when it is answered; before the interval nothing is sent', async () => {
     const { state, route } = flipping({ status: 503, body: {} });
-    const { t, cg } = make((call) => route(call));
-    for (let i = 0; i < 3; i += 1) await expect(cg.tokenInfo(GOFX)).rejects.toMatchObject({ counted: true });
-    expect(cg.unavailable()).toBe(true);
+    const answer = { probe: null as Step | null };
+    const { t, cg } = make((call) => (answer.probe && call.url.includes(PROBE) ? answer.probe : route(call)));
+    await three(cg, { counted: true });
     const sent = t.calls.length;
     t.advance(BREAKER.probeIntervalMs - 1);
     state.down = false;
     await expect(cg.tokenInfo(GOFX)).rejects.toMatchObject({ code: 'breaker_open' });
     expect(t.calls).toHaveLength(sent);
+    // A rate limit says nothing about whether CoinGecko is back.
+    answer.probe = { status: 429, body: {} };
     t.advance(1);
+    await expect(cg.tokenInfo(GOFX)).rejects.toMatchObject({ code: 'breaker_open' });
+    answer.probe = null;
+    t.advance(BREAKER.probeIntervalMs);
     expect((await cg.tokenInfo(GOFX)).mint).toBe(GOFX);
     expect(cg.unavailable()).toBe(false);
     expect(t.logs.map((l) => l.event)).toContain('breaker_closed');
   });
 
+  it('one failure shared by calls made at once counts once', async () => {
+    const { t, cg } = make([{ status: 403, body: {} }]);
+    await Promise.allSettled([cg.tokenInfo(GOFX), cg.tokenInfo(GOFX), cg.tokenInfo(GOFX)]);
+    expect([t.calls.length, probes(t.calls), cg.unavailable()]).toEqual([1, 0, false]);
+  });
+
+  it('says the key has ended only after 31 December, and only for a refused or switched-off key', async () => {
+    const after = async (bad: Step, options: { forceUnavailable?: boolean } = {}) => {
+      const { t, cg } = make([bad], options);
+      t.advance(HACKATHON_KEY_ENDS_AT_MS + 1 - t.io.clock.now());
+      let last: unknown;
+      for (let i = 0; i < 3; i += 1) last = await cg.tokenInfo(GOFX).catch((error: unknown) => error);
+      return (last as { keyEnded: boolean }).keyEnded;
+    };
+    expect(await after(fx('error-401-invalid-key-fake'))).toBe(true);
+    expect(await after(fx('token-info-gofx'), { forceUnavailable: true })).toBe(true);
+    expect(await after({ status: 503, body: {} })).toBe(false);
+  });
+
   it('an unrecognised 401 is a validation error for an ordinary call, but counts when it answers the probe', async () => {
     const strange: Step = { status: 401, body: { status: { error_code: 4242, error_message: 'something new' } } };
-    const { t, cg } = make((call) => (call.url.includes('/simple/price') ? strange : { status: 500, body: {} }));
-    for (let i = 0; i < 3; i += 1) await expect(cg.tokenInfo(GOFX)).rejects.toMatchObject({ code: 'unavailable' });
+    const { t, cg } = make((call) => (call.url.includes(PROBE) ? strange : { status: 500, body: {} }));
+    await three(cg, { code: 'unavailable' });
     expect(cg.unavailable()).toBe(true);
     expect(probes(t.calls)).toBeGreaterThan(0);
     await expect(make([strange]).cg.tokenInfo(GOFX)).rejects.toMatchObject({ code: 'validation', counted: false });

@@ -23,19 +23,22 @@ export class ReadError extends Error {
   readonly apiCode: string | undefined;
   readonly retryAfterMs: number | undefined;
   readonly rpcCode: number | undefined;
-  constructor(code: ReadErrorCode, apiCode?: string, details: { readonly retryAfterMs?: number | undefined; readonly rpcCode?: number | undefined } = {}) {
+  /** With `coingecko_unavailable`: why, when the server says. */
+  readonly reason: string | undefined;
+  constructor(code: ReadErrorCode, apiCode?: string, details: { readonly retryAfterMs?: number | undefined; readonly rpcCode?: number | undefined; readonly reason?: string | undefined } = {}) {
     super(code);
     this.name = 'ReadError';
     this.code = code;
     this.apiCode = apiCode;
     this.retryAfterMs = details.retryAfterMs;
     this.rpcCode = details.rpcCode;
+    this.reason = details.reason;
   }
 }
 
 export type RpcCall = (body: Readonly<Record<string, unknown>>) => Promise<unknown>;
 
-const errorEnvelope = z.object({ error: z.object({ code: z.string(), retryAfterMs: z.optional(z.number()), rpcCode: z.optional(z.number()) }) });
+const errorEnvelope = z.object({ error: z.object({ code: z.string(), retryAfterMs: z.optional(z.number()), rpcCode: z.optional(z.number()), reason: z.optional(z.string()) }) });
 const resultEnvelope = z.object({ result: z.unknown() });
 
 /** One request to one of our own routes: returns the `result`, or throws a ReadError. */

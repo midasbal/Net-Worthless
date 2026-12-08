@@ -11,6 +11,8 @@ import type { Mint } from '@core/address';
 import { planBatches } from '@core/batch-planner';
 import { grantConsent, requiredTexts, typedMatches, type ConsentedBurn, type ConsentToken } from '@core/consent';
 import { BURN_TEXT } from '@core/copy/burn';
+import { FALLBACK_TEXT } from '@core/copy/fallback';
+import { createCoinGeckoStatus } from '@core/fallback';
 import { KEEP_REASON } from '@core/copy/gate';
 import { RUN_TEXT } from '@core/copy/run';
 import { SIGN_REFUSED } from '@core/copy/wallet';
@@ -99,8 +101,14 @@ async function setup(tokens: Record<number, Token>, options: Setup = {}) {
     return { state: 'read', facts: marketFacts([history], { pools: [pool], more: false }, w.deps.clock.now()), pools: { listed: 1, checked: 1, more: false } };
   };
   const wallet = (owner: string) => readWallet(owner, { rpc: w.deps.rpc, clock: w.deps.clock });
-  const market = async (mints: readonly string[]) => new Map(mints.map((m) => [m, reading(m)]));
-  const controller = createBurnController({ wallet, market, quotes, records: async (m) => record(m), clock: w.deps.clock, executor: w.executor(), session: w.deps.session });
+  /** Run when the gate asks for CoinGecko's data: where an outage would be learned of. */
+  const hooks: { onMarket?: () => void } = {};
+  const market = async (mints: readonly string[]) => {
+    hooks.onMarket?.();
+    return new Map(mints.map((m) => [m, reading(m)]));
+  };
+  const status = createCoinGeckoStatus();
+  const controller = createBurnController({ wallet, market, quotes, records: async (m) => record(m), clock: w.deps.clock, executor: w.executor(), session: w.deps.session, coingecko: status.state });
 
   const screen = async () => {
     const read = await wallet(OWNER);
@@ -120,7 +128,7 @@ async function setup(tokens: Record<number, Token>, options: Setup = {}) {
   };
   /** Of each transaction sent: how many burns and closes it holds. */
   const sentShape = () => w.sent.map((s) => decodeTransaction(fromBase64(s.transaction)).instructions).map((ix) => `${ix.filter((i) => i.data[0] === 15).length} burn ${ix.filter((i) => i.data[0] === 9).length} close`);
-  return { ...w, controller, screen, ticked, sells, asked, sentShape };
+  return { ...w, controller, screen, ticked, sells, asked, sentShape, status, hooks };
 }
 
 const rows = (c: BurnController) => c.getState().rows.map((r) => [r.mint, r.state, r.ticked]);
@@ -222,6 +230,34 @@ describe('the typed confirmation (SPEC 4.5, A15)', () => {
     const review = await w.ticked(1, 2);
     expect(review.items.map((i) => i.required)).toEqual(expect.arrayContaining([null, { kind: 'symbol', text: 'BBB' }]));
     expect(await w.controller.confirm(review, new Map([[mint(2), 'bbb']]))).toMatchObject({ kind: 'done' });
+  });
+});
+
+describe('fallback mode: burning is off (SPEC 11)', () => {
+  const gone = (w: Awaited<ReturnType<typeof setup>>) => w.status.failed('coingecko_unavailable');
+
+  it('offers nothing, asks nothing and says why', async () => {
+    const w = await setup(held(1, 2));
+    gone(w);
+    w.controller.open(viewed, await w.screen());
+    expect(w.controller.getState().rows.map((r) => [r.state, r.text])).toEqual([['kept', FALLBACK_TEXT.burnOff], ['kept', FALLBACK_TEXT.burnOff]]);
+    await w.controller.check();
+    expect([w.asked.length, w.controller.tick(mint(1), true)]).toEqual([0, false]);
+    expect(await w.controller.review()).toEqual({ kind: 'nothing', explanation: FALLBACK_TEXT.burnOff });
+  });
+
+  it('an outage after the review, or learned while the gate runs again, burns nothing', async () => {
+    const before = await setup(held(1));
+    const review = await before.ticked(1);
+    gone(before);
+    expect(await before.controller.confirm(review, typed(review))).toMatchObject({ kind: 'nothing-burned', explanation: FALLBACK_TEXT.burnOff });
+
+    const during = await setup(held(1));
+    const second = await during.ticked(1);
+    // The pools read for the review are still held, and would pass the gate.
+    during.hooks.onMarket = () => gone(during);
+    expect(await during.controller.confirm(second, typed(second))).toMatchObject({ kind: 'nothing-burned', explanation: FALLBACK_TEXT.burnOff });
+    expect([before.sent.length, during.sent.length]).toEqual([0, 0]);
   });
 });
 

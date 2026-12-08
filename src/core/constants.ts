@@ -7,11 +7,8 @@ import { BURN_CONFIRMATION_TEMPLATE, EXAMPLE_LABEL, SUBTITLE, TAGLINE } from './
 // SPEC 1: the product name is read from here everywhere.
 export const PRODUCT_NAME = 'Net Worthless';
 
-/**
- * The app's one address, on the share card and in the footer (SPEC 4.1, TM GAP-7). NOT CHOSEN YET (R0.10): while it is null no
- * share card is produced, and nothing is put in its place.
- */
-export const CANONICAL_ADDRESS: string | null = null;
+/** The app's one address (the builder's decision, 2026-12-08): on the share card, the footer and "How this works" (TM GAP-7). */
+export const CANONICAL_ADDRESS = 'https://networthless.vercel.app';
 
 /**
  * Words a share card never carries, in its wording or as a token's symbol (R5.2, the builder's decisions E and F): SPEC 8.1's own
@@ -37,6 +34,9 @@ export const ATTRIBUTION = {
 export const THRESHOLDS = {
   /** Below this a holding is dust and is not quoted. */
   dustUsd: '0.05',
+  /** A share-card headline needs a gap of at least this, and of at least `cardStoryBps` of the listed value it concerns. */
+  cardStoryUsd: '1',
+  cardStoryBps: 1000,
   /** At or above this a burn needs a typed confirmation (A15), and the size ladder applies (A4). */
   typedConsentUsd: '1',
   /** A day with at least this much traded counts as a meaningful trading day. */
@@ -191,6 +191,9 @@ export const BREAKER = {
   probeIntervalMs: 30 * 1000,
 } as const;
 
+/** The hackathon key's last moment (SPEC 11): after it, a refused or switched-off key is said to have ended. */
+export const HACKATHON_KEY_ENDS_AT_MS = Date.parse('2026-12-31T23:59:59Z');
+
 // R0.7 (design check): per-call deadline, per-attempt timeouts, jitter, and the per-instance limiters. The account-wide
 // limits are enforced by the providers; these keep one instance under them (SPEC 10, GAP-8).
 export const UPSTREAM = {
@@ -209,6 +212,9 @@ export const UPSTREAM = {
     orderPacing: { documentedLimit: 30, documentedWindowMs: 60_000, resetMarginMs: 1_000, sentMarginMs: 250 },
     /** How long `order()` may wait for a slot before it reports `rate_limited` with the time to wait. */
     orderMaxWaitMs: 70_000,
+    // `/price/v3`, used only in fallback (R5.3). Measured keyless 2026-12-08: a window of its own (5 per 10 s, apart from the
+    // quotes'), and IDS PAST THE 50TH ARE DROPPED with HTTP 200 and no error, so never more are asked at once.
+    priceIdsPerRequest: 50,
   },
   publicnode: { timeoutMs: 15_000, maxAccountsPerRead: 10 },
 } as const;

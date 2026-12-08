@@ -3,6 +3,9 @@
 export const TAGLINE = 'Net worth, less the worthless.';
 export const SUBTITLE = 'See what your Solana wallet can really sell today, then take your rent back.';
 
+/** Beside the canonical address in the footer and "How this works" (SPEC 4.1, TM GAP-7). */
+export const NEVER_ASKS = 'This app never asks for a seed phrase or a private key.';
+
 export const EXAMPLE_LABEL = {
   tidy: 'Example: tidy wallet',
   airdropHeavy: 'Example: airdrop-heavy wallet',

@@ -11,8 +11,10 @@ import { MARKET_RECORD, PRIORITY_FEE_CAP_LAMPORTS } from '@core/constants';
 import { grantConsent, requiredTexts, typedMatches, type ConsentedBurn, type RequiredText } from '@core/consent';
 import { BURN_TEXT } from '@core/copy/burn';
 import { CHECKED_ROW, KEEP_REASON } from '@core/copy/gate';
+import { FALLBACK_TEXT } from '@core/copy/fallback';
 import { RUN_TEXT } from '@core/copy/run';
 import type { QuoteResult, TokenAccount } from '@core/domain';
+import type { CoinGeckoState } from '@core/fallback';
 import type { GateApproved } from '@core/gate';
 import { mintedByProgram, type GateVerdict } from '@core/gate/evaluator';
 import type { MarketReading } from '@core/market';
@@ -32,6 +34,8 @@ export interface BurnControllerDeps extends Omit<BurnCheckDeps, 'wallet'> {
   readonly wallet: (owner: string) => Promise<WalletReading>;
   readonly executor: Pick<Executor, 'run' | 'receipt' | 'subscribe'>;
   readonly session: Pick<WalletSession, 'mayAct'>;
+  /** `enrichment.status.state`. While CoinGecko is unavailable nothing is offered or burned, whatever evidence was kept. */
+  readonly coingecko: () => CoinGeckoState;
 }
 
 /** What the screen read and quoted. The candidates come from classifying it. */
@@ -144,6 +148,8 @@ export function createBurnController(deps: BurnControllerDeps) {
   /** Tokens an earlier run of this step already judged: they wait behind those it has not seen. */
   const judged = new Set<Mint>();
 
+  const off = (): boolean => deps.coingecko().unavailable;
+  const switchedOff = (row: BurnRow): BurnRow => ({ ...row, state: 'kept', ticked: false, text: FALLBACK_TEXT.burnOff });
   const busy = () => state.phase === 'checking' || state.phase === 'running';
   const idleOrThrow = () => {
     if (busy()) throw new Error('the controller is busy');
@@ -174,14 +180,19 @@ export function createBurnController(deps: BurnControllerDeps) {
         const token = symbolIn(screen.readings.get(h.mint));
         return { mint: h.mint, state: 'not-checked', ticked: false, unlisted: h.flags.unlisted, name: token?.name ?? null, symbol: token?.symbol ?? null, text: BURN_TEXT.notChecked };
       });
-    set({ phase: 'choosing', rows, emptiesTicked: false, checks: new Map(), stage: 'idle', request: null, result: null });
-    return rows;
+    set({ phase: 'choosing', rows: off() ? rows.map(switchedOff) : rows, emptiesTicked: false, checks: new Map(), stage: 'idle', request: null, result: null });
+    return state.rows;
   }
 
   /** Puts the next tokens (or those named) to the burn gate: at most twelve a run. */
   async function check(mints?: readonly Mint[]): Promise<readonly BurnRow[]> {
     idleOrThrow();
     const { check: gate } = current();
+    if (off()) {
+      latest = null;
+      set({ phase: 'choosing', rows: state.rows.map(switchedOff) });
+      return state.rows;
+    }
     const waiting = state.rows.filter((r) => r.state === 'not-checked').map((r) => r.mint);
     const asked = (mints ? waiting.filter((m) => mints.includes(m)) : waiting).slice(0, MARKET_RECORD.maxGateEvaluationsPerRun);
     if (asked.length === 0) return state.rows;
@@ -199,7 +210,7 @@ export function createBurnController(deps: BurnControllerDeps) {
   function tick(mint: Mint, ticked: boolean): boolean {
     idleOrThrow();
     const row = state.rows.find((r) => r.mint === mint);
-    if (!row || row.state !== 'offered') return false;
+    if (!row || row.state !== 'offered' || off()) return false;
     latest = null;
     set({ phase: 'choosing', rows: state.rows.map((r) => (r.mint === mint ? { ...r, ticked } : r)) });
     return true;
@@ -217,6 +228,7 @@ export function createBurnController(deps: BurnControllerDeps) {
   async function review(): Promise<{ readonly kind: 'review'; readonly review: BurnReview } | { readonly kind: 'nothing'; readonly explanation: string }> {
     idleOrThrow();
     const { viewed, screen } = current();
+    if (off()) return { kind: 'nothing', explanation: FALLBACK_TEXT.burnOff };
     const ticked = state.rows.filter((r) => r.ticked);
     const reading = await deps.wallet(viewed.address);
     const items: Omit<BurnItem, 'required' | 'ask'>[] = [];
@@ -279,6 +291,7 @@ export function createBurnController(deps: BurnControllerDeps) {
     idleOrThrow();
     const refused = (explanation: string, mismatched: readonly Mint[] = []): BurnResult => ({ kind: 'nothing-burned', explanation, burned: [], kept: [], mismatched, receipt: null });
     if (!latest || latest !== review) return refused(BURN_TEXT.reviewAgain);
+    if (off()) return refused(FALLBACK_TEXT.burnOff);
     const { viewed, check: gate } = current();
     const permission = deps.session.mayAct(viewed);
     if (!permission.allowed) return refused(permission.explanation);
@@ -321,6 +334,12 @@ export function createBurnController(deps: BurnControllerDeps) {
           break;
         }
         replaceRows(verdicts);
+        // Gone while the empties closed or the gate ran: kept evidence does not carry a burn through.
+        if (off()) {
+          why = FALLBACK_TEXT.burnOff;
+          for (const item of waiting) kept.set(item.mint, FALLBACK_TEXT.burnOff);
+          break;
+        }
         const approvals: GateApproved[] = [];
         const ready: BurnItem[] = [];
         for (const item of waiting) {
