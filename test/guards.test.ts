@@ -151,6 +151,12 @@ describe('check:copy', () => {
     expect(findings.filter((f) => f.rule === 'sentence-outside-copy').map((f) => f.file).sort()).toEqual(['src/client/b.ts', 'src/core/a.ts', 'src/server/api/c.ts']);
   });
 
+  it('in the share card\u2019s wording also flags every word that judges a token; only the tagline keeps its own', async () => {
+    const card = ["'This token is dead.'", "'A fake one.'", "'Just junk here.'", "'It was a scam.'", "'It is a rug.'", "'A worthless token.'", "'Net worth, less the worthless.'"];
+    const { findings } = await on({ 'src/core/copy/share-card.ts': card.map((text, i) => `export const a${i} = ${text};`).join('\n'), 'src/core/copy/other.ts': "export const h = 'A dead letter office.';\n" });
+    expect(findings.filter((f) => f.rule === 'card-word').map((f) => [f.file, f.line])).toEqual([1, 2, 3, 4, 5, 6].map((line) => ['src/core/copy/share-card.ts', line]));
+  });
+
   it('flags a space before a percent sign in copy', async () => {
     const { findings } = await on({ 'src/core/copy/a.ts': 'export const a = (p: string) => `${p} % under`;\nexport const b = \'5 % of it\';\nexport const c = \'96.7% of it\';\n' });
     expect(findings.filter((f) => f.rule === 'percent-space').map((f) => f.line)).toEqual([1, 2]);

@@ -27,9 +27,16 @@ const PHRASE_ALLOWED = [
   { phrase: /\bnot tax, legal or investment advice\b/gi, reason: 'SPEC 8.1: the README disclaimer' },
 ];
 
+// The share card (R5.2, the builder's decision F): words that judge a token never appear in its wording. "worthless" is allowed
+// only in the tagline, which is about the idea. The runtime list for symbols is CARD_BANNED_WORDS in src/core/constants.ts.
+export const CARD_WORDS = ['dead', 'fake', 'junk', 'scam', 'rug', 'worthless'];
+const CARD_FILE = 'src/core/copy/share-card.ts';
+const TAGLINE_RE = /net worth, less the worthless\./gi;
+
 const wordRe = (words) => new RegExp(`(?<![\\w-])(?:${words.map((w) => w.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')).join('|')})(?![\\w-])`, 'gi');
 const ENDORSEMENT_RE = wordRe(ENDORSEMENT);
 const FORBIDDEN_RE = wordRe(FORBIDDEN);
+const CARD_RE = wordRe(CARD_WORDS);
 
 // All product copy lives in src/core/copy (or the UI), where the words above are checked. A sentence anywhere else in the logic
 // would escape them. A sentence: three words or more, starting with a capital or a placeholder and ending like one. Developer
@@ -75,6 +82,9 @@ export async function check(root) {
     const pieces = isDoc ? text.split('\n').map((t, i) => ({ text: t, line: i + 1 })) : copyStrings(text);
     for (const piece of pieces) {
       const clean = scrub(piece.text);
+      if (file.rel === CARD_FILE) {
+        for (const m of piece.text.replace(TAGLINE_RE, ' ').matchAll(CARD_RE)) findings.push(finding(GUARD, 'card-word', file.rel, `"${m[0].toLowerCase()}" is a word a share card never carries`, piece.line));
+      }
       for (const m of clean.matchAll(ENDORSEMENT_RE)) findings.push(finding(GUARD, 'endorsement', file.rel, `"${m[0].toLowerCase()}" can imply partnership or endorsement (SPEC 8.1)`, piece.line));
       // A percentage is written without a space: 96.7%.
       if (/[0-9}]\s+%/.test(piece.text)) findings.push(finding(GUARD, 'percent-space', file.rel, 'a percentage is written without a space (96.7%)', piece.line));

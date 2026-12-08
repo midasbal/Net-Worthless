@@ -6,6 +6,22 @@ import { BURN_CONFIRMATION_TEMPLATE, EXAMPLE_LABEL, SUBTITLE, TAGLINE } from './
 
 // SPEC 1: the product name is read from here everywhere.
 export const PRODUCT_NAME = 'Net Worthless';
+
+/**
+ * The app's one address, on the share card and in the footer (SPEC 4.1, TM GAP-7). NOT CHOSEN YET (R0.10): while it is null no
+ * share card is produced, and nothing is put in its place.
+ */
+export const CANONICAL_ADDRESS: string | null = null;
+
+/**
+ * Words a share card never carries, in its wording or as a token's symbol (R5.2, the builder's decisions E and F): SPEC 8.1's own
+ * list, the partnership words, and words that judge a token. `check:copy` holds the same list for the wording file.
+ */
+export const CARD_BANNED_WORDS: readonly string[] = [
+  ...['tax', 'taxes', 'taxable', 'gain', 'gains', 'loss', 'losses', 'deduction', 'deductions', 'profit', 'profits', 'rug', 'rugged', 'scam', 'scams', 'spam', 'died'],
+  ...['partner', 'partners', 'partnership', 'partnerships', 'official', 'officially'],
+  ...['dead', 'fake', 'junk', 'worthless'],
+];
 export { BURN_CONFIRMATION_TEMPLATE, SUBTITLE, TAGLINE };
 
 // SPEC 5 (attribution rules) and 10 (Jupiter). One string each, used everywhere.
