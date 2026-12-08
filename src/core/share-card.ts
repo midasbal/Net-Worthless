@@ -1,14 +1,14 @@
 // R5.2: what a share card says (SPEC 4.7, 8.5; planning/R52_DESIGN.md). Pure: text and typed fields, no image. It takes what the
-// screen's totals take, so the card's numbers are the screen's. One headline sentence in the builder's fixed order (S1, else S2,
-// else S5, else S4), and S3 beside it when this session closed accounts. Every figure is rounded down. A card that cannot be said
-// truthfully in full is not made: the reason is returned instead.
+// screen's totals take, so the card's numbers are the screen's. One headline sentence, the biggest story by the builder's rule
+// (S1, S2 or S5, else S4), and S3 beside it when this session closed accounts. Every figure is rounded down. A card that cannot be
+// said truthfully in full is not made: the reason is returned instead.
 import { aggregate, type AggregateInput, type GapRow, type Valuation } from './aggregate';
 import { classify, type ClassifiedHolding } from './classify';
-import { ATTRIBUTION, CANONICAL_ADDRESS, CARD_BANNED_WORDS } from './constants';
+import { ATTRIBUTION, CANONICAL_ADDRESS, CARD_BANNED_WORDS, THRESHOLDS } from './constants';
 import { TAGLINE } from './copy/app';
 import { SHARE_CARD_LABELS, SHARE_CARD_WORDING } from './copy/share-card';
 import { evidenceFor } from './evidence';
-import { formatDecimal, formatUsd, fromBaseUnits, sum, type Decimal } from './money';
+import { formatDecimal, formatUsd, fromBaseUnits, parseDecimal, sum, type Decimal } from './money';
 import type { Receipt } from './receipt';
 import { SOL_MINT } from './sellable';
 
@@ -69,11 +69,12 @@ export type ShareCard =
 /** An address as a card shortens it: the first and last four characters. */
 export const shortAddress = (value: string): string => `${value.slice(0, 4)}…${value.slice(-4)}`;
 
+/** A story is told only above this (SPEC 8.5). */
+const FLOOR = parseDecimal(THRESHOLDS.dustUsd);
+
 const usd = (value: Decimal): string => formatUsd(value, 'down');
-const solText = (lamports: bigint): string => {
-  const at = (places: number) => formatDecimal(fromBaseUnits(lamports, 9), { places, rounding: 'down', trim: true });
-  return lamports > 0n && at(4) === '0' ? at(9) : at(4);
-};
+/** Always four places, so every card has the same form; one token account's deposit is about 0.0020 SOL. */
+const solText = (lamports: bigint): string => formatDecimal(fromBaseUnits(lamports, 9), { places: 4, rounding: 'down' });
 
 const SYMBOL = /^[A-Za-z0-9$]{1,10}$/;
 const banned = (symbol: string): boolean => CARD_BANNED_WORDS.includes(symbol.replace(/^\$+/, '').toLowerCase());
@@ -107,12 +108,13 @@ interface Facts {
 }
 
 /**
- * The holding SPEC 8.5 ranks first: a gap above $0.05 (the totals' rows, already in its order), with an evidence fact, and one
- * Jupiter answered about. A frozen or paused one was never asked, so no sentence about a quote could be true of it.
+ * S1's holding: the first by SPEC 8.5's rule (the totals' rows are already in its order) among those with a gap above $0.05 and an
+ * evidence fact that sell, or that were refused at any size and are the only one so refused (two or more are S2's). One that sells
+ * only in parts is S5's, so S1's "no quote for it" is never said of it; a frozen or paused one was never asked.
  */
-function largestGap({ valuation, holdings, input }: Facts): GapRow | undefined {
+function largestGap({ valuation, holdings, input }: Facts, oneRefused: boolean): GapRow | undefined {
   return valuation.gap?.rows.find((row) => {
-    if (row.outcome === 'cannot-move') return false;
+    if (!(row.outcome === 'sells' || (row.outcome === 'no-quote' && oneRefused))) return false;
     const holding = holdings.find((h) => h.mint === row.mint);
     return holding !== undefined && evidenceFor({ holding, solUsd: input.solUsd, info: undefined, nowMs: input.nowMs }).line.length > 0;
   });
@@ -122,17 +124,32 @@ function largestGap({ valuation, holdings, input }: Facts): GapRow | undefined {
 const refused = (holdings: readonly ClassifiedHolding[], scope: 'atAnySize' | 'atFullSize') =>
   holdings.flatMap((h) => (h.quote.kind === 'noQuote' && h.quote.scope === scope && h.listedValueUsd ? [{ mint: h.mint as string, listed: h.listedValueUsd }] : []));
 
+/**
+ * The biggest story wins (SPEC 8.5, the builder's rule): S2, S5 and S1 each carry a dollar amount, and the largest above $0.05 is
+ * the headline; a tie goes S2, then S5, then S1. A refused holding's sale counts as zero, so a listed total here is a summed gap.
+ */
 function headlineFields(facts: Facts): SlotFields | null {
   const { valuation, holdings } = facts;
-  const row = largestGap(facts);
-  if (row) return { slot: 'S1', mint: row.mint, symbol: cardSymbol(row.mint, holdings), listedUsd: row.listedUsd, reserveUsd: row.facts.poolMoneyUsd, saleUsd: row.outcome === 'sells' ? row.sellableUsd : null };
   const unsellable = refused(holdings, 'atAnySize');
-  if (unsellable.length >= 2) return { slot: 'S2', count: unsellable.length, totalUsd: sum(unsellable.map((u) => u.listed)) };
   const smaller = refused(holdings, 'atFullSize');
-  if (smaller.length > 0) {
-    const one = smaller.length === 1 ? smaller[0]!.mint : null;
-    return { slot: 'S5', count: smaller.length, listedUsd: sum(smaller.map((s) => s.listed)), mint: one, symbol: one ? cardSymbol(one, holdings) : null };
+  const row = largestGap(facts, unsellable.length === 1);
+  // In the order a tie is settled.
+  const stories: { readonly amount: Decimal; readonly fields: SlotFields }[] = [];
+  if (unsellable.length >= 2) {
+    const totalUsd = sum(unsellable.map((u) => u.listed));
+    stories.push({ amount: totalUsd, fields: { slot: 'S2', count: unsellable.length, totalUsd } });
   }
+  if (smaller.length > 0) {
+    const listedUsd = sum(smaller.map((s) => s.listed));
+    const one = smaller.length === 1 ? smaller[0]!.mint : null;
+    stories.push({ amount: listedUsd, fields: { slot: 'S5', count: smaller.length, listedUsd, mint: one, symbol: one ? cardSymbol(one, holdings) : null } });
+  }
+  if (row) {
+    const saleUsd = row.outcome === 'sells' ? row.sellableUsd : null;
+    stories.push({ amount: row.gapUsd, fields: { slot: 'S1', mint: row.mint, symbol: cardSymbol(row.mint, holdings), listedUsd: row.listedUsd, reserveUsd: row.facts.poolMoneyUsd, saleUsd } });
+  }
+  const biggest = stories.filter((s) => s.amount.gt(FLOOR)).reduce<(typeof stories)[number] | null>((top, s) => (!top || s.amount.gt(top.amount) ? s : top), null);
+  if (biggest) return biggest.fields;
   // Neutral: only with something listed, and only when Jupiter answered for all of it but dust ("for them" must mean what was
   // asked): not after a failed quote, nor with a listed token it was never asked about (frozen, paused, empty pool).
   const { listed, gap } = valuation;

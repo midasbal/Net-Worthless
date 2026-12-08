@@ -1,4 +1,4 @@
-// R5.2: the share card's text and fields. The wallets here are built from test inputs; the recorded wallets' cards are not asserted.
+// R5.2: the share card's text and fields. The wallets here are built from test inputs, but for 4mAeCB's recorded answers at the end.
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -14,6 +14,9 @@ import { shareCard, shortAddress, type CardInput, type ShareCard, type Wording }
 import type { UntrustedText } from '@core/untrusted-text';
 
 import { CARD_WORDS } from '../scripts/check/copy.mjs';
+import { loadFixture } from './support/fixtures';
+import { WALLETS } from './support/reader';
+import { finishedQuotes, pricedWallets } from './support/recorded-wallets';
 import { addressFrom } from './support/token-bytes';
 
 const NOW = Date.parse('2026-12-08T12:00:00Z');
@@ -100,7 +103,7 @@ describe('which sentence', () => {
     expect(headline(wallet(byListed))?.fields).toMatchObject({ symbol: 'HIGH' });
     expect(card(wallet([...byListed].reverse()))).toEqual(card(wallet(byListed)));
     // Equal in both: the lower address in byte order.
-    const twins: Held[] = [{ n: 3, symbol: 'THREE', usd: '4', quote: 'no' }, { n: 4, symbol: 'FOUR', usd: '4', quote: 'no' }];
+    const twins: Held[] = [{ n: 3, symbol: 'THREE', usd: '4', quote: 10_000_000n }, { n: 4, symbol: 'FOUR', usd: '4', quote: 10_000_000n }];
     const lower = addressFrom(103) < addressFrom(104) ? 'THREE' : 'FOUR';
     expect([headline(wallet(twins))?.fields, headline(wallet([...twins].reverse()))?.fields]).toEqual([expect.objectContaining({ symbol: lower }), expect.objectContaining({ symbol: lower })]);
   });
@@ -109,22 +112,55 @@ describe('which sentence', () => {
     expect(headline(wallet([fair(1, '3'), fair(2, '7')]))?.text).toBe("CoinGecko lists this wallet's tokens at $10.00. Right now, Jupiter quotes $10.00 for them.");
   });
 
-  it('S2, then S5, then S4: reached only by holdings listed at exactly $0.05, which are quoted but are no gap above it', () => {
-    const edge = (n: number, quote: 'no' | 'part', symbol = `E${n}`): Held => ({ n, symbol, usd: '0.05', quote });
-    expect(headline(wallet([edge(1, 'no'), edge(2, 'no'), edge(3, 'part')]))?.text).toBe("CoinGecko lists 2 of this wallet's tokens at $0.10. Right now, Jupiter has no quote for any of them.");
-    expect(headline(wallet([edge(1, 'no'), edge(3, 'part', 'ONE')]))?.text).toBe("CoinGecko lists this wallet's ONE at $0.05. Right now, Jupiter has no quote to sell it in one go.");
-    expect(headline(wallet([edge(3, 'part'), edge(4, 'part')]))?.text).toBe("CoinGecko lists 2 of this wallet's tokens at $0.10. Right now, Jupiter has no quote to sell any of them in one go.");
-    expect(slot(wallet([edge(1, 'no'), fair(2)]))).toBe('S4');
+  it('the biggest story wins: S2\u2019s total, S5\u2019s total or S1\u2019s gap; one refused holding is S1\u2019s', () => {
+    const no = (n: number, usd: string): Held => ({ n, symbol: `E${n}`, usd, quote: 'no' });
+    const part = (n: number, usd: string): Held => ({ n, symbol: `P${n}`, usd, quote: 'part' });
+    const sells: Held = { n: 9, symbol: 'GAP', usd: '30', quote: 100_000_000n }; // quoted $10: a gap of $20
+    expect(headline(wallet([no(1, '15'), no(2, '6'), sells]))?.text).toBe("CoinGecko lists 2 of this wallet's tokens at $21.00. Right now, Jupiter has no quote for any of them.");
+    expect(slot(wallet([no(1, '13'), no(2, '6'), sells]))).toBe('S1');
+    expect(headline(wallet([part(3, '21'), sells]))?.text).toBe("CoinGecko lists this wallet's P3 at $21.00. Right now, Jupiter has no quote to sell it in one go.");
+    expect(headline(wallet([part(3, '11'), part(4, '11'), sells]))?.text).toBe("CoinGecko lists 2 of this wallet's tokens at $22.00. Right now, Jupiter has no quote to sell any of them in one go.");
+    expect(headline(wallet([no(1, '25'), sells]))?.fields).toMatchObject({ slot: 'S1', symbol: 'E1', saleUsd: null });
   });
 
-  it('any refused holding listed above $0.05 is S1’s, so S2 and S5 are not reached (the evidence for the builder)', () => {
-    const refusedHolding = fc.record({ cents: fc.integer({ min: 6, max: 100_000 }), part: fc.boolean() });
+  it('a $700,000 gap is not buried by two tokens listed at $0.10 that nobody will quote', () => {
+    const held: Held[] = [{ n: 1, symbol: 'BIG', usd: '1000000', quote: 3_000_000_000_000n }, { n: 2, usd: '0.10', quote: 'no' }, { n: 3, usd: '0.10', quote: 'no' }];
+    expect(headline(wallet(held))?.fields).toMatchObject({ slot: 'S1', symbol: 'BIG' });
+  });
+
+  it('a tie between slots goes S2, then S5, then S1, in any order of the holdings', () => {
+    const two: Held[] = [{ n: 1, usd: '2', quote: 'no' }, { n: 2, usd: '2', quote: 'no' }];
+    const whole: Held = { n: 3, usd: '4', quote: 'part' };
+    const gap: Held = { n: 4, usd: '6', quote: 20_000_000n }; // quoted $2: a gap of $4
+    expect([slot(wallet([...two, whole, gap])), slot(wallet([gap, whole, ...two])), slot(wallet([whole, gap]))]).toEqual(['S2', 'S2', 'S5']);
+    expect(slot(wallet([...two, gap]))).toBe('S2');
+  });
+
+  it('nothing above $0.05 is no story: S4', () => {
+    expect(slot(wallet([{ n: 1, usd: '0.05', quote: 'part' }, fair(2)]))).toBe('S4');
+    expect(slot(wallet([{ n: 1, usd: '0.05', quote: 'no' }, fair(2)]))).toBe('S4');
+  });
+
+  it('the figures under the headline never contradict it', () => {
+    const one = fc.record({ cents: fc.integer({ min: 6, max: 100_000 }), answer: fc.constantFrom('sells', 'no', 'part'), share: fc.integer({ min: 0, max: 100 }) });
     fc.assert(
-      fc.property(fc.array(refusedHolding, { minLength: 1, maxLength: 4 }), (list) => {
-        const held = list.map((h, n): Held => ({ n, usd: (h.cents / 100).toFixed(2), quote: h.part ? 'part' : 'no' }));
-        expect(slot(wallet(held))).toBe('S1');
+      fc.property(fc.array(one, { minLength: 1, maxLength: 5 }), (list) => {
+        // At a SOL price of $100, one cent is 100,000 lamports.
+        const held = list.map((h, n): Held => ({ n, usd: (h.cents / 100).toFixed(2), quote: h.answer === 'sells' ? BigInt(Math.floor((h.cents * h.share) / 100)) * 100_000n : (h.answer as 'no' | 'part') }));
+        const got = card(wallet(held));
+        const figure = (label: string) => parseDecimal(got.figures.find((f) => f.startsWith(label))!.slice(label.length + 1).replace(/[$,]/g, ''));
+        const [listed, couldSell, cannot] = [figure('CoinGecko lists'), figure('Could sell'), figure("Can't be sold")];
+        const fields = got.headline!.fields;
+        if (fields.slot === 'S2') expect(cannot.gte(fields.totalUsd)).toBe(true);
+        if (fields.slot === 'S4') expect(couldSell.gte(fields.saleUsd)).toBe(true);
+        // What sells only in parts is in neither figure.
+        if (fields.slot === 'S5') expect(couldSell.plus(cannot).plus(fields.listedUsd).lte(listed)).toBe(true);
+        if (fields.slot === 'S1') {
+          expect(held.find((h) => mintOf(h) === fields.mint)!.quote).not.toBe('part');
+          expect(fields.saleUsd ? couldSell.gte(fields.saleUsd) : cannot.gte(fields.listedUsd)).toBe(true);
+        }
       }),
-      { numRuns: 60, seed: 52 },
+      { numRuns: 80, seed: 52 },
     );
   });
 
@@ -161,7 +197,7 @@ describe('S3, the reclaimed line', () => {
   });
 
   it('uses the singular for one, and is never there for a sale alone or another wallet’s receipt', () => {
-    expect(card(wallet([fair(1)], { receipt: receipt([closing(1, 2_039_280n)]) })).reclaimed?.text).toBe('Closed 1 account in 1 transaction and got 0.002 SOL in deposits back, before fees.');
+    expect(card(wallet([fair(1)], { receipt: receipt([closing(1, 2_039_280n)]) })).reclaimed?.text).toBe('Closed 1 account in 1 transaction and got 0.0020 SOL in deposits back, before fees.');
     expect(card(wallet([fair(1)], { receipt: receipt([sale]) })).reclaimed).toBeNull();
     expect(card(wallet([fair(1)], { receipt: receipt([closing(3, 1n)], addressFrom(1)) })).reclaimed).toBeNull();
   });
@@ -264,7 +300,49 @@ describe('figures are never above the truth', () => {
     );
     const closed = card(wallet([fair(1)], { receipt: receipt([closing(1, 123_456_789n)]) }));
     expect(closed.reclaimed?.text).toContain('0.1234 SOL');
-    expect(card(wallet([fair(1)], { receipt: receipt([closing(1, 5_000n)]) })).reclaimed?.text).toContain('0.000005 SOL');
+  });
+
+  it('SOL always has four places, rounded down, in the reclaimed line and in "Could reclaim"', () => {
+    const got = (lamports: bigint) => card(wallet([fair(1)], { receipt: receipt([closing(1, lamports)]) })).reclaimed!.text.match(/got (\S+) SOL/)![1];
+    expect([2_039_280n, 11_999_999n, 500_000_000n, 1_234_567_890_123n].map(got)).toEqual(['0.0020', '0.0119', '0.5000', '1,234.5678']);
+    // The one account of this wallet holds 2,039,280 lamports; it is empty, so it can be closed.
+    const input = wallet([fair(1)]);
+    const empty = { ...input.reading!.accounts[0]!, address: addressFrom(777), mint: addressFrom(778) as Mint, amount: 0n, condition: { kind: 'closable-empty' } } as TokenAccount;
+    expect(card({ ...input, reading: { ...input.reading!, accounts: [...input.reading!.accounts, empty] } }).figures).toContain('Could reclaim 0.0020 SOL');
+  });
+});
+
+describe('the recorded wallet 4mAeCB', () => {
+  const recorded = async () => {
+    const { at, wallets } = await pricedWallets();
+    const { quotes, solUsd } = finishedQuotes(wallets.many, 'many', at);
+    const input: CardInput = {
+      ...{ reading: wallets.many.reading, readings: new Map(wallets.many.valued.map((h) => [h.mint, h.reading])), quotes, solUsd, coingeckoUnavailable: false, nowMs: at },
+      ...{ owner: WALLETS.many, connected: null, receipt: null, showAddress: false, solPriceSource: 'coingecko', canonicalAddress: 'networthless.example' },
+    };
+    return { at, quotes, input };
+  };
+  const EPCT = 'CvB1ztJvpYQPvdPBePtRzjL4aQidjydtUz61NWgcgQtP';
+
+  it('EPCT, quoted in part, is never told as "no quote for it"', async () => {
+    const { quotes, input } = await recorded();
+    expect(quotes.get(EPCT)).toMatchObject({ kind: 'noQuote', scope: 'atFullSize', part: { amount: 28_950_750_591n, sellable: 222_488_216n } });
+    const alone = { ...input, reading: { ...input.reading!, accounts: input.reading!.accounts.filter((a) => a.mint === EPCT) } };
+    for (const one of [input, alone]) expect(headline(one)?.text).toBe("CoinGecko lists this wallet's EPCT at $69.75. Right now, Jupiter has no quote to sell it in one go.");
+    // Neither of the figures counts it: "Could sell" is the same without it, and it is not among what can't be sold.
+    const without = { ...input, reading: { ...input.reading!, accounts: input.reading!.accounts.filter((a) => a.mint !== EPCT) } };
+    const couldSell = (one: CardInput) => card(one).figures.find((f) => f.startsWith('Could sell'));
+    expect(couldSell(input)).toBe(couldSell(without));
+    expect(card(input).figures).toContain("Can't be sold $0.00");
+  });
+
+  it('with D10\u2019s refusals laid over (a stitched test input), three refused tokens are the story', async () => {
+    const { at, quotes, input } = await recorded();
+    const d10 = (loadFixture('jupiter', 'd10-holdings').response.body as { holdings: { mint: string; quote: string }[] }).holdings;
+    for (const r of d10.filter((h) => h.quote === 'no-quote')) quotes.set(r.mint, { kind: 'noQuote', scope: 'atAnySize', part: null, quotedAt: at as never });
+    const got = card(input);
+    expect(got.headline?.text).toBe("CoinGecko lists 3 of this wallet's tokens at $130.03. Right now, Jupiter has no quote for any of them.");
+    expect(got.figures).toContain("Can't be sold $130.03");
   });
 });
 
