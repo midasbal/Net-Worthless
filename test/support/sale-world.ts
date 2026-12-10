@@ -8,7 +8,7 @@ import { createPublicNodeClient } from '@client/publicnode';
 import { createSaleController, type SaleRequest } from '@client/sale-controller';
 import { createWalletSession } from '@client/wallet/session';
 import type { Mint } from '@core/address';
-import { PROGRAM_IDS, RENT_SYSVAR, WRAPPED_SOL_MINT } from '@core/constants';
+import { JUPITER_EVENT_AUTHORITY, PROGRAM_IDS, RENT_SYSVAR, WRAPPED_SOL_MINT } from '@core/constants';
 import type { SignatureStatus } from '@core/confirmation';
 import type { TokenAccount } from '@core/domain';
 import { holdingsOf, valueHolding, type MarketReading } from '@core/market';
@@ -46,6 +46,8 @@ const TOKEN_ACCOUNT_RENT = 2_039_280n;
 export interface SaleWorldOptions {
   /** Empty accounts the wallet also has, each holding 2,039,280 lamports. */
   readonly empties?: number;
+  /** The route instruction Jupiter builds: the shared form (default) or the direct `route_v2`. */
+  readonly route?: 'shared' | 'direct';
   /** Raw units held (6 decimals). */
   readonly amount?: bigint;
   readonly balance?: bigint;
@@ -127,11 +129,19 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
   const buildBody = (amount: bigint, slippageBps: number): BuildBody => ({
     computeBudgetInstructions: [{ programId: PROGRAM_IDS.computeBudget, accounts: [], data: toBase64(join(Uint8Array.of(3), u64(1_000n))) }],
     setupInstructions: [{ programId: PROGRAM_IDS.associatedToken, accounts: [meta(OWNER, true, true), meta(wrappedAta, false, true), meta(OWNER, false, false), meta(WRAPPED_SOL_MINT, false, false), meta(PROGRAM_IDS.system, false, false), meta(TOKEN, false, false)], data: toBase64(Uint8Array.of(1)) }],
-    swapInstruction: {
-      programId: PROGRAM_IDS.jupiterV6,
-      accounts: [meta(authority, false, false), meta(OWNER, true, false), meta(account, false, true), meta(programSource, false, true), meta(programDestination, false, true), meta(wrappedAta, false, true), meta(MINT, false, false), meta(WRAPPED_SOL_MINT, false, false), meta(tokenProgram, false, false), meta(TOKEN, false, false), meta(events, false, false), meta(PROGRAM_IDS.jupiterV6, false, false)],
-      data: toBase64(join(Uint8Array.of(209, 152, 83, 147, 124, 254, 216, 233, 0), u64(amount), u64(knobs.outBuild), u16(slippageBps), u16(0), u16(0), Uint8Array.of(1, 0, 0, 0), Uint8Array.of(0, 0, 0, 0))),
-    },
+    swapInstruction:
+      options.route === 'direct'
+        ? {
+            // `route_v2`, as the live builds lay it out (planning/ROUTE_V2_DESIGN.md): the user's own accounts, the optional account absent.
+            programId: PROGRAM_IDS.jupiterV6,
+            accounts: [meta(OWNER, true, false), meta(account, false, true), meta(wrappedAta, false, true), meta(MINT, false, false), meta(WRAPPED_SOL_MINT, false, false), meta(tokenProgram, false, false), meta(TOKEN, false, false), meta(PROGRAM_IDS.jupiterV6, false, false), meta(JUPITER_EVENT_AUTHORITY, false, false), meta(PROGRAM_IDS.jupiterV6, false, false), meta(programSource, false, true), meta(programDestination, false, true)],
+            data: toBase64(join(Uint8Array.of(187, 100, 250, 204, 49, 196, 175, 20), u64(amount), u64(knobs.outBuild), u16(slippageBps), u16(0), u16(0), Uint8Array.of(1, 0, 0, 0), Uint8Array.of(0, 0, 0, 0))),
+          }
+        : {
+            programId: PROGRAM_IDS.jupiterV6,
+            accounts: [meta(authority, false, false), meta(OWNER, true, false), meta(account, false, true), meta(programSource, false, true), meta(programDestination, false, true), meta(wrappedAta, false, true), meta(MINT, false, false), meta(WRAPPED_SOL_MINT, false, false), meta(tokenProgram, false, false), meta(TOKEN, false, false), meta(events, false, false), meta(PROGRAM_IDS.jupiterV6, false, false)],
+            data: toBase64(join(Uint8Array.of(209, 152, 83, 147, 124, 254, 216, 233, 0), u64(amount), u64(knobs.outBuild), u16(slippageBps), u16(0), u16(0), Uint8Array.of(1, 0, 0, 0), Uint8Array.of(0, 0, 0, 0))),
+          },
     cleanupInstruction: { programId: TOKEN, accounts: [meta(wrappedAta, false, true), meta(OWNER, false, true), meta(OWNER, true, false)], data: toBase64(Uint8Array.of(9)) },
     addressesByLookupTableAddress: { [TABLE]: table },
     blockhashWithMetadata: { blockhash: [...new Uint8Array(32).fill(7)], lastValidBlockHeight: height() + 150 },

@@ -330,6 +330,12 @@ export const COIN_INDEX = {
   polls: 10,
 } as const;
 
+/**
+ * Jupiter v6's event-authority account: the PDA of the seed `__event_authority` under the program, read-only, in the sales
+ * `route_v2` builds (planning/ROUTE_V2_DESIGN.md; a test derives it).
+ */
+export const JUPITER_EVENT_AUTHORITY = 'D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf';
+
 // SPEC 9 and 10: the programs a transaction may call, and the wrapped SOL mint.
 export const PROGRAM_IDS = {
   token: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',

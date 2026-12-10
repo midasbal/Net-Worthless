@@ -9,7 +9,7 @@ import { API, BATCH } from '@core/constants';
 import { assembleV0, closeAccount, burnChecked, fromBase64, setComputeUnitLimit, toBase64, type InstructionSpec } from '@core/solana';
 
 import { chainAnswers, jsonOf, makeApi, request, SEND_SIGNATURE as SIGNATURE } from './support/api';
-import { CLOSE_CASES, SWAP_CASES, swapKit, type CloseCase } from './support/crafted';
+import { CLOSE_CASES, DIRECT_SWAP_CASES, directKit, SWAP_CASES, swapKit, type CloseCase } from './support/crafted';
 import { signerAddress, signWith } from './support/signing';
 import { addressFrom, BLOCKHASH, USER } from './support/solana';
 import { fixtureStep } from './support/upstream';
@@ -41,8 +41,8 @@ const closeRequest = (user: string, bytes: Uint8Array, closes: number[], burns: 
 const post = (body: unknown, ip = '203.0.113.7') => request('POST', '/api/send', body, { ip });
 /** The recorded Jupiter sale for SIGNER (the recorded taker replaced by it), optionally mutated, signed with RFC 8032 vector one. */
 const remapUser = (list: readonly InstructionSpec[]): InstructionSpec[] => list.map((i) => ({ ...i, accounts: i.accounts.map((a) => (a.address === USER ? { ...a, address: SIGNER } : a)) }));
-function signedSale(mutate: (list: readonly InstructionSpec[]) => InstructionSpec[] = (l) => [...l]) {
-  const { body, parts, tables, sourceAccount, saleTerms } = swapKit;
+function signedSale(mutate: (list: readonly InstructionSpec[]) => InstructionSpec[] = (l) => [...l], kit: typeof swapKit = swapKit) {
+  const { body, parts, tables, sourceAccount, saleTerms } = kit;
   const unsigned = assembleV0({ feePayer: SIGNER, blockhash: parts.blockhash, lastValidBlockHeight: parts.lastValidBlockHeight, instructions: remapUser([setComputeUnitLimit(190_000), ...mutate(parts.instructions)]), lookupTables: tables }).bytes;
   const terms = saleTerms();
   const sale = { inputAccount: sourceAccount, inputMint: terms.inputMint, requestedAmount: terms.requestedAmount.toString(), minimumReceived: terms.minimumReceived.toString() };
@@ -144,6 +144,22 @@ describe('every crafted case of R0.6 is rejected by the production relay: real s
     expect([got.status, got.code]).toEqual([422, 'rejected']);
     if (signable) expect(got.reasons).toEqual(expect.arrayContaining([code]));
     else expect(got.reasons).toEqual([expect.stringMatching(/^(signer_count|signer_not_user)$/) as unknown as string]);
+    expect(sends(api.upstreamCalls)).toHaveLength(0);
+  });
+
+  it('the recorded route_v2 sale is accepted: the relay checks it by the same policy as the shared form', async () => {
+    const { tables, request: sale } = signedSale((l) => [...l], directKit);
+    const api = makeApi({ helius: chain(tables) });
+    expect((await outcome(await api.routes.send(post(sale)))).status).toBe(200);
+    expect(sends(api.upstreamCalls)).toHaveLength(1);
+  });
+
+  it.each(DIRECT_SWAP_CASES)('a route_v2 sale: %s', async (_name, code, mutate) => {
+    const { signable, tables, request: sale } = signedSale(mutate, directKit);
+    const api = makeApi({ helius: chain(tables) });
+    const got = await outcome(await api.routes.send(post(sale)));
+    expect(got.status).toBe(422);
+    expect(got.reasons).toEqual(signable ? expect.arrayContaining([code]) : ['signer_count']);
     expect(sends(api.upstreamCalls)).toHaveLength(0);
   });
 

@@ -122,6 +122,7 @@ export type ViolationCode =
   | 'route_source_mint_mismatch'
   | 'route_destination_mint_mismatch'
   | 'route_token_program_mismatch'
+  | 'route_unexpected_account'
   // delta check
   | 'state_not_covered'
   | 'wallet_changed'

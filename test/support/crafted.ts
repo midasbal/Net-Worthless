@@ -1,5 +1,7 @@
 // The crafted cases of roadmap R0.6, as data, shared by the policy tests (test/solana.test.ts) and the relay guard tests
 // (test/relay-guard.test.ts): the guard must reject every one of them, for the same reasons.
+import { createHash } from 'node:crypto';
+
 import { expect } from 'vitest';
 
 import { BATCH, PROGRAM_IDS } from '@core/constants';
@@ -99,11 +101,11 @@ export interface BuildBody {
   swapInstruction: { accounts: { pubkey: string }[] };
 }
 
-/** The recorded Jupiter build (xORCA to SOL), its chain-read lookup tables and the sale terms that go with it. */
-export const swapKit = (() => {
-  const body = loadFixture<BuildBody>('jupiter', 'build-xorca-sale').response.body as BuildBody;
+/** A recorded Jupiter build, its chain-read lookup tables and the sale terms that go with it. */
+function makeSwapKit(fixture: string, sourceOf: (body: BuildBody) => string) {
+  const body = loadFixture<BuildBody>('jupiter', fixture).response.body as BuildBody;
   const parts = partsFromJupiterBuild(body);
-  const sourceAccount = recordedAccounts('accounts-spam-heavy-spl').find((a) => a.mint === body.inputMint)?.pubkey ?? '';
+  const sourceAccount = sourceOf(body);
   // What the independent RPC would return for these tables (getMultipleAccounts), here rebuilt from the recorded lists.
   const chain = (lists: Record<string, string[]>) => lookupTablesFromAccounts(Object.entries(lists).map(([address, list]) => ({ address, owner: ADDRESS_LOOKUP_TABLE_PROGRAM, data: encodeLookupTableAccount(list) })));
   const tables = chain(body.addressesByLookupTableAddress);
@@ -123,6 +125,7 @@ export const swapKit = (() => {
   const verify = (list: readonly InstructionSpec[], sale?: ClientTerms<SaleTerms>) => verifyTransaction(decodeTransaction(assembleBuild(withLimit(list)).bytes, tables), swapOptions(sale));
   const route = (list: readonly InstructionSpec[], change: (i: InstructionSpec) => InstructionSpec) => list.map((i) => (i.programId === PROGRAM_IDS.jupiterV6 ? change(i) : i));
   const setAccount = (n: number, address: string) => (i: InstructionSpec): InstructionSpec => ({ ...i, accounts: i.accounts.map((a, k) => (k === n ? { ...a, address } : a)) });
+  const setRole = (n: number, role: InstructionSpec['accounts'][number]['role']) => (i: InstructionSpec): InstructionSpec => ({ ...i, accounts: i.accounts.map((a, k) => (k === n ? { ...a, role } : a)) });
   const setData = (offset: number, bytes: number[]) => (i: InstructionSpec): InstructionSpec => {
     const data = Uint8Array.from(i.data);
     data.set(bytes, offset);
@@ -130,8 +133,13 @@ export const swapKit = (() => {
   };
   const u16 = (n: number) => [n & 0xff, n >> 8];
 
-  return { body, parts, sourceAccount, chain, tables, saleTerms, swapOptions, assembleBuild, withLimit, verify, route, setAccount, setData, u16 };
-})();
+  return { body, parts, sourceAccount, chain, tables, saleTerms, swapOptions, assembleBuild, withLimit, verify, route, setAccount, setRole, setData, u16 };
+}
+
+/** The recorded Jupiter build of xORCA to SOL: the `shared_accounts_route_v2` form. */
+export const swapKit = makeSwapKit('build-xorca-sale', (body) => recordedAccounts('accounts-spam-heavy-spl').find((a) => a.mint === body.inputMint)?.pubkey ?? '');
+/** The recorded build of the part of 4mAeCB's EPCT that Jupiter quoted: the `route_v2` form (planning/ROUTE_V2_DESIGN.md). */
+export const directKit = makeSwapKit('build-route-v2-epct-part', (body) => recordedAccounts('accounts-spam-heavy-spl').find((a) => a.mint === body.inputMint)?.pubkey ?? '');
 const { body, sourceAccount, route, setAccount, setData, u16 } = swapKit;
 
 export const SWAP_CASES: readonly (readonly [string, string, (l: readonly InstructionSpec[]) => InstructionSpec[]])[] = [
@@ -158,3 +166,60 @@ export const SWAP_CASES: readonly (readonly [string, string, (l: readonly Instru
   ['the temporary account left open', 'temporary_account_not_closed', (l) => l.filter((i) => i.programId !== PROGRAM_IDS.token)],
   ['no route at all', 'no_swap_instruction', (l) => l.filter((i) => i.programId !== PROGRAM_IDS.jupiterV6)],
 ];
+
+const u64le = (n: bigint): number[] => Array.from({ length: 8 }, (_, i) => Number((n >> BigInt(8 * i)) & 0xffn));
+
+/** The changes to a sale that no route instruction should survive: anything but the swap itself, bound to the kit's own build. */
+function generalSwapCases(kit: typeof swapKit): readonly (readonly [string, string, (l: readonly InstructionSpec[]) => InstructionSpec[]])[] {
+  const { body: b, sourceAccount: source, setAccount: set } = kit;
+  return [
+    ['a SOL transfer to a third party', 'program_not_allowed', (l) => [...l, ix(PROGRAM_IDS.system, [2, 0, 0, 0, 64, 66, 15, 0, 0, 0, 0, 0], [{ address: USER, role: 'writable-signer' }, { address: ATTACKER, role: 'writable' }])]],
+    ['SyncNative in a sale', 'instruction_not_allowed', (l) => [...l, ix(PROGRAM_IDS.token, [17], [{ address: addressFrom(5), role: 'writable' }])]],
+    ['a Transfer in a sale', 'instruction_not_allowed', (l) => [...l, ix(PROGRAM_IDS.token, [3, 1, 0, 0, 0, 0, 0, 0, 0], [{ address: source, role: 'writable' }, { address: ATTACKER, role: 'writable' }, { address: USER, role: 'readonly-signer' }])]],
+    ['an Approve in a sale', 'instruction_not_allowed', (l) => [...l, ix(PROGRAM_IDS.token, [4, 1, 0, 0, 0, 0, 0, 0, 0], [{ address: source, role: 'writable' }, { address: ATTACKER, role: 'readonly' }, { address: USER, role: 'readonly-signer' }])]],
+    ['a close of an account other than the temporary one', 'instruction_not_allowed', (l) => l.map((i) => (i.programId === PROGRAM_IDS.token ? set(0, source)(i) : i))],
+    ['a close that pays someone else', 'close_destination_not_user', (l) => l.map((i) => (i.programId === PROGRAM_IDS.token ? set(1, ATTACKER)(i) : i))],
+    ['a close authorised by someone else', 'authority_not_user', (l) => l.map((i) => (i.programId === PROGRAM_IDS.token ? set(2, ATTACKER)(i) : i))],
+    ['an account created for someone else', 'ata_not_for_user', (l) => l.map((i) => (i.programId === PROGRAM_IDS.associatedToken ? set(2, ATTACKER)(i) : i))],
+    ['an account created for another mint', 'ata_not_wrapped_sol', (l) => l.map((i) => (i.programId === PROGRAM_IDS.associatedToken ? set(3, b.inputMint)(i) : i))],
+    ['the temporary account left open', 'temporary_account_not_closed', (l) => l.filter((i) => i.programId !== PROGRAM_IDS.token)],
+    ['no route at all', 'no_swap_instruction', (l) => l.filter((i) => i.programId !== PROGRAM_IDS.jupiterV6)],
+    ['a second route instruction', 'multiple_swap_instructions', (l) => [...l, l.find((i) => i.programId === PROGRAM_IDS.jupiterV6) as InstructionSpec]],
+  ];
+}
+
+/** Every change to the recorded `route_v2` sale (offsets and positions of that layout) that the policy must refuse, and why. */
+export const DIRECT_SWAP_CASES: readonly (readonly [string, string, (l: readonly InstructionSpec[]) => InstructionSpec[]])[] = (() => {
+  const { route: r, setAccount: set, setRole, setData: data, u16: u } = directKit;
+  const other = addressFrom(321);
+  return [
+    ['an in_amount different from the request', 'route_amount_mismatch', (l) => r(l, data(8, [1, 0, 0, 0, 0, 0, 0, 0]))],
+    ['slippage raised from 1 % to 3 %: the minimum falls below the agreed one', 'route_minimum_below_agreed', (l) => r(l, data(24, u(300)))],
+    ['a route with 100 % slippage', 'route_minimum_below_agreed', (l) => r(l, data(24, u(10_000)))],
+    ['a route with slippage above 100 %', 'route_minimum_below_agreed', (l) => r(l, data(24, u(20_000)))],
+    ['the quoted output halved, the slippage kept', 'route_minimum_below_agreed', (l) => r(l, data(16, u64le(111_635_864n)))],
+    ['a non-zero platform fee', 'route_fee_not_neutral', (l) => r(l, data(26, u(50)))],
+    ['a non-zero positive-slippage share', 'route_fee_not_neutral', (l) => r(l, data(28, u(100)))],
+    ['an authority that is not the user', 'route_user_not_signer', (l) => r(l, set(0, ATTACKER))],
+    ['a source account that is not the account being sold', 'route_source_not_input', (l) => r(l, set(1, other))],
+    ['proceeds to an account that is not the temporary one: the attacker', 'route_destination_not_user', (l) => r(l, set(2, ATTACKER))],
+    ['proceeds to the user’s own wallet account', 'route_destination_not_user', (l) => r(l, set(2, USER))],
+    ['proceeds to the account being sold', 'route_destination_not_user', (l) => r(l, set(2, directKit.sourceAccount))],
+    ['a source mint that is not the mint being sold', 'route_source_mint_mismatch', (l) => r(l, set(3, other))],
+    ['a destination mint that is not wrapped SOL', 'route_destination_mint_mismatch', (l) => r(l, set(4, other))],
+    ['a source token program that does not fit the mint', 'route_token_program_mismatch', (l) => r(l, set(5, PROGRAM_IDS.token2022))],
+    ['a destination token program that is not Token', 'route_token_program_mismatch', (l) => r(l, set(6, PROGRAM_IDS.token2022))],
+    ['the optional account set to the attacker', 'route_unexpected_account', (l) => r(l, set(7, ATTACKER))],
+    ['the optional account set to the temporary account', 'route_unexpected_account', (l) => r(l, set(7, l.find((i) => i.programId === PROGRAM_IDS.associatedToken)?.accounts[1]?.address ?? ''))],
+    ['an event authority that is not Jupiter’s', 'route_unexpected_account', (l) => r(l, set(8, other))],
+    ['a program account that is not Jupiter’s', 'route_unexpected_account', (l) => r(l, set(9, other))],
+    ['a mint made writable', 'route_unexpected_account', (l) => r(l, setRole(3, 'writable'))],
+    ['a token program made a signer', 'route_unexpected_account', (l) => r(l, setRole(5, 'readonly-signer'))],
+    ['an unknown Jupiter discriminator', 'unknown_discriminator', (l) => r(l, (i) => ({ ...i, data: Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8) }))],
+    ['the documented but unaccepted `route` (v1)', 'unknown_discriminator', (l) => r(l, (i) => ({ ...i, data: Uint8Array.from([0xe5, 0x17, 0xcb, 0x97, 0x7a, 0xe3, 0xad, 0x2a, ...i.data.subarray(8)]) }))],
+    ['the documented but unaccepted `route_with_attestation`', 'unknown_discriminator', (l) => r(l, (i) => ({ ...i, data: Uint8Array.from([...createHash('sha256').update('global:route_with_attestation').digest().subarray(0, 8), ...i.data.subarray(8)]) }))],
+    ['a route cut short', 'malformed_instruction', (l) => r(l, (i) => ({ ...i, data: i.data.subarray(0, 20) }))],
+    ['too few accounts', 'malformed_instruction', (l) => r(l, (i) => ({ ...i, accounts: i.accounts.slice(0, 9) }))],
+    ...generalSwapCases(directKit),
+  ];
+})();
