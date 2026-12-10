@@ -24,7 +24,7 @@ const row = z.object({ mint: z.string(), name: z.string(), symbol: z.string(), d
 const answer = z.object({ read: z.array(z.unknown()), unreadable: z.array(z.string()), unlisted: z.array(z.string()) });
 const solAnswer = z.object({ result: z.object({ value: z.string(), reference: z.optional(z.record(z.string(), z.string())) }) });
 const listedCoin = z.object({ name: z.string(), id: z.nullable(z.string()) });
-const listingsAnswer = z.object({ ready: z.boolean(), results: z.array(z.object({ mint: z.string(), listed: z.optional(listedCoin), other: z.optional(z.object({ name: z.string(), id: z.nullable(z.string()), mint: z.string() })) })) });
+const listingsAnswer = z.object({ ready: z.boolean(), results: z.array(z.object({ mint: z.string(), listed: z.optional(listedCoin), other: z.optional(z.object({ name: z.string(), symbol: z.string(), id: z.nullable(z.string()), mint: z.string() })) })) });
 const failure = z.object({ error: z.object({ code: z.string(), reason: z.optional(z.string()) }) });
 const authority = z.enum(['yes', 'no', 'unknown']);
 const infoAnswer = z.object({ mint: z.string(), gtScore: z.nullable(z.number()), holderCount: z.nullable(z.number()), holdersAsOf: z.nullable(z.string()), top10SharePercent: z.nullable(z.string()), mintAuthority: authority, freezeAuthority: authority });
@@ -273,7 +273,7 @@ export function createEnrichment(deps: EnrichmentDeps) {
         for (const r of parsed.data.results) {
           if (!asked.has(r.mint)) continue;
           if (r.listed) found.set(r.mint, { kind: 'listed', name: sanitizeTokenName(r.listed.name), id: isCoinId(r.listed.id) ? r.listed.id : null });
-          else if (r.other && isMint(r.other.mint)) found.set(r.mint, { kind: 'other', name: sanitizeTokenName(r.other.name), id: isCoinId(r.other.id) ? r.other.id : null, mint: r.other.mint });
+          else if (r.other && isMint(r.other.mint)) found.set(r.mint, { kind: 'other', name: sanitizeTokenName(r.other.name), symbol: sanitizeTokenSymbol(r.other.symbol), id: isCoinId(r.other.id) ? r.other.id : null, mint: r.other.mint });
         }
       } catch (error) {
         if (!(error instanceof ReadError)) throw error;

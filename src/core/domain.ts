@@ -146,7 +146,7 @@ export type QuoteResult =
   | {
       readonly kind: 'noQuote';
       readonly scope: 'atFullSize' | 'atAnySize';
-      readonly part: { readonly amount: BaseUnits; readonly sellable: Lamports } | null;
+      readonly part: { readonly amount: BaseUnits; readonly sellable: Lamports; /** Jupiter's own quoted output for it, before a token's transfer fee: what a sale of the part is measured against. Absent in older answers. */ readonly quotedOut?: Lamports } | null;
       readonly quotedAt: EpochMs;
     }
   /** A failed lookup is never a verdict (X6): a transient error leaves the holding unquoted. */

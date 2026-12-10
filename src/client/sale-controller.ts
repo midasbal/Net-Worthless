@@ -72,6 +72,8 @@ export interface SaleRequest {
   /** The quote the row showed (`QuoteResult.quotedOut`) and the amount it was for: what "price moved" is measured against. Null
    * only when the row showed none. */
   readonly rowQuote: { readonly amount: bigint; readonly outLamports: bigint } | null;
+  /** The amount is a part Jupiter was quoted taking (`partSaleOffer`): if its fresh quote no longer covers it, the refusal says so. */
+  readonly offeredPart?: boolean;
 }
 
 export interface SaleReview {
@@ -81,6 +83,8 @@ export interface SaleReview {
   readonly amount: bigint;
   /** The sale takes everything the account holds. */
   readonly emptiesAccount: boolean;
+  /** What the account still holds after this sale; nothing when it is emptied. */
+  readonly remainder: bigint;
   /** From the route instruction of the checked transaction. */
   readonly expectedLamports: bigint;
   readonly minimumLamports: bigint;
@@ -166,6 +170,12 @@ function freshAccount(account: string, program: 'token' | 'token-2022', mint: st
   const lamports = row.lamports === null ? null : (tryParseU64(row.lamports) ?? null);
   const classified = classifyTokenAccount({ pubkey: account, program, chain: { owner: row.owner, lamports, data: fromBase64(row.data[0]) }, wallet: owner, mintRead, nowMs });
   return classified.mint === mint ? classified : null;
+}
+
+/** The share of what the account holds, in whole percent rounded down, so it never claims more than is sold. */
+function shareText(amount: bigint, held: bigint): string {
+  const percent = (amount * 100n) / held;
+  return percent < 1n ? 'less than 1%' : `${percent}%`;
 }
 
 export function createSaleController(deps: SaleControllerDeps) {
@@ -256,6 +266,8 @@ export function createSaleController(deps: SaleControllerDeps) {
       });
     } catch (error) {
       if (!(error instanceof SaleRefused)) throw error;
+      // A part that was quoted a moment ago and is not any more: said as that, and never stepped down to a smaller one.
+      if (request.offeredPart === true) return refused('not-sold', SALE_TEXT.partGone);
       return refused('not-sold', error.reason === 'no-quote' ? SALE_TEXT.noQuote : SALE_TEXT.notAllAtOnce);
     }
     if (check.kind === 'blocked') {
@@ -283,6 +295,7 @@ export function createSaleController(deps: SaleControllerDeps) {
     const token = holding.reading.marketData === 'read' ? holding.reading.token : null;
     const lines = [
       SALE_TEXT.selling(fromBaseUnits(amount, held.decimals).toFixed(), token?.symbol || mint),
+      ...(amount < held.amount ? [SALE_TEXT.partOnly(shareText(amount, held.amount), fromBaseUnits(held.amount - amount, held.decimals).toFixed(), token?.symbol || mint)] : []),
       ...(holding.listedValueUsd ? [SALE_TEXT.listed(share(holding.listedValueUsd))] : holding.oldValueUsd ? [SALE_TEXT.oldListed(share(holding.oldValueUsd))] : []),
       SALE_TEXT.expected(sol(expected), solUsd ? formatUsd(mul(fromBaseUnits(expected, 9), solUsd), 'down') : null),
       SALE_TEXT.atLeast(sol(minimum), percentText(div(fromInteger(BigInt(route.slippageBps)), fromInteger(100n)))),
@@ -293,7 +306,7 @@ export function createSaleController(deps: SaleControllerDeps) {
       SALE_TEXT.quotedAt(new Date(own.quotedAt).toISOString().slice(11, 19)),
     ];
     const review: SaleReview = Object.freeze({
-      ...{ owner, mint, account, amount, emptiesAccount: amount === held.amount },
+      ...{ owner, mint, account, amount, emptiesAccount: amount === held.amount, remainder: held.amount - amount },
       ...{ expectedLamports: expected, minimumLamports: minimum, slippageBps: route.slippageBps, feeLamports },
       ...{ priceLoss: loss, confirmImpact, confirmMoved, quotedAt: own.quotedAt, permission: deps.session.mayAct(viewed), lines },
     });

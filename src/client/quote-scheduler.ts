@@ -64,7 +64,7 @@ export function createQuoteScheduler(deps: QuoteSchedulerDeps) {
       if (full.kind === 'ok') {
         return { kind: 'ok', sellable: arriving(job, job.amount, full.outAmount), quotedOut: lamports(full.outAmount), priceImpact: full.priceImpact, quotedAt: full.quotedAt, approximate: transferFeeOn(job.amount, job.extensions) > 0n, inputValueUsd: full.inputValueUsd, impliedSolUsd: full.impliedSolUsd };
       }
-      const part = (amount: bigint, quotedOut: bigint) => ({ amount: baseUnits(amount), sellable: arriving(job, amount, quotedOut) });
+      const part = (amount: bigint, quotedOut: bigint) => ({ amount: baseUnits(amount), sellable: arriving(job, amount, quotedOut), quotedOut: lamports(quotedOut) });
       const notAtOnce = (some: ReturnType<typeof part> | null): QuoteResult => ({ kind: 'noQuote', scope: 'atFullSize', part: some, quotedAt: deps.clock.now() });
       // A plain refusal stands for every size: measured at R2.4, none of those refused quoted smaller.
       if (!full.tooMuch) return { kind: 'noQuote', scope: 'atAnySize', part: null, quotedAt: deps.clock.now() };

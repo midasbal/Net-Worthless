@@ -97,12 +97,15 @@ function reviewOf(owner: string, gate: Extract<GateResult, { kind: 'ready' }>, l
     const { closability, explanation } = analyzeAccount(a);
     return closability.kind === 'close' && closability.harvest ? [explanation] : [];
   });
+  const approvals = accounts.filter((a) => a.delegate !== null && a.delegatedAmount !== null && a.delegatedAmount > 0n).length;
   const lines = [
     CLOSE_TEXT.returned(sol(rentLamports)),
     CLOSE_TEXT.fees(sol(feeLamports), sol(maxFeeLamports)),
     CLOSE_TEXT.requests(transactions, walletRequests),
     ...(walletRequests > 1 ? [CLOSE_TEXT.checkedLater] : []),
     ...[...new Set(released)].map((why) => CLOSE_TEXT.released(released.filter((r) => r === why).length, why)),
+    // Closing an account ends an approval it carried: said, as a fact about the close.
+    ...(approvals > 0 ? [CLOSE_TEXT.approval(approvals)] : []),
     ...gate.notices,
   ];
   return Object.freeze({

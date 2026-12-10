@@ -5,5 +5,5 @@ import type { UntrustedText } from './untrusted-text';
 export type Listing =
   /** This very mint is a coin CoinGecko lists. `id` is CoinGecko's id for it when it has the shape of one. */
   | { readonly kind: 'listed'; readonly name: UntrustedText; readonly id: string | null }
-  /** Another mint is listed under this token's symbol and name; its address is shown shortened and never as a link. */
-  | { readonly kind: 'other'; readonly name: UntrustedText; readonly id: string | null; readonly mint: string };
+  /** Another mint is listed under a symbol and name that match this token's once spaces and punctuation are set aside; what CoinGecko lists is named, its address shortened and never a link. */
+  | { readonly kind: 'other'; readonly name: UntrustedText; readonly symbol: UntrustedText; readonly id: string | null; readonly mint: string };

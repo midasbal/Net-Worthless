@@ -1,6 +1,6 @@
 // R2.6: the evidence line of a holding (planning/R26_DESIGN.md). A catalogue of named facts with typed inputs from CoinGecko,
 // Jupiter and the chain; the words come only from `copy/evidence`, the numbers only through `money`. Facts, never causes.
-import { shortAddress } from './address';
+import { isAddress, shortAddress } from './address';
 import { ordinaryGap } from './aggregate';
 import type { ClassifiedHolding } from './classify';
 import type { TransferBlock } from './closability';
@@ -26,12 +26,14 @@ type FactBody =
   | { readonly id: 'last-trade'; readonly days: number }
   | { readonly id: 'old-price'; readonly usd: Decimal; readonly days: number | null }
   | { readonly id: 'not-listed' | 'unreadable' | 'unchecked' | 'no-quote' | 'transfer-fee' | 'empty-pool' | 'not-asked' | 'dust' | 'collectible' | 'waiting' | 'quote-error' | 'permanent-delegate' | 'no-token-info' | 'reference-price' | 'pool-pair' }
+  /** An approval on one account: this address may move up to this much of the token out of it (the smaller of the approval and the balance). */
+  | { readonly id: 'account-delegate'; readonly delegate: string; readonly amount: string }
   /** Jupiter's own valuation of the amount it quoted, beside a gap: a second price, never a total. */
   | { readonly id: 'jupiter-value'; readonly usd: Decimal }
   /** CoinGecko lists this very mint as a coin, under this name. */
   | { readonly id: 'listed-coin'; readonly name: string }
   /** CoinGecko lists another mint under this token's symbol and name. */
-  | { readonly id: 'other-listing'; readonly mint: string }
+  | { readonly id: 'other-listing'; readonly name: string; readonly symbol: string; readonly mint: string }
   | { readonly id: 'not-at-once'; readonly part: { readonly percent: Decimal; readonly usd: Decimal | null } | null }
   /** Jupiter's signed fraction: negative is less than market value. */
   | { readonly id: 'price-impact'; readonly fraction: Decimal }
@@ -81,7 +83,7 @@ function worded(f: FactInput): [FactSource, string] {
     case 'listed-coin':
       return ['coingecko', EVIDENCE.listedCoin(f.name)];
     case 'other-listing':
-      return ['coingecko', EVIDENCE.otherListing(shortAddress(f.mint))];
+      return ['coingecko', EVIDENCE.otherListing(f.name, f.symbol.toUpperCase(), shortAddress(f.mint))];
     case 'pool-pair':
       return ['coingecko', EVIDENCE.poolPair];
     case 'reference-price':
@@ -105,6 +107,8 @@ function worded(f: FactInput): [FactSource, string] {
       return ['chain', EVIDENCE.transferFee];
     case 'blocked':
       return ['chain', f.block === 'frozen' ? EVIDENCE.frozen : f.block === 'paused' ? EVIDENCE.paused : EVIDENCE.nonTransferable];
+    case 'account-delegate':
+      return ['chain', EVIDENCE.accountDelegate(shortAddress(f.delegate), f.amount)];
     case 'permanent-delegate':
       return ['chain', EVIDENCE.permanentDelegate];
     case 'not-offered':
@@ -222,9 +226,25 @@ function quoteFacts({ holding, solUsd }: EvidenceInput): FactInput[] {
   return [{ id: 'not-at-once', part: { percent: share, usd: solUsd ? lamportsUsd(quote.part.sellable, solUsd) : null } }];
 }
 
-function riskFacts({ holding, info, nowMs }: EvidenceInput): FactInput[] {
+/**
+ * Each account that has a balance and an approval for another address: who may move it, and how much (never more than the balance).
+ * An empty account has nothing to move (the close review says closing it ends the approval); an address that is not one is no fact.
+ */
+function approvalFacts({ holding }: EvidenceInput): FactInput[] {
+  return holding.accounts.flatMap((a): FactInput[] => {
+    const { delegate, delegatedAmount, amount } = a;
+    if (delegate === null || !isAddress(delegate) || delegate === a.owner || delegatedAmount === null || delegatedAmount <= 0n || amount === null || amount <= 0n) return [];
+    const most = delegatedAmount < amount ? delegatedAmount : amount;
+    const shown = a.decimals === null ? `${most} raw units` : formatDecimal(fromBaseUnits(most, a.decimals), { places: a.decimals, rounding: 'down', trim: true });
+    return [{ id: 'account-delegate', delegate, amount: shown }];
+  });
+}
+
+function riskFacts(input: EvidenceInput): FactInput[] {
+  const { holding, info, nowMs } = input;
   const first = holding.accounts[0];
-  const facts: FactInput[] = first.mintExtensions.some((e) => e.kind === 'permanentDelegate' && e.delegate !== null) ? [{ id: 'permanent-delegate' }] : [];
+  // Two different things, kept apart: an address this account's owner approved, and the issuer's right over every holder's tokens.
+  const facts: FactInput[] = [...approvalFacts(input), ...(first.mintExtensions.some((e) => e.kind === 'permanentDelegate' && e.delegate !== null) ? [{ id: 'permanent-delegate' } as const] : [])];
   // Not asked about: nothing may be said about what CoinGecko reports.
   if (!info) return facts;
   const reported = info.state === 'read' ? info.facts : null;
@@ -240,7 +260,7 @@ function riskFacts({ holding, info, nowMs }: EvidenceInput): FactInput[] {
 }
 
 function otherFact({ listing }: EvidenceInput): FactInput[] {
-  return listing?.kind === 'other' ? [{ id: 'other-listing', mint: listing.mint, ...(listing.id ? { link: { kind: 'coin', target: listing.id } as const } : {}) }] : [];
+  return listing?.kind === 'other' ? [{ id: 'other-listing', name: listing.name, symbol: listing.symbol, mint: listing.mint, ...(listing.id ? { link: { kind: 'coin', target: listing.id } as const } : {}) }] : [];
 }
 
 /** That CoinGecko lists this very mint as a coin: on a row that already owes a line, so a quiet row stays quiet. */

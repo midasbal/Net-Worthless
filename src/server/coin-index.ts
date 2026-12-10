@@ -23,6 +23,7 @@ export interface Listed {
   readonly id: string | null;
 }
 export interface OtherListing extends Listed {
+  readonly symbol: UntrustedText;
   readonly mint: Mint;
 }
 export interface TokenListing {
@@ -97,7 +98,7 @@ export function createCoinIndex(deps: { readonly load: () => Promise<readonly Li
         if (symbol === '' || name === '') return [];
         // Several at other mints: the lowest address, so the same wallet always reads the same.
         const other = [...(held.byName.get(`${symbol}|${name}`) ?? [])].sort((a, b) => (a.mint < b.mint ? -1 : 1))[0];
-        return other ? [{ mint: token.mint, other: { name: other.name, id: other.id, mint: other.mint } }] : [];
+        return other ? [{ mint: token.mint, other: { name: other.name, symbol: other.symbol, id: other.id, mint: other.mint } }] : [];
       });
     },
   };

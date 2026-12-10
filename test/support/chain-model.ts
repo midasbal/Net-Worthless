@@ -32,6 +32,9 @@ export interface Token {
   /** A classic mint of its own instead of the plain one, and who may mint it. */
   mint?: string;
   mintAuthority?: string;
+  /** An approval on the account: who may move up to this much of it. */
+  delegate?: string;
+  delegatedAmount?: bigint;
 }
 
 export const FEE_MINT = addressFrom(12);
@@ -55,7 +58,7 @@ export function chain(tokens: Record<number, Token>, options: { owner?: string; 
     if (own) return wire(TOKEN, 1_461_600n, mintBytes({ decimals: 6, ...(own.mintAuthority ? { mintAuthority: own.mintAuthority } : {}) }));
     for (const [n, t] of state) {
       if (account(n) !== address) continue;
-      const data = tokenAccountBytes({ mint: t.mint ?? (isFee(t) ? FEE_MINT : PLAIN_MINT), owner: OWNER_OF, amount: t.amount ?? 0n, ...(t.frozen ? { state: 'frozen' as const } : {}), ...(isFee(t) ? { extensions: [EXT.transferFeeAmount(t.withheld ?? 0n)] } : {}) });
+      const data = tokenAccountBytes({ mint: t.mint ?? (isFee(t) ? FEE_MINT : PLAIN_MINT), owner: OWNER_OF, amount: t.amount ?? 0n, ...(t.delegate === undefined ? {} : { delegate: t.delegate, delegatedAmount: t.delegatedAmount ?? 0n }), ...(t.frozen ? { state: 'frozen' as const } : {}), ...(isFee(t) ? { extensions: [EXT.transferFeeAmount(t.withheld ?? 0n)] } : {}) });
       return wire(isFee(t) ? TOKEN_2022 : TOKEN, RENT, data);
     }
     return null;

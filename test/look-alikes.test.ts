@@ -7,7 +7,7 @@ import type { Mint } from '@core/address';
 import { classify } from '@core/classify';
 import { COIN_INDEX } from '@core/constants';
 import { createCoinGeckoStatus } from '@core/fallback';
-import { evidenceFor } from '@core/evidence';
+import { evidenceFor, renderFact } from '@core/evidence';
 import type { Listing } from '@core/listings';
 import type { MarketReading } from '@core/market';
 import { parseDecimal } from '@core/money';
@@ -81,7 +81,7 @@ describe('the index and its matches', () => {
   });
 
   it('the recorded fake ORCA: another mint is listed under the same symbol and name', async () => {
-    expect((await index()).lookup([tokenOf(FAKE_ORCA, 'ORCA', 'Orca')])).toEqual([{ mint: FAKE_ORCA, other: { name: 'Orca', id: 'orca', mint: ORCA } }]);
+    expect((await index()).lookup([tokenOf(FAKE_ORCA, 'ORCA', 'Orca')])).toEqual([{ mint: FAKE_ORCA, other: { name: 'Orca', symbol: 'orca', id: 'orca', mint: ORCA } }]);
   });
 
   it('a symbol and nothing more is no match: one of the five recorded false matches shows nothing', async () => {
@@ -106,6 +106,10 @@ describe('the index and its matches', () => {
     expect(['tidy', 'many', 't22'].map((id) => found(id as 'tidy').filter((r) => r.other).length)).toEqual([0, 5, 0]);
     const name = new Map(tokensOf('many').map((t) => [t.mint, t.symbol]));
     expect(found('many').filter((r) => r.other).map((r) => name.get(r.mint)).sort()).toEqual(['DogeAI', 'ORCA', 'PUMPCAT', 'VALOR', 'manlet']);
+    // PUMPCAT and "PUMP CAT" are one name only once spaces are set aside: the fact names what CoinGecko lists and claims no equality.
+    const pumpcat = found('many').find((r) => name.get(r.mint) === 'PUMPCAT')!;
+    expect(pumpcat.other).toMatchObject({ name: 'PUMP CAT', symbol: 'pumpcat' });
+    expect(renderFact({ id: 'other-listing', name: pumpcat.other!.name, symbol: pumpcat.other!.symbol, mint: pumpcat.other!.mint }).text).toMatch(/^CoinGecko lists a different token as PUMP CAT \(PUMPCAT\), at \w{4}\u2026\w{4}$/);
   });
 
   it('with several others under the name, the lowest address is the one said, so a wallet reads the same each time', async () => {
@@ -117,7 +121,7 @@ describe('the index and its matches', () => {
     i.warm();
     await new Promise((r) => setTimeout(r, 5));
     const lowest = [addressFrom(3), addressFrom(9)].sort()[0]!;
-    expect(i.lookup([tokenOf(addressFrom(7), 'abc', 'Abc  Coin!')])).toEqual([{ mint: addressFrom(7), other: { name: lowest === addressFrom(3) ? 'ABC coin' : 'Abc Coin', id: lowest === addressFrom(3) ? 'one' : 'two', mint: lowest } }]);
+    expect(i.lookup([tokenOf(addressFrom(7), 'abc', 'Abc  Coin!')])).toEqual([{ mint: addressFrom(7), other: { name: lowest === addressFrom(3) ? 'ABC coin' : 'Abc Coin', symbol: 'ABC', id: lowest === addressFrom(3) ? 'one' : 'two', mint: lowest } }]);
   });
 
   it('compares letters and digits only, with compatibility forms and case folded', () => {
@@ -228,7 +232,7 @@ describe('the listings route', () => {
     for (let i = 0; i < 2000 && !((await jsonOf(await api.routes.listings(body([fake])))).result as { ready: boolean }).ready; i += 1) await new Promise((r) => setTimeout(r, 5));
     expect(api.upstreamCalls).toHaveLength(1);
     const second = await jsonOf(await api.routes.listings(body([fake, { mint: ORCA, symbol: 'ORCA', name: 'Orca' }])));
-    expect(second.result).toEqual({ ready: true, results: [{ mint: FAKE_ORCA, other: { name: 'Orca', id: 'orca', mint: ORCA } }, { mint: ORCA, listed: { name: 'Orca', id: 'orca' } }] });
+    expect(second.result).toEqual({ ready: true, results: [{ mint: FAKE_ORCA, other: { name: 'Orca', symbol: 'orca', id: 'orca', mint: ORCA } }, { mint: ORCA, listed: { name: 'Orca', id: 'orca' } }] });
     for (let i = 0; i < 5; i += 1) await api.routes.listings(body([fake]));
     expect(api.upstreamCalls).toHaveLength(1);
   });
@@ -287,7 +291,7 @@ describe('the browser asks for the listings', () => {
     expect([first.ready, first.listings.size]).toEqual([false, 0]);
     await until(() => found.length > 0);
     expect(found).toHaveLength(1);
-    expect(found[0]?.get(FAKE_ORCA)).toMatchObject({ kind: 'other', name: 'Orca', id: 'orca', mint: ORCA });
+    expect(found[0]?.get(FAKE_ORCA)).toMatchObject({ kind: 'other', name: 'Orca', symbol: 'orca', id: 'orca', mint: ORCA });
     expect(found[0]?.get(ORCA)).toMatchObject({ kind: 'listed', name: 'Orca', id: 'orca' });
     expect(found[0]?.has(addressFrom(8))).toBe(false);
     expect(a.asked.every((url) => url === '/api/cg/listings')).toBe(true);
@@ -340,7 +344,7 @@ describe('the two facts on a row', () => {
     return evidenceFor({ holding, solUsd: parseDecimal('60'), info: undefined, listing, nowMs: 0 }).line;
   };
   const listed: Listing = { kind: 'listed', name: 'Orca' as never, id: 'orca' };
-  const other: Listing = { kind: 'other', name: 'Orca' as never, id: 'orca', mint: ORCA };
+  const other: Listing = { kind: 'other', name: 'Orca' as never, symbol: 'orca' as never, id: 'orca', mint: ORCA };
 
   it('"listed" on a row that already has a line, with a link to the coin; a quiet row stays quiet', () => {
     expect(row('100', listed).find((f) => f.id === 'listed-coin')).toEqual({ id: 'listed-coin', source: 'coingecko', text: 'CoinGecko lists this token as Orca', link: { kind: 'coin', target: 'orca', label: 'Check this coin on CoinGecko' } });
@@ -348,7 +352,7 @@ describe('the two facts on a row', () => {
   });
 
   it('"a different token" is on every row, plain ones included, and says the other address shortened', () => {
-    for (const price of ['100', '0.55']) expect(row(price, other).find((f) => f.id === 'other-listing')).toEqual({ id: 'other-listing', source: 'coingecko', text: 'CoinGecko lists a different token with this name and symbol (orca…ktZE)', link: { kind: 'coin', target: 'orca', label: 'Check this coin on CoinGecko' } });
+    for (const price of ['100', '0.55']) expect(row(price, other).find((f) => f.id === 'other-listing')).toEqual({ id: 'other-listing', source: 'coingecko', text: 'CoinGecko lists a different token as Orca (ORCA), at orca…ktZE', link: { kind: 'coin', target: 'orca', label: 'Check this coin on CoinGecko' } });
   });
 
   it('with no id there is no link; with no listing or no name there is no fact', () => {

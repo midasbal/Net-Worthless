@@ -15,7 +15,8 @@ export const EVIDENCE = {
   unreadable: "CoinGecko's answer for this token could not be read",
   unchecked: 'CoinGecko was not reached for this token',
   listedCoin: (name: string) => `CoinGecko lists this token as ${name}`,
-  otherListing: (shortAddress: string) => `CoinGecko lists a different token with this name and symbol (${shortAddress})`,
+  // Names what CoinGecko lists; it does not say the two names are the same (they match once spaces and punctuation are set aside).
+  otherListing: (name: string, symbol: string, shortAddress: string) => `CoinGecko lists a different token as ${name} (${symbol}), at ${shortAddress}`,
   referencePrice: "CoinGecko's reference price",
   noQuote: 'Jupiter: no quote',
   notAtOnce: 'Jupiter: not this much at once',
@@ -31,6 +32,8 @@ export const EVIDENCE = {
   frozen: "Frozen by the token's issuer",
   paused: "Paused by the token's issuer",
   nonTransferable: 'This token cannot be transferred',
+  // An approval the owner gave (an account's own delegate), apart from the issuer's permanent delegate below. A fact, with no word on why.
+  accountDelegate: (shortAddress: string, amount: string) => `${shortAddress} is approved to move up to ${amount} of this token from this account`,
   permanentDelegate: "The issuer can move or burn anyone's tokens of this mint at any time",
   top10: (percent: string, days: number | null) => `Top-10 holders own ${percent}%${counted(days)}`,
   holders: (count: string, days: number | null) => `${count} holders${counted(days)}`,

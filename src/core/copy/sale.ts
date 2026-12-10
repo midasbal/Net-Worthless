@@ -10,6 +10,8 @@ export const SALE_TEXT = {
   needsSol: (sol: string) => `Add at least ${sol} SOL to this wallet first: the sale needs it for the network fee and for a temporary account that is returned at once.`,
   needsSolOrClose: (sol: string, accounts: number, returns: string) =>
     `Add at least ${sol} SOL to this wallet, or close ${accounts === 1 ? 'its empty account' : `its ${accounts} empty accounts`} first: that returns ${returns} SOL, which covers it. Nothing is closed unless you choose to.`,
+  partOnly: (share: string, kept: string, name: string) => `That is ${share} of what this account holds. The other ${kept} ${name} stays held, unsold.`,
+  partGone: 'Jupiter no longer takes this part at once, so nothing was built. Check again for a new offer.',
   noQuote: 'Jupiter has no quote for this amount now, so nothing was built.',
   notAllAtOnce: 'Jupiter cannot take this much at once, so nothing was built.',
   quoteFailed: 'Jupiter could not be asked, so nothing was built. Try again.',

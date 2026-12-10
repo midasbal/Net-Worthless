@@ -13,5 +13,6 @@ export const CLOSE_TEXT = {
   released: (accounts: number, why: string) => `For ${some(accounts, 'account')}: ${why}`,
   nothingSent: 'Nothing was sent, so nothing changed.',
   reviewAgain: 'This list is out of date. Review it again before confirming.',
+  approval: (n: number) => (n === 1 ? '1 of these accounts has an approval for another address; closing it ends the approval.' : `${n} of these accounts have an approval for another address; closing them ends the approvals.`),
   costsMore: 'Closing it would cost more in fees than it returns.',
 } as const;
