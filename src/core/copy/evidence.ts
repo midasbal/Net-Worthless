@@ -14,6 +14,8 @@ export const EVIDENCE = {
   notListed: 'Not listed on CoinGecko',
   unreadable: "CoinGecko's answer for this token could not be read",
   unchecked: 'CoinGecko was not reached for this token',
+  listedCoin: (name: string) => `CoinGecko lists this token as ${name}`,
+  otherListing: (shortAddress: string) => `CoinGecko lists a different token with this name and symbol (${shortAddress})`,
   referencePrice: "CoinGecko's reference price",
   noQuote: 'Jupiter: no quote',
   notAtOnce: 'Jupiter: not this much at once',
@@ -54,3 +56,10 @@ export const COLLECTIBLE_GROUP = 'Collectibles, not valued here';
 
 /** On a Blocked row that is not a non-transferable one, which has its own sentence (`KEEP_TEXT.nonTransferable`). */
 export const BLOCKED_NOTE = 'It cannot be sold or moved, and this app does not burn it.';
+
+/** What a link on an evidence fact or a receipt line says: the plain name of where it goes (candidate 4). */
+export const LINK_LABEL = {
+  pool: 'Check this pool on GeckoTerminal',
+  coin: 'Check this coin on CoinGecko',
+  tx: 'View this transaction on Solana Explorer',
+} as const;

@@ -4,10 +4,13 @@
 // failed refresh leaves the earlier reading with its earlier time. A batch with no answer is "unchecked", never "unlisted".
 import * as z from 'zod/mini';
 
-import { API, MINT_LIST_MAX, PRICING, REFERENCE_PRICE_IDS } from '@core/constants';
+import { isMint } from '@core/address';
+import { API, COIN_INDEX, MINT_LIST_MAX, PRICING, REFERENCE_PRICE_IDS } from '@core/constants';
 import { createCoinGeckoStatus, type CoinGeckoStatus } from '@core/fallback';
 import type { Clock, Fetch, Random, Sleep } from '@core/io';
 import { priceStatus, referenceReading, UNCHECKED, type MarketReading, type PoolMoney, type TokenFacts } from '@core/market';
+import { isCoinId } from '@core/links';
+import type { Listing } from '@core/listings';
 import { lt, parseDecimal, tryParseDecimal, ZERO, type Decimal } from '@core/money';
 import type { InfoReading, RiskFacts } from '@core/token-info';
 import { safeImageUrl, sanitizeTokenName, sanitizeTokenSymbol, type UntrustedText } from '@core/untrusted-text';
@@ -20,6 +23,8 @@ const pool = z.object({ address: z.string(), name: z.string(), createdAt: z.null
 const row = z.object({ mint: z.string(), name: z.string(), symbol: z.string(), decimals: z.number(), imageUrl: z.nullable(z.string()), priceUsd: decimal, totalReserveUsd: decimal, volume24hUsd: decimal, topPools: z.array(pool), lastTradeAt: z.nullable(z.number()) });
 const answer = z.object({ read: z.array(z.unknown()), unreadable: z.array(z.string()), unlisted: z.array(z.string()) });
 const solAnswer = z.object({ result: z.object({ value: z.string(), reference: z.optional(z.record(z.string(), z.string())) }) });
+const listedCoin = z.object({ name: z.string(), id: z.nullable(z.string()) });
+const listingsAnswer = z.object({ ready: z.boolean(), results: z.array(z.object({ mint: z.string(), listed: z.optional(listedCoin), other: z.optional(z.object({ name: z.string(), id: z.nullable(z.string()), mint: z.string() })) })) });
 const failure = z.object({ error: z.object({ code: z.string(), reason: z.optional(z.string()) }) });
 const authority = z.enum(['yes', 'no', 'unknown']);
 const infoAnswer = z.object({ mint: z.string(), gtScore: z.nullable(z.number()), holderCount: z.nullable(z.number()), holdersAsOf: z.nullable(z.string()), top10SharePercent: z.nullable(z.string()), mintAuthority: authority, freezeAuthority: authority });
@@ -74,6 +79,12 @@ export interface Enrichment {
   readonly unavailable: boolean;
 }
 
+export interface Listings {
+  /** False while the server is still loading CoinGecko's list of coins: nothing is known yet, which is not "no match". */
+  readonly ready: boolean;
+  readonly listings: ReadonlyMap<string, Listing>;
+}
+
 export interface SolPrice {
   readonly usd: Decimal;
   readonly fetchedAt: number;
@@ -102,6 +113,7 @@ export function createEnrichment(deps: EnrichmentDeps) {
   const isReferenced = (mint: string): boolean => Object.hasOwn(REFERENCE_PRICE_IDS, mint);
   /** What a screen is given for a mint: SOL, wrapped SOL, USDC and USDT at their reference price, never at a pool's. */
   const shown = (mint: string, reading: MarketReading): MarketReading => (isReferenced(mint) && reading.marketData === 'read' ? referenceReading(reading, references.get(mint)) : reading);
+  const listingsCall: RpcCall = withRetries(createRpcCall({ fetch: deps.fetch, ...origin, path: '/api/cg/listings' }), deps);
   const lookup: RpcCall = withRetries(createLookup({ fetch: deps.fetch, ...origin, path: '/api/cg/token-info' }), deps);
   const infoKept = new Map<string, Exclude<InfoReading, { state: 'unchecked' }>>();
   const infoAsked = new Map<string, Promise<InfoReading>>();
@@ -248,6 +260,53 @@ export function createEnrichment(deps: EnrichmentDeps) {
     return shown();
   }
 
+  /** One round of asking: what the server's index says of these holdings, 50 at a time. Not ready if any answer says so; stops quietly on an error. */
+  async function askListings(tokens: readonly { readonly mint: string; readonly symbol: string; readonly name: string }[]): Promise<Listings> {
+    const found = new Map<string, Listing>();
+    let ready = true;
+    for (const batch of chunks(tokens, MINT_LIST_MAX.tokensMulti)) {
+      try {
+        const parsed = z.safeParse(listingsAnswer, await listingsCall({ tokens: batch }));
+        if (!parsed.success) return { ready: false, listings: found };
+        ready &&= parsed.data.ready;
+        const asked = new Set(batch.map((t) => t.mint));
+        for (const r of parsed.data.results) {
+          if (!asked.has(r.mint)) continue;
+          if (r.listed) found.set(r.mint, { kind: 'listed', name: sanitizeTokenName(r.listed.name), id: isCoinId(r.listed.id) ? r.listed.id : null });
+          else if (r.other && isMint(r.other.mint)) found.set(r.mint, { kind: 'other', name: sanitizeTokenName(r.other.name), id: isCoinId(r.other.id) ? r.other.id : null, mint: r.other.mint });
+        }
+      } catch (error) {
+        if (!(error instanceof ReadError)) throw error;
+        status.failed(error.apiCode, error.reason);
+        return { ready: false, listings: found };
+      }
+    }
+    return { ready, listings: found };
+  }
+
+  /**
+   * What CoinGecko lists among these holdings (the readings of `read`, which carry each name and symbol). It never delays reading a
+   * wallet: it answers at once, and while the server's index is still loading `ready` is false. With `onReady` it asks again every
+   * few seconds, a few times, and calls it with the results when the index is there; without it, ask again later. In fallback,
+   * nothing is asked and nothing is shown.
+   */
+  async function listings(readings: ReadonlyMap<string, MarketReading>, onReady?: (found: ReadonlyMap<string, Listing>) => void): Promise<Listings> {
+    if (status.state().unavailable) return { ready: false, listings: new Map() };
+    const tokens = [...readings].map(([mint, r]) => ({ mint, symbol: r.marketData === 'read' ? r.token.symbol : '', name: r.marketData === 'read' ? r.token.name : '' }));
+    const first = await askListings(tokens);
+    if (!first.ready && onReady) {
+      void (async () => {
+        for (let round = 0; round < COIN_INDEX.polls; round += 1) {
+          await deps.sleep(COIN_INDEX.pollMs);
+          if (status.state().unavailable) return;
+          const next = await askListings(tokens);
+          if (next.ready) return onReady(next.listings);
+        }
+      })();
+    }
+    return first;
+  }
+
   /** CoinGecko's symbols for these mints, as already sanitised by `read`: what the receipt names tokens by (R5.1). */
   async function symbols(mints: readonly string[]): Promise<ReadonlyMap<string, UntrustedText>> {
     const { readings } = await read(mints);
@@ -256,5 +315,5 @@ export function createEnrichment(deps: EnrichmentDeps) {
     return new Map([...readings].flatMap(([mint, r]) => (r.marketData === 'read' && r.token.symbol !== '' ? [[mint, r.token.symbol] as const] : [])));
   }
 
-  return { read, solPrice, info, symbols, status };
+  return { read, solPrice, info, symbols, listings, status };
 }

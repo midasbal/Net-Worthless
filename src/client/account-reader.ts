@@ -68,7 +68,7 @@ async function resultOf(fetch: Fetch, url: string, init: RequestInit): Promise<u
 }
 
 /** A caller for one of our POST routes (`/api/rpc` unless told otherwise). */
-export function createRpcCall(options: { readonly fetch: Fetch; readonly origin?: string; readonly path?: '/api/rpc' | '/api/send' | '/api/cg/tokens' | '/api/jup/build' }): RpcCall {
+export function createRpcCall(options: { readonly fetch: Fetch; readonly origin?: string; readonly path?: '/api/rpc' | '/api/send' | '/api/cg/tokens' | '/api/cg/listings' | '/api/jup/build' }): RpcCall {
   const url = `${options.origin ?? ''}${options.path ?? '/api/rpc'}`;
   return (body) => resultOf(options.fetch, url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
 }

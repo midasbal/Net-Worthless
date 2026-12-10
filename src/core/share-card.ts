@@ -2,6 +2,7 @@
 // screen's totals take, so the card's numbers are the screen's. One headline sentence, the biggest story by the builder's rule
 // (S1, S2 or S5, else S4), and S3 beside it when this session closed accounts. Every figure is rounded down. A card that cannot be
 // said truthfully in full is not made: the reason is returned instead.
+import { shortAddress } from './address';
 import { aggregate, type AggregateInput, type GapRow, type Valuation } from './aggregate';
 import { classify, type ClassifiedHolding } from './classify';
 import { ATTRIBUTION, CANONICAL_ADDRESS, CARD_BANNED_WORDS, THRESHOLDS } from './constants';
@@ -65,8 +66,7 @@ export type ShareCard =
     }
   | { readonly kind: 'none'; readonly reason: 'wording-missing' | 'not-read' | 'still-quoting' | 'no-sol-price' | 'nothing-to-say' };
 
-/** An address as a card shortens it: the first and last four characters. */
-export const shortAddress = (value: string): string => `${value.slice(0, 4)}…${value.slice(-4)}`;
+export { shortAddress };
 
 const STORY_USD = parseDecimal(THRESHOLDS.cardStoryUsd);
 const STORY_BPS = fromInteger(BigInt(THRESHOLDS.cardStoryBps));

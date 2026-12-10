@@ -5,13 +5,13 @@ import 'server-only';
 
 import { isMint } from '@core/address';
 import { classifyCoinGeckoResponse, createBreaker, type Breaker } from '@core/breaker';
-import { HACKATHON_KEY_ENDS_AT_MS, MINT_LIST_MAX, REFERENCE_PRICE_IDS, UPSTREAM } from '@core/constants';
+import { COIN_INDEX, HACKATHON_KEY_ENDS_AT_MS, MINT_LIST_MAX, REFERENCE_PRICE_IDS, UPSTREAM } from '@core/constants';
 import { backoffMs, createSingleFlight, createTokenBucket, withRetry } from '@core/flow';
 import type { UpstreamIo } from '@core/io';
 import { SOL_MINT } from '@core/sellable';
 import { UpstreamError, type UpstreamErrorCode } from '@core/upstream-error';
 
-import { ohlcvSchema, solPriceSchema, tokenInfoSchema, tokenPoolsSchema, tokensMultiSchemaFor } from './coingecko-schemas';
+import { coinListSchema, ohlcvSchema, solPriceSchema, tokenInfoSchema, tokenPoolsSchema, tokensMultiSchemaFor } from './coingecko-schemas';
 import { parseJson, retryAfterMs, sendOnce } from '@core/http';
 
 const UPSTREAM_NAME = 'coingecko';
@@ -44,7 +44,7 @@ export function createCoinGeckoClient(options: CoinGeckoOptions) {
   }
 
   /** One logical call: attempts with retries, no breaker logic. */
-  async function fetchJson<T>(path: string, query: Record<string, string>, schema: Schema<T>, isProbe: boolean): Promise<T> {
+  async function fetchJson<T>(path: string, query: Record<string, string>, schema: Schema<T>, isProbe: boolean, maxBytes: number = MAX_BYTES): Promise<T> {
     const url = `${UPSTREAM.coingecko.origin}${UPSTREAM.coingecko.basePath}${path}${Object.keys(query).length > 0 ? `?${new URLSearchParams(query)}` : ''}`;
     const deadlineAt = io.clock.now() + UPSTREAM.callDeadlineMs;
     return withRetry(io, {
@@ -56,7 +56,7 @@ export function createCoinGeckoClient(options: CoinGeckoOptions) {
         if (!(await limiter.acquire(deadlineAt))) throw new UpstreamError(UPSTREAM_NAME, 'rate_limited');
         state.attempts += 1;
         options.onAttempt?.();
-        const raw = await sendOnce(io, UPSTREAM_NAME, url, { method: 'GET', headers: { 'x-cg-pro-api-key': apiKey, accept: 'application/json' } }, { timeoutMs: UPSTREAM.coingecko.timeoutMs, maxBytes: MAX_BYTES });
+        const raw = await sendOnce(io, UPSTREAM_NAME, url, { method: 'GET', headers: { 'x-cg-pro-api-key': apiKey, accept: 'application/json' } }, { timeoutMs: UPSTREAM.coingecko.timeoutMs, maxBytes });
         const body = raw.text.length > 0 ? parseOptionalJson(raw.text) : undefined;
         const verdict = classifyCoinGeckoResponse(raw.status, body, { isProbe });
         io.log({ upstream: UPSTREAM_NAME, event: 'attempt', status: raw.status, attempt });
@@ -112,7 +112,7 @@ export function createCoinGeckoClient(options: CoinGeckoOptions) {
   }
 
   /** A call as the app makes it: override and breaker first, then the request, then the breaker's bookkeeping. */
-  async function call<T>(path: string, query: Record<string, string>, schema: Schema<T>): Promise<T> {
+  async function call<T>(path: string, query: Record<string, string>, schema: Schema<T>, maxBytes?: number): Promise<T> {
     if (forced) throw paused();
     if (breaker.isOpen()) {
       if (breaker.probeDue()) await runProbe();
@@ -121,7 +121,7 @@ export function createCoinGeckoClient(options: CoinGeckoOptions) {
     // The bookkeeping is the shared request's, not each caller's: one failure upstream counts once.
     return singleFlight(`${path}?${new URLSearchParams(query)}`, async () => {
       try {
-        const value = await fetchJson(path, query, schema, false);
+        const value = await fetchJson(path, query, schema, false, maxBytes);
         breaker.recordSuccess();
         return value;
       } catch (error) {
@@ -166,6 +166,8 @@ export function createCoinGeckoClient(options: CoinGeckoOptions) {
     },
     /** One page of day candles (newest first, about six months). `beforeTimestamp` is inclusive. */
     poolOhlcvPage,
+    /** Every coin CoinGecko lists with a Solana address (R-N2): one large answer, so its own size cap; it counts toward the breaker like any call. */
+    solanaCoins: async () => call('/coins/list', { include_platform: 'true' }, coinListSchema, COIN_INDEX.maxBytes),
     /** SOL in USD (a JSON double, flagged), with CoinGecko's reference prices of USDC and USDT in the same request. */
     solPrice: async () => call('/simple/price', { ids: Object.values(REFERENCE_PRICE_IDS).join(','), vs_currencies: 'usd' }, solPriceSchema),
     /** What the circuit breaker currently says (for the degraded-mode banner, R5.3). */

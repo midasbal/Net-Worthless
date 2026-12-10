@@ -201,6 +201,8 @@ describe('check:copy', () => {
   });
 });
 
+const LINK_IMPORT = "import { linkTo } from '@core/links';\n";
+
 describe('check:render', () => {
   const on = async (files: Record<string, string>) => (await render.check(makeTree(files))).findings;
   it.each([
@@ -217,9 +219,25 @@ describe('check:render', () => {
     ['an href from a token field', 'src/ui/a.tsx', 'export const a = <a href={token.url}>x</a>;', 'dynamic-href'],
     ['an href from a template', 'src/ui/a.tsx', 'export const a = <a href={`https://x/${token.symbol}`}>x</a>;', 'dynamic-href'],
     ['an href from a call', 'src/ui/a.tsx', 'export const a = <a href={link(x)}>x</a>;', 'dynamic-href'],
+    ['an href from linkTo with one argument', 'src/ui/a.tsx', `${LINK_IMPORT}export const a = <a href={linkTo(token.name)} target="_blank" rel="noopener noreferrer">x</a>;`, 'dynamic-href'],
+    ['an href from another function of the same shape', 'src/ui/a.tsx', `${LINK_IMPORT}export const a = <a href={makeLink(kind, target)} target="_blank" rel="noopener noreferrer">x</a>;`, 'dynamic-href'],
+    ['linkTo inside a template', 'src/ui/a.tsx', `${LINK_IMPORT}export const a = <a href={\`\${linkTo(kind, target)}/\${token.symbol}\`} target="_blank" rel="noopener noreferrer">x</a>;`, 'dynamic-href'],
+    ['linkTo with a token field added', 'src/ui/a.tsx', `${LINK_IMPORT}export const a = <a href={linkTo(kind, target) + token.name} target="_blank" rel="noopener noreferrer">x</a>;`, 'dynamic-href'],
+    ['linkTo with an expression argument', 'src/ui/a.tsx', `${LINK_IMPORT}export const a = <a href={linkTo('coin', token.name.toLowerCase())} target="_blank" rel="noopener noreferrer">x</a>;`, 'dynamic-href'],
+    ['a linkTo that is not core\'s', 'src/ui/a.tsx', "const linkTo = (k, t) => t;\nexport const a = <a href={linkTo(kind, target)} target=\"_blank\" rel=\"noopener noreferrer\">x</a>;", 'link-source'],
+    ['a link from linkTo that opens in the same tab', 'src/ui/a.tsx', `${LINK_IMPORT}export const a = <a href={linkTo(kind, target)} rel="noopener noreferrer">x</a>;`, 'link-attributes'],
+    ['a link from linkTo without noreferrer', 'src/ui/a.tsx', `${LINK_IMPORT}export const a = <a href={linkTo(kind, target)} target="_blank" rel="noopener">x</a>;`, 'link-attributes'],
+    ['a link from linkTo without rel', 'src/ui/a.tsx', `${LINK_IMPORT}export const a = <a target="_blank" href={linkTo(kind, target)}>x</a>;`, 'link-attributes'],
     ['an autolinking library', 'src/ui/a.tsx', "import Linkify from 'react-linkify';", 'autolink'],
   ])('flags %s', async (_name, file, code, rule) => {
     expect(ruleSet(await on({ [file]: `${code}\n` }))).toEqual([rule]);
+  });
+
+  it('accepts a link from linkTo that opens in a new tab with rel="noopener noreferrer", however its tag is laid out', async () => {
+    const findings = await on({
+      'src/ui/a.tsx': `${LINK_IMPORT}export const a = <a href={linkTo(fact.link.kind, fact.link.target)} target="_blank" rel="noopener noreferrer">{fact.link.label}</a>;\nexport const b = (\n  <a\n    className="x"\n    onClick={() => track(fact)}\n    href={linkTo('coin', fact.link?.target)}\n    rel="noreferrer noopener"\n    target="_blank"\n  >\n    {label}\n  </a>\n);\n`,
+    });
+    expect(findings).toEqual([]);
   });
 
   it('accepts text children, literal hrefs, named constant hrefs, CSSOM styling in scripts, and the same words in comments, tests and strings of other kinds', async () => {

@@ -7,7 +7,8 @@ import 'server-only';
 import { z } from 'zod';
 
 import { isMint } from '@core/address';
-import { MONEY_ASSETS, REFERENCE_PRICE_IDS } from '@core/constants';
+import { COIN_INDEX, MONEY_ASSETS, REFERENCE_PRICE_IDS } from '@core/constants';
+import { isCoinId } from '@core/links';
 import type { PoolMoney } from '@core/market';
 import { fromJsonDouble, parseDecimal, tryParseDecimal, type Decimal, type DoubleSourced } from '@core/money';
 import { safeImageUrl, sanitizeTokenName, sanitizeTokenSymbol, type UntrustedText } from '@core/untrusted-text';
@@ -291,3 +292,31 @@ export const solPriceSchema = z
     const reference = Object.entries(REFERENCE_PRICE_IDS).flatMap(([mint, id]) => (byId[id] ? [[mint, byId[id]] as const] : []));
     return { ...sol, reference: Object.fromEntries(reference) };
   });
+
+// ---- the list of coins with a Solana address (R-N2) ------------------------------------------------------------------------
+export interface ListedCoin {
+  /** CoinGecko's id for the coin when it has the shape of one (a link is made from it); else null. */
+  readonly id: string | null;
+  readonly name: UntrustedText;
+  readonly symbol: UntrustedText;
+  readonly mint: Mint;
+}
+
+/**
+ * `/coins/list?include_platform=true` answers every coin of every chain (20,952 on 2026-12-10); only those with a valid Solana
+ * address are kept, their text sanitised. An answer that is not a list, is far larger than a list can be, or has no Solana coin at
+ * all is not read (a broken answer must not become an empty index that says nothing).
+ */
+export const coinListSchema = {
+  safeParse(body: unknown): { success: true; data: ListedCoin[] } | { success: false } {
+    if (!Array.isArray(body) || body.length > COIN_INDEX.maxCoins) return { success: false };
+    const coins: ListedCoin[] = [];
+    for (const item of body as unknown[]) {
+      if (!isRecord(item) || !isRecord(item['platforms'])) continue;
+      const mint = item['platforms']['solana'];
+      if (typeof mint !== 'string' || !isMint(mint)) continue;
+      coins.push({ id: isCoinId(item['id']) ? item['id'] : null, name: sanitizeTokenName(item['name']), symbol: sanitizeTokenSymbol(item['symbol']), mint });
+    }
+    return coins.length > 0 ? { success: true, data: coins } : { success: false };
+  },
+};

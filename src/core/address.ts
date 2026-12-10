@@ -47,6 +47,9 @@ export const isAddress = (text: string): text is Address => decodesTo(text, ADDR
 export const isMint = (text: string): text is Mint => decodesTo(text, ADDRESS_BYTES);
 export const isSignature = (text: string): text is Signature => decodesTo(text, SIGNATURE_BYTES);
 
+/** An address as the app shortens it: the first and last four characters. */
+export const shortAddress = (value: string): string => `${value.slice(0, 4)}…${value.slice(-4)}`;
+
 export class InvalidAddressError extends Error {
   constructor() {
     super('not a valid Solana address');

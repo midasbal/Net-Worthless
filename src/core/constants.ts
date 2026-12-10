@@ -108,6 +108,9 @@ export const WALLET_GUARD_UNITS = 16_400;
 
 /** Where a receipt links a signature to (SPEC 4.7): Solana's own explorer. */
 export const EXPLORER_TX_URL = 'https://explorer.solana.com/tx/';
+/** Where an evidence fact about a pool, or about a coin, links to (candidate 4): GeckoTerminal's pool page, CoinGecko's coin page. Both are CoinGecko's. */
+export const POOL_PAGE_URL = 'https://www.geckoterminal.com/solana/pools/';
+export const COIN_PAGE_URL = 'https://www.coingecko.com/en/coins/';
 
 // R1.7: the execution state machine (planning/R17_DESIGN.md).
 export const EXECUTION = {
@@ -311,6 +314,22 @@ export const REFERENCE_PRICE_IDS = {
   Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: 'tether',
 } as const;
 
+// SPEC 4.2, 5, 10 (R-N2): CoinGecko's list of coins that have a Solana address, kept as an index in each server instance. One request
+// per refresh and none per wallet. The answer is large (3.8 MB measured 2026-12-10), so this call alone has its own size cap.
+export const COIN_INDEX = {
+  refreshMs: 6 * 60 * 60 * 1000,
+  /** After a failed refresh, the next attempt waits this long. */
+  retryMs: 60 * 1000,
+  /** An index older than this is dropped rather than shown from: no facts, never a stale one. */
+  maxAgeMs: 24 * 60 * 60 * 1000,
+  maxBytes: 12_000_000,
+  /** The answer is not read if it holds more coins than this (a broken or hostile answer). */
+  maxCoins: 200_000,
+  /** The browser asks again this often, this many times, while the index is loading. */
+  pollMs: 3_000,
+  polls: 10,
+} as const;
+
 // SPEC 9 and 10: the programs a transaction may call, and the wrapped SOL mint.
 export const PROGRAM_IDS = {
   token: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
@@ -330,7 +349,7 @@ export const TEXT_LIMITS = { tokenName: 64, tokenSymbol: 16, generic: 128 } as c
 // R0.8 (planning/R08_DESIGN.md): the server surface. Body caps per route (a few kilobytes: ROADMAP's common 100 KB was never needed),
 // per-IP limits per instance (requests a minute), cache lifetimes of the public GET routes, and the relay's own caps.
 export const API = {
-  bodyCapBytes: { rpc: 16_384, send: 16_384, build: 2_048, coingecko: 8_192 },
+  bodyCapBytes: { rpc: 16_384, send: 16_384, build: 2_048, coingecko: 8_192, listings: 24_576 },
   /** `send` matches the pace the relay itself keeps (one a second): a run sends a wave and re-sends what is slow to land (R1.7). */
   perMinute: { rpc: 120, coingecko: 120, build: 10, send: 60, health: 30 },
   /**

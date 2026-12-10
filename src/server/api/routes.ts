@@ -11,12 +11,13 @@ import { UpstreamError } from '@core/upstream-error';
 import type { CoinGeckoClient } from '../clients/coingecko';
 import type { HeliusClient } from '../clients/helius';
 import type { JupiterBuildClient } from '../clients/jupiter-build';
+import type { CoinIndex } from '../coin-index';
 import type { HealthBoard } from '../health';
 import { relayTransaction, type RelayDeps } from '../relay-guard';
 import { buildSale, type SaleBuildDeps } from '../sale-builder';
 import { transactionBytes } from './transaction-text';
 import { ApiError, createRoute, type Limiter, type RouteLogLine } from './framework';
-import { buildInput, mintQuery, noInput, ohlcvQuery, rpcEnvelope, rpcInput, RPC_METHODS, sendInput, tokensInput, type RpcInput } from './inputs';
+import { buildInput, listingsInput, mintQuery, noInput, ohlcvQuery, rpcEnvelope, rpcInput, RPC_METHODS, sendInput, tokensInput, type RpcInput } from './inputs';
 import type { z } from 'zod';
 
 export interface ApiDeps {
@@ -24,7 +25,9 @@ export interface ApiDeps {
   readonly limiter: Limiter;
   readonly log: (line: RouteLogLine) => void;
   readonly helius: Pick<HeliusClient, 'call'>;
-  readonly coingecko: Pick<CoinGeckoClient, 'tokensMulti' | 'tokenInfo' | 'tokenPools' | 'poolOhlcvPage' | 'solPrice'>;
+  readonly coingecko: Pick<CoinGeckoClient, 'tokensMulti' | 'tokenInfo' | 'tokenPools' | 'poolOhlcvPage' | 'solPrice' | 'unavailable'>;
+  /** The index of coins CoinGecko lists with a Solana address (R-N2). Without one the listings route says it is not ready. */
+  readonly listings?: Pick<CoinIndex, 'lookup' | 'warm'>;
   readonly jupiterBuild: Pick<JupiterBuildClient, 'build'>;
   readonly board: HealthBoard;
 }
@@ -123,7 +126,30 @@ export function createApiRoutes(deps: ApiDeps) {
       cache: 'no-store',
       run: (input) => buildSale({ inputMint: input.inputMint, outputMint: input.outputMint, amount: parseU64(input.amount), taker: input.taker, slippageBps: input.slippageBps }, saleDeps),
     }),
-    tokens: createRoute(route, { name: 'cg-tokens', method: 'POST', group: 'coingecko', checkOrigin: true, bodyCap: API.bodyCapBytes.coingecko, input: tokensInput, cache: 'no-store', run: (input) => deps.coingecko.tokensMulti(input.mints, { inactiveSource: input.inactiveSource === true }) }),
+    tokens: createRoute(route, { name: 'cg-tokens', method: 'POST', group: 'coingecko', checkOrigin: true, bodyCap: API.bodyCapBytes.coingecko, input: tokensInput, cache: 'no-store', run: async (input) => {
+        // The wallet is being priced: the index of listed coins is wanted next, so it starts loading now (never waited for).
+        deps.listings?.warm();
+        return deps.coingecko.tokensMulti(input.mints, { inactiveSource: input.inactiveSource === true });
+      },
+    }),
+    /**
+     * What CoinGecko lists among these holdings: no upstream request is made for it, and it never waits for one. With no index
+     * yet it answers `ready: false` and the browser asks again. While CoinGecko is unavailable it says so, as the other routes do.
+     */
+    listings: createRoute(route, {
+      name: 'cg-listings',
+      method: 'POST',
+      group: 'coingecko',
+      checkOrigin: true,
+      bodyCap: API.bodyCapBytes.listings,
+      input: listingsInput,
+      cache: 'no-store',
+      run: async (input) => {
+        if (deps.coingecko.unavailable()) throw new UpstreamError('coingecko', 'breaker_open');
+        const found = deps.listings?.lookup(input.tokens) ?? null;
+        return found === null ? { ready: false, results: [] } : { ready: true, results: found };
+      },
+    }),
     tokenInfo: createRoute(route, { name: 'cg-token-info', method: 'GET', group: 'coingecko', checkOrigin: true, queryParams: ['mint'], input: mintQuery, cache: PUBLIC(API.cacheSeconds.tokenInfo), run: (input) => deps.coingecko.tokenInfo(input.mint) }),
     tokenPools: createRoute(route, { name: 'cg-token-pools', method: 'GET', group: 'coingecko', checkOrigin: true, queryParams: ['mint'], input: mintQuery, cache: (pools) => ((pools as { state?: string }).state === 'ok' ? PUBLIC(API.cacheSeconds.tokenPools) : 'no-store'), run: (input) => deps.coingecko.tokenPools(input.mint) }),
     poolOhlcv: createRoute(route, {

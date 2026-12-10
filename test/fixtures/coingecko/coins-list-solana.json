@@ -1,0 +1,1072 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/coins/list",
+  "query": {
+   "include_platform": "true"
+  },
+  "capturedAt": "2026-12-10T21:43:42.056Z",
+  "script": ".raw-capture/n2/refresh.test.ts",
+  "note": "CoinGecko's list of every coin with its addresses by chain (20,952 coins, 3.8 MB, 6,931 with a Solana address). TRIMMED to the 117 entries the tests use: the coins at the mints, and at the symbols and names, of the holdings of the three recorded wallets, the Solana coins whose id is not a plain slug, and a few coins of other chains. Every entry is as answered."
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json; charset=utf-8",
+   "cache-control": "max-age=30, public, must-revalidate, s-maxage=300"
+  },
+  "body": [
+   {
+    "id": "alldomains-name-service",
+    "symbol": "adns",
+    "name": "AllDomains Name Service",
+    "platforms": {
+     "solana": "ADNScivK6Pt2XsfsufuyUiZaKbRww5JANDvZ7texDid1"
+    }
+   },
+   {
+    "id": "ansem-s-minutes",
+    "symbol": "ansem",
+    "name": "Ansem's minutes",
+    "platforms": {
+     "solana": "HAs8hvTB8ZH6dBG26KQGik4fxitNYi41jnYd49bvtime"
+    }
+   },
+   {
+    "id": "apeonfone",
+    "symbol": "fone",
+    "name": "apeonfone",
+    "platforms": {
+     "solana": "CTPoyCwkjMvoJwU4xvZZqoD8tiYk6yDchySiN5gGpump"
+    }
+   },
+   {
+    "id": "artizyou-for-asia",
+    "symbol": "art",
+    "name": "Artizyou for Asia",
+    "platforms": {
+     "solana": "61h3Lyt4BtD4g5YqztbHPUZE742sPU1kG3bfMxLpwWaV"
+    }
+   },
+   {
+    "id": "baby-troll-3",
+    "symbol": "troll",
+    "name": "Baby Troll",
+    "platforms": {
+     "solana": "M3NC8TeMfosXhHLZC26BP8Et2h6ozcCXYF18nx4pump"
+    }
+   },
+   {
+    "id": "basket",
+    "symbol": "bskt",
+    "name": "Basket",
+    "platforms": {
+     "solana": "6gnCPhXtLnUD76HjQuSYPENLSZdG8RvDB1pTLM5aLSJA",
+     "ethereum": "0xbc0899e527007f1b8ced694508fcb7a2b9a46f53",
+     "algorand": "1595607242",
+     "binance-smart-chain": "0xaf42a5df3c1c1427da8fc0326bd7b030a9367e78",
+     "arbitrum-one": "0xa3210cd727fe6daf8386af5623ba51a367e46263",
+     "avalanche": "0x6ac048ae05e7e015acca2aa7abd0ec013e8e3a59",
+     "fantom": "0x646481dbd76264f817d6588e289bf08da38a571e",
+     "injective": "inj193340xxv49hkug7r65xzc0l40tze44pee4fj94",
+     "base": "0x7ccdba6198db389cf37b714fd6573b73f3670236",
+     "aptos": "0x38d486f4257fb7861a527bc848acb749b3fa8bea9113799a30a2e17467316202::coin::T",
+     "sui": "0xd4d52a6bf452401c0c70a1d19ff6cec2933f22a548eae552f3e514f64f61703a::coin::COIN",
+     "polygon-pos": "0x9a6a40cdf21a0af417f1b815223fd92c85636c58",
+     "acala": "0xdd10e83916878aa18e26e0ad6d3432f0df7d310e"
+    }
+   },
+   {
+    "id": "bear-on-pole",
+    "symbol": "bop",
+    "name": "Bear On Pole",
+    "platforms": {
+     "solana": "B62socheoeJVqiKnihcR96g61tzALYwcMsE91Sw6pump"
+    }
+   },
+   {
+    "id": "binancecoin",
+    "symbol": "bnb",
+    "name": "BNB",
+    "platforms": {
+     "ethereum": "0xb8c77482e45f1f44de1745f52c74426c631bdd52"
+    }
+   },
+   {
+    "id": "bitcoin",
+    "symbol": "btc",
+    "name": "Bitcoin",
+    "platforms": {}
+   },
+   {
+    "id": "bonfida",
+    "symbol": "fida",
+    "name": "Bonfida",
+    "platforms": {
+     "solana": "EchesyfXePKdLtoiZSL8pBe8Myagyy8ZRqsACNCFGnvp"
+    }
+   },
+   {
+    "id": "bonk",
+    "symbol": "bonk",
+    "name": "Bonk",
+    "platforms": {
+     "solana": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+     "ethereum": "0x1151cb3d861920e07a38e03eead12c32178567f6",
+     "aptos": "0x2a90fae71afc7460ee42b20ee49a9c9b29272905ad71fef92fbd8b3905a24b56",
+     "arbitrum-one": "0x09199d9a5f4448d0848e4395d065e1ad9c4a1f74",
+     "polygon-pos": "0xe5b49820e5a1063f6f4ddf851327b5e8b2301048",
+     "neon-evm": "0xd4b6520f7fb78e1ee75639f3376c581a71bcdb0e",
+     "unichain": "0xbbe97f3522101e5b6976cbf77376047097ba837f",
+     "binance-smart-chain": "0xa697e272a73744b343528c3bc4702f2565b2f422"
+    }
+   },
+   {
+    "id": "bonkearn",
+    "symbol": "bern",
+    "name": "BonkEarn",
+    "platforms": {
+     "solana": "CKfatsPMUf8SkiURsDXs7eK6GWb4Jsd6UDbs7twMCWxo"
+    }
+   },
+   {
+    "id": "bop",
+    "symbol": "bop",
+    "name": "Bop",
+    "platforms": {
+     "solana": "527PdUTGwcFxVEMXt8tyRJA1nYbVedgSiSfh4s2LWTWz"
+    }
+   },
+   {
+    "id": "bop-cat",
+    "symbol": "bop",
+    "name": "Bop Cat",
+    "platforms": {
+     "solana": "F5hqdbykXuksp8P78CAZenSvpPShAYKrP2U2MiZMdgFN"
+    }
+   },
+   {
+    "id": "bridged-maga-wormhole",
+    "symbol": "trump",
+    "name": "Bridged MAGA (Wormhole)",
+    "platforms": {
+     "solana": "HaP8r3ksG76PhQLTqR8FYBeNiQpejcFbQmiHbg787Ut1"
+    }
+   },
+   {
+    "id": "bullcat",
+    "symbol": "bullcat",
+    "name": "BULLCAT",
+    "platforms": {
+     "solana": "GmTXrcQtTvnzJoTJANqmbbBE9FpFwnmHCDsFHpCKpump"
+    }
+   },
+   {
+    "id": "bullcat-2",
+    "symbol": "bullcat",
+    "name": "bullcat",
+    "platforms": {
+     "solana": "CkAuhMagnem2iukGwApsfw1ypWETWDdKFD1Xrrtspump"
+    }
+   },
+   {
+    "id": "bullcat-3",
+    "symbol": "bullcat",
+    "name": "Bullcat",
+    "platforms": {
+     "solana": "DrCjaUaVCGSfFEu8i4Gje1CwogUF7nwKFV9Bov5Dpump"
+    }
+   },
+   {
+    "id": "cat-in-a-dogs-world",
+    "symbol": "mew",
+    "name": "cat in a dogs world",
+    "platforms": {
+     "solana": "MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5"
+    }
+   },
+   {
+    "id": "claudia",
+    "symbol": "claudia",
+    "name": "CLAUDIA",
+    "platforms": {
+     "solana": "H7TuvDxEKygh27zGfGcjKG8JGWgrbyKpPtvJEpGosfas"
+    }
+   },
+   {
+    "id": "claudia-2",
+    "symbol": "claudia",
+    "name": "Claudia",
+    "platforms": {
+     "solana": "2j5SaS7xy776qCBpyPQbZjyQSAtKiFgrwjfErthnW2ZM"
+    }
+   },
+   {
+    "id": "coinbase-wrapped-btc",
+    "symbol": "cbbtc",
+    "name": "Coinbase Wrapped BTC",
+    "platforms": {
+     "ethereum": "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf",
+     "solana": "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij",
+     "base": "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf",
+     "monad": "0xd18b7ec58cdf4876f6afebd3ed1730e4ce10414b",
+     "robinhood": "0xcec185eb182c47d1ba1efc84e6959e18cd620be4",
+     "arbitrum-one": "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf"
+    }
+   },
+   {
+    "id": "crypto-rug-muncher",
+    "symbol": "crm",
+    "name": "Crypto Rug Muncher",
+    "platforms": {
+     "solana": "Eme5T2s2HB7B8W4YgLG1eReQpnadEVUnQBRjaKTdBAGS"
+    }
+   },
+   {
+    "id": "cupsey",
+    "symbol": "cupsey",
+    "name": "CUPSEY [OLD]",
+    "platforms": {
+     "solana": "5PsnNwPmMtsGZgG6ZqMoDJJi28BR5xpAotXHHiQhpump"
+    }
+   },
+   {
+    "id": "cupsey-2",
+    "symbol": "cupsey",
+    "name": "CUPSEY",
+    "platforms": {
+     "solana": "6NwarBvDkXhByqVp2Qkq5i9XbtA2B3Bwe8SWGu9vpump"
+    }
+   },
+   {
+    "id": "dash_eats",
+    "symbol": "dasha",
+    "name": "dash_eats",
+    "platforms": {
+     "solana": "53uxQtB9pcjWvCHguz3JTTndvuKqGxhrD37EetnCpump"
+    }
+   },
+   {
+    "id": "debridge",
+    "symbol": "dbr",
+    "name": "deBridge",
+    "platforms": {
+     "solana": "DBRiDgJAMsM95moTzJs7M9LnkGErpbv9v6CUR1DXnUu5"
+    }
+   },
+   {
+    "id": "dogeai-2",
+    "symbol": "$dogeai",
+    "name": "DOGEai",
+    "platforms": {
+     "solana": "9UYAYvVS2cZ3BndbsoG1ScJbjfwyEPGxjE79hh5ipump"
+    }
+   },
+   {
+    "id": "dogwifcoin",
+    "symbol": "wif",
+    "name": "dogwifhat",
+    "platforms": {
+     "solana": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+     "unichain": "0x97fadb3d000b953360fd011e173f12cddb5d70fa"
+    }
+   },
+   {
+    "id": "dogwifjob",
+    "symbol": "job",
+    "name": "DogWifJob",
+    "platforms": {
+     "solana": "9Pq7aLAbhDG2tTnS22cm6kuysZVcZpLFE368HWuypump"
+    }
+   },
+   {
+    "id": "doodles",
+    "symbol": "dood",
+    "name": "Doodles",
+    "platforms": {
+     "solana": "DvjbEsdca43oQcw2h3HW1CT7N3x5vRcr3QrvTUHnXvgV",
+     "binance-smart-chain": "0x722294f6c97102fb0ddb5b907c8d16bdeab3f6d9"
+    }
+   },
+   {
+    "id": "egg",
+    "symbol": "egg",
+    "name": "EGG",
+    "platforms": {
+     "solana": "4ynyx6BzY2XGFgjjun9Cruj1bSRo8FLsAqNnPsW6jDsu"
+    }
+   },
+   {
+    "id": "eggdog",
+    "symbol": "egg",
+    "name": "Eggdog",
+    "platforms": {
+     "solana": "EXA537HSBVpsFijENbt6Muuy9AADUN8dUmYKD4oKbjJE"
+    }
+   },
+   {
+    "id": "epics-token",
+    "symbol": "epct",
+    "name": "Epics Token",
+    "platforms": {
+     "solana": "CvB1ztJvpYQPvdPBePtRzjL4aQidjydtUz61NWgcgQtP"
+    }
+   },
+   {
+    "id": "ethereum",
+    "symbol": "eth",
+    "name": "Ethereum",
+    "platforms": {}
+   },
+   {
+    "id": "ethereum-wormhole",
+    "symbol": "eth",
+    "name": "Ethereum (Wormhole)",
+    "platforms": {
+     "solana": "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs",
+     "polygon-pos": "0x11cd37bb86f65419713f30673a480ea33c826872",
+     "aptos": "0xcc8a89c8dce9693d354449f1f73e60e14e347417854f029db5bc8e7454008abb::coin::T",
+     "sui": "0xaf8cd5edc19c4512f4259f0bee101a40d41ebed738ade5874359610ef8eeced5::coin::COIN",
+     "terra": "terra14tl83xcwqjy0ken9peu4pjjuu755lrry2uy25r",
+     "binance-smart-chain": "0x4db5a66e937a9f4473fa95b1caf1d1e1d62e29ea",
+     "oasis": "0x3223f17957ba502cbe71401d55a0db26e5f7c68f",
+     "avalanche": "0x8b82a291f83ca07af22120aba21632088fc92931"
+    }
+   },
+   {
+    "id": "expert_money",
+    "symbol": "expert",
+    "name": "EXPERT_MONEY",
+    "platforms": {
+     "solana": "H7VfCzzPJvnqfs1b8uA9uUuVjXiYfzAUDw5gmyV9pump"
+    }
+   },
+   {
+    "id": "flash-trade",
+    "symbol": "faf",
+    "name": "Flash.Trade",
+    "platforms": {
+     "solana": "FAFxVxnkzZHMCodkWyoccgUNgVScqMw2mhhQBYDFjFAF"
+    }
+   },
+   {
+    "id": "frags-fun-game",
+    "symbol": "frag",
+    "name": "frags.fun Game",
+    "platforms": {
+     "solana": "J4Y92jy5Lr9ho1aV41bhguytnzBbsPhZJahmaVszpump"
+    }
+   },
+   {
+    "id": "gomo-app",
+    "symbol": "gomo",
+    "name": "Gomo App",
+    "platforms": {
+     "solana": "9XKzy4KahcZaGJPJtz1PtqGPB3CiseoBrx7TcQhEpump"
+    }
+   },
+   {
+    "id": "guacamole",
+    "symbol": "guac",
+    "name": "Guacamole",
+    "platforms": {
+     "solana": "AZsHEMXd36Bj1EMNXhowJajpUXzrKcK57wW4ZGXVa7yR"
+    }
+   },
+   {
+    "id": "holdium",
+    "symbol": "hm",
+    "name": "Holdium",
+    "platforms": {
+     "solana": "3DH8WZ6C2HdDR4J9ekYnTfai8Tx8mxn92mW8zcYmP4px"
+    }
+   },
+   {
+    "id": "home",
+    "symbol": "home",
+    "name": "HOME",
+    "platforms": {
+     "base": "0x4bfaa776991e85e5f8b1255461cbbd216cfc714f",
+     "solana": "J3umBWqhSjd13sag1E1aUojViWvPYA5dFNyqpKuX3WXj",
+     "binance-smart-chain": "0x4bfaa776991e85e5f8b1255461cbbd216cfc714f"
+    }
+   },
+   {
+    "id": "hylo-leveraged-sol",
+    "symbol": "xsol",
+    "name": "Hylo Leveraged SOL",
+    "platforms": {
+     "solana": "4sWNB8zGWHkh6UnmwiEtzNxL4XrN7uK9tosbESbJFfVs"
+    }
+   },
+   {
+    "id": "hylo-staked-sol",
+    "symbol": "hylosol",
+    "name": "Hylo Staked SOL",
+    "platforms": {
+     "solana": "hy1oXYgrBW6PVcJ4s6s2FKavRdwgWTXdfE69AxT7kPT"
+    }
+   },
+   {
+    "id": "icm-run",
+    "symbol": "icm",
+    "name": "ICM.RUN",
+    "platforms": {
+     "solana": "G5bStqnKXv11fmPvMaagUbZi86BGnpf9zZtyPQtAdaos"
+    }
+   },
+   {
+    "id": "ika_xbt",
+    "symbol": "ika",
+    "name": "ika_xbt",
+    "platforms": {
+     "solana": "Be1FLsZBPPkDi5yjtS9g9rLwPtWua4hrGuC9QyPNpump"
+    }
+   },
+   {
+    "id": "internet-capital-memes",
+    "symbol": "icm",
+    "name": "Internet Capital Memes",
+    "platforms": {
+     "solana": "HRwo5GY87abyVy5tzW3g1RtgjrnxUEtWfDL7ftpjpump"
+    }
+   },
+   {
+    "id": "iq50",
+    "symbol": "iq50",
+    "name": "IQ50",
+    "platforms": {
+     "solana": "21rweMLGYeMNonHW7H3xa5py17X6ZFRcHirCp9inRBQA"
+    }
+   },
+   {
+    "id": "jimothy-the-raccoon",
+    "symbol": "jimothy",
+    "name": "Jimothy The Raccoon",
+    "platforms": {
+     "solana": "Ge87EtsjwRQbHaqQmKRno69RFTwh9bfSsm99XNxTpump"
+    }
+   },
+   {
+    "id": "jito-governance-token",
+    "symbol": "jto",
+    "name": "Jito",
+    "platforms": {
+     "solana": "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL"
+    }
+   },
+   {
+    "id": "jito-staked-sol",
+    "symbol": "jitosol",
+    "name": "Jito Staked SOL",
+    "platforms": {
+     "solana": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+     "katana": "0x6c16e26013f2431e8b2e1ba7067ecccad0db6c52",
+     "neon-evm": "0xfa8fb7e3bd299b2a9693b1bfdcf5dd13ab57007e",
+     "base": "0x97be14dd8f994a5364573bc035d85309e7cb34de"
+    }
+   },
+   {
+    "id": "justanegg-2",
+    "symbol": "egg",
+    "name": "JustAnEgg",
+    "platforms": {
+     "solana": "wo1zgt8rfrYpvdVi4nidoj1SYfcR4pQx69bmNv2JLhQ"
+    }
+   },
+   {
+    "id": "kamino",
+    "symbol": "kmno",
+    "name": "Kamino",
+    "platforms": {
+     "solana": "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS"
+    }
+   },
+   {
+    "id": "ket-2",
+    "symbol": "ket",
+    "name": "ket",
+    "platforms": {
+     "solana": "71vDdeajwpXGnj98kBvDZmVuuAYSPYiPbdeU5xGfbrrr"
+    }
+   },
+   {
+    "id": "ket-3",
+    "symbol": "ket",
+    "name": "Ket",
+    "platforms": {
+     "solana": "9Pfync3ejPC9eHqVzq3nYQJAhyhjqpnB9UsaSfLxpump"
+    }
+   },
+   {
+    "id": "lessfngas",
+    "symbol": "lfg",
+    "name": "LessFnGas",
+    "platforms": {
+     "solana": "LFG1ezantSY2LPX8jRz2qa31pPEhpwN9msFDzZw4T9Q"
+    }
+   },
+   {
+    "id": "luna-by-virtuals",
+    "symbol": "luna",
+    "name": "Luna by Virtuals",
+    "platforms": {
+     "base": "0x55cd6469f597452b5a7536e2cd98fde4c1247ee4",
+     "solana": "9se6kma7LeGcQWyRBNcYzyxZPE3r9t9qWZ8SnjnN3jJ7"
+    }
+   },
+   {
+    "id": "luna-wormhole",
+    "symbol": "lunc",
+    "name": "Terra Classic (Wormhole)",
+    "platforms": {
+     "solana": "F6v4wfAdJB8D8p77bMXZgYt8TDKsYxLYxH5AFhUkYx9W",
+     "binance-smart-chain": "0x156ab3346823b651294766e23e6cf87254d68962",
+     "avalanche": "0x70928e5b188def72817b7775f0bf6325968e563b",
+     "ethereum": "0xbd31ea8212119f94a611fa969881cba3ea06fa3d",
+     "oasis": "0x4f43717b20ae319aa50bc5b2349b93af5f7ac823",
+     "polygon-pos": "0x9cd6746665d9557e1b9a775819625711d0693439"
+    }
+   },
+   {
+    "id": "maneki",
+    "symbol": "maneki",
+    "name": "MANEKI",
+    "platforms": {
+     "solana": "25hAyBQfoDhfWx9ay6rarbgvWGwDdNqcHsXS3jQ3mTDJ"
+    }
+   },
+   {
+    "id": "manlet",
+    "symbol": "manlet",
+    "name": "manlet",
+    "platforms": {
+     "solana": "DdPrHYqM8Ueovnk9kAnAgoGhswkuaTqmxcoZzU3Zpump"
+    }
+   },
+   {
+    "id": "marinade",
+    "symbol": "mnde",
+    "name": "Marinade",
+    "platforms": {
+     "solana": "MNDEFzGvMt87ueuHvVU9VcTqsAP5b3fTGPsHuuPA5ey"
+    }
+   },
+   {
+    "id": "meme-season",
+    "symbol": "memeseason",
+    "name": "Meme Season",
+    "platforms": {
+     "solana": "aUWH9iX3BKKeMHP6aoAf2r2KPjLq8h9Kim2YC48pump"
+    }
+   },
+   {
+    "id": "mockjup",
+    "symbol": "mockjup",
+    "name": "mockJUP",
+    "platforms": {
+     "solana": "JxxWsvm9jHt4ah7DT9NuLyVLYZcZLUdPD93PcPQ71Ka"
+    }
+   },
+   {
+    "id": "mushu",
+    "symbol": "mushu",
+    "name": "Mushu",
+    "platforms": {
+     "solana": "5Jr9hGmJgxBRjjF8XGcGgQzXUdsbpZNNMpigEv8Wpump"
+    }
+   },
+   {
+    "id": "ni-hao-cat-2",
+    "symbol": "mihao",
+    "name": "ni hao cat",
+    "platforms": {
+     "solana": "4CxjZyMNoF1p6eXHXHv1TWpS2X47CuUmLwtGe18spump"
+    }
+   },
+   {
+    "id": "official-trump",
+    "symbol": "trump",
+    "name": "Official Trump",
+    "platforms": {
+     "solana": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN"
+    }
+   },
+   {
+    "id": "op_cat",
+    "symbol": "opcat",
+    "name": "OP_CAT",
+    "platforms": {
+     "solana": "BJL6UgRceGFc5JVtX7EPrVQdCbertqNtyVdAFWyHETCH"
+    }
+   },
+   {
+    "id": "orca",
+    "symbol": "orca",
+    "name": "Orca",
+    "platforms": {
+     "solana": "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE"
+    }
+   },
+   {
+    "id": "pengy-2",
+    "symbol": "pengy",
+    "name": "PENGY",
+    "platforms": {
+     "solana": "4aRMfPuLA5UJ9YEA9pmb8e1tX1vqEkiEuBwL3yRtpump"
+    }
+   },
+   {
+    "id": "pengycoin",
+    "symbol": "pengy",
+    "name": "Pengycoin",
+    "platforms": {
+     "solana": "9YHZjCb14bB9XWZz6FZPTf5nek7kLeoGHmNNrgcxpump"
+    }
+   },
+   {
+    "id": "phantom-staked-sol",
+    "symbol": "psol",
+    "name": "Phantom Staked SOL",
+    "platforms": {
+     "solana": "pSo1f9nQXWgXibFtKf7NWYxb5enAM4qfP6UJSiXRQfL"
+    }
+   },
+   {
+    "id": "pippin",
+    "symbol": "pippin",
+    "name": "pippin",
+    "platforms": {
+     "solana": "Dfh5DzRgSvvCFDoYc2ciTkMrbDfRKybA4SoFbPmApump"
+    }
+   },
+   {
+    "id": "prick",
+    "symbol": "prick",
+    "name": "Prick",
+    "platforms": {
+     "solana": "6zoshtkmyX4kRFg3p152yV2bPssxeYdNvW3c6EVCE4UP"
+    }
+   },
+   {
+    "id": "pudgy-penguins",
+    "symbol": "pengu",
+    "name": "Pudgy Penguins",
+    "platforms": {
+     "solana": "2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv",
+     "robinhood": "0x74be72affafbc8de30f0c11247814036314d625f",
+     "ethereum": "0x6418c0dd099a9fda397c766304cdd918233e8847",
+     "binance-smart-chain": "0x6418c0dd099a9fda397c766304cdd918233e8847",
+     "hyperliquid": "0x1765b5a9ec8fc3cdbc209c63cac68e86",
+     "abstract": "0x9ebe3a824ca958e4b3da772d2065518f009cba62",
+     "hyperevm": "0xfa44c2634ff17cbe26dc3007d36bd61c79068c14"
+    }
+   },
+   {
+    "id": "pump-cat",
+    "symbol": "pumpcat",
+    "name": "PUMP CAT",
+    "platforms": {
+     "solana": "DFQHUegJWE29Xu3BUxPezqi77uyHURRyxJpdtyvLpump"
+    }
+   },
+   {
+    "id": "pump-cat-coin",
+    "symbol": "pumpcat",
+    "name": "Pump Cat Coin",
+    "platforms": {
+     "solana": "ELYfhvSgsdkLvhG9b6ZByrzgwPebegbdX9rLBNH2VNRp"
+    }
+   },
+   {
+    "id": "pyth-network",
+    "symbol": "pyth",
+    "name": "Pyth Network",
+    "platforms": {
+     "solana": "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3",
+     "neon-evm": "0x0575dd4afd93b7522fee4e0179f243eca3856137",
+     "manta-pacific": "0x90e95735378a31bfad2dcd87128fbb80ffeb6917"
+    }
+   },
+   {
+    "id": "qustream",
+    "symbol": "qst",
+    "name": "QuStream",
+    "platforms": {
+     "solana": "AUuCEHQ7sm2i5GmaHrpE961voWcTY8U6mgrkhcV7pump"
+    }
+   },
+   {
+    "id": "raydium",
+    "symbol": "ray",
+    "name": "Raydium",
+    "platforms": {
+     "solana": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R"
+    }
+   },
+   {
+    "id": "saber",
+    "symbol": "sbr",
+    "name": "Saber",
+    "platforms": {
+     "solana": "Saber2gLauYim4Mvftnrasomsv6NvAuncvMEZwcLpD1"
+    }
+   },
+   {
+    "id": "sanctum-2",
+    "symbol": "sanc",
+    "name": "Sanctum",
+    "platforms": {
+     "solana": "CLoUDKc4Ane7HeQcPpE3YHnznRxhMimJ4MyaUqyHFzAu"
+    }
+   },
+   {
+    "id": "sbrsol",
+    "symbol": "sbr",
+    "name": "Strategic Bitcoin Reserve",
+    "platforms": {
+     "solana": "2HHgCLfKA5Rd1Fn9xAxfYzS3XoR5NnuxKDYz2EmWpump"
+    }
+   },
+   {
+    "id": "sealwifhat",
+    "symbol": "si",
+    "name": "sealwifhat",
+    "platforms": {
+     "solana": "Fxgdfsy1Z5Mvh53o69s2Ev6TGxtAJ1RQ5RJ5moCpKmQZ"
+    }
+   },
+   {
+    "id": "seeker",
+    "symbol": "skr",
+    "name": "Seeker",
+    "platforms": {
+     "solana": "SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3"
+    }
+   },
+   {
+    "id": "solana",
+    "symbol": "sol",
+    "name": "Solana",
+    "platforms": {}
+   },
+   {
+    "id": "solana-name-service",
+    "symbol": "sns",
+    "name": "Solana Name Service",
+    "platforms": {
+     "solana": "SNS8DJbHc34nKySHVhLGMUUE72ho6igvJaxtq9T3cX3"
+    }
+   },
+   {
+    "id": "solblaze",
+    "symbol": "blze",
+    "name": "Blaze",
+    "platforms": {
+     "solana": "BLZEEuZUBVqFhj8adcCFPJvPVCiCyVmh3hkJMrU8KuJA"
+    }
+   },
+   {
+    "id": "soyjak-2",
+    "symbol": "soy",
+    "name": "Soyjak",
+    "platforms": {
+     "solana": "8zsZESzrGoYVi1dVH4QNWXJ2EfW4v287aEGNiDvQpump"
+    }
+   },
+   {
+    "id": "soylana-manlets",
+    "symbol": "manlet",
+    "name": "SOYLANA MANLETS",
+    "platforms": {
+     "solana": "FamUNkepHXkVxjWHeMSpJmD4xVhCSyNnUG9GVsdmR2xQ"
+    }
+   },
+   {
+    "id": "stonk-3",
+    "symbol": "stonk",
+    "name": "STONK",
+    "platforms": {
+     "solana": "6GmAFSYs4gk3FDao5FzzySQpPZaWsa4rUJHacpMpUNgx"
+    }
+   },
+   {
+    "id": "stonk-4",
+    "symbol": "stonk",
+    "name": "STONK",
+    "platforms": {
+     "solana": "5NpqLcNaKSHMvmdo23pukuRAhKrQzqqBuXvrSt2yjsMZ"
+    }
+   },
+   {
+    "id": "stupid-inu-2",
+    "symbol": "si",
+    "name": "Stupid Inu",
+    "platforms": {
+     "solana": "3VPoXaRcXxju8qgkVRN87UuXZxbdBD7zyaXPDqqmpump"
+    }
+   },
+   {
+    "id": "super-intelligence",
+    "symbol": "si",
+    "name": "Super Intelligence",
+    "platforms": {
+     "solana": "82ezhRLKdKwkSC9jkM3js1yf93VbmvLXNMPkBmompump"
+    }
+   },
+   {
+    "id": "super-intelligence-2",
+    "symbol": "si",
+    "name": "Super Intelligence",
+    "platforms": {
+     "solana": "9aqmJjCnnMQv42TXLk921ceUkN35nea2QP969n1caqjj"
+    }
+   },
+   {
+    "id": "super-inu-2",
+    "symbol": "si",
+    "name": "Super Inu",
+    "platforms": {
+     "solana": "DEW9dSN6QpWyNthphCpMmAbZP1Q4cEKR9xQXAri98WDP"
+    }
+   },
+   {
+    "id": "terrausd-wormhole",
+    "symbol": "ust",
+    "name": "TerraUSD (Wormhole)",
+    "platforms": {
+     "solana": "9vMJfxuKxXBoEa7rM12mYLMwTacLMLDJqHozw96WQL8i",
+     "ethereum": "0xa693b19d2931d498c5b318df961919bb4aee87a5",
+     "avalanche": "0xb599c3590f42f8f995ecfa0f85d2980b76862fc1",
+     "polygon-pos": "0xe6469ba6d2fd6130788e0ea9c0a0515900563b59",
+     "binance-smart-chain": "0x3d4350cd54aef9f9b2c29435e0fa809957b3f30a",
+     "fantom": "0x846e4d51d7e2043c1a87e0ab7490b93fb940357b"
+    }
+   },
+   {
+    "id": "tesla-xstock",
+    "symbol": "tslax",
+    "name": "Tesla xStock",
+    "platforms": {
+     "arbitrum-one": "0x8ad3c73f833d3f9a523ab01476625f269aeb7cf0",
+     "mantle": "0x8ad3c73f833d3f9a523ab01476625f269aeb7cf0",
+     "solana": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+     "ethereum": "0x8ad3c73f833d3f9a523ab01476625f269aeb7cf0",
+     "binance-smart-chain": "0x8ad3c73f833d3f9a523ab01476625f269aeb7cf0",
+     "the-open-network": "EQB4IwqWZPUczntdry8vSN2tsJKt-9F7iIb7gEFREYYOB563"
+    }
+   },
+   {
+    "id": "tether",
+    "symbol": "usdt",
+    "name": "Tether",
+    "platforms": {
+     "ethereum": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+     "celo": "0x48065fbbe25f71c9282ddf5e1cd6d6a887483d5e",
+     "klay-token": "0xd077a400968890eacc75cdc901f0356c943e4fdb",
+     "solana": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+     "the-open-network": "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs",
+     "tron": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+     "avalanche": "0x9702230a8ea53601f5cd2dc00fdbc13d4df4a8c7",
+     "aptos": "0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b",
+     "kava": "0x919c1c267bc06a7039e03fcc2ef738525769109c",
+     "tezos": "KT1XnTn74bUtxHfDtBmm2bGZAQfhPbvKWR8o",
+     "near-protocol": "usdt.tether-token.near"
+    }
+   },
+   {
+    "id": "the-black-bull",
+    "symbol": "ansem",
+    "name": "The Black Bull",
+    "platforms": {
+     "solana": "9cRCn9rGT8V2imeM2BaKs13yhMEais3ruM3rPvTGpump"
+    }
+   },
+   {
+    "id": "the-bull-cat",
+    "symbol": "bullcat",
+    "name": "The Bull Cat",
+    "platforms": {
+     "solana": "G9j8WWDeJXZdvwQgP82ooDuHmpc3Gy8NCSins71Lpump"
+    }
+   },
+   {
+    "id": "the-egg",
+    "symbol": "egg",
+    "name": "THE EGG",
+    "platforms": {
+     "solana": "29TWWr9Lk9wr4yhzNvJb7qgrmftTzvHgG1C5AKwspump"
+    }
+   },
+   {
+    "id": "the-most-watched-egg",
+    "symbol": "egg",
+    "name": "the most watched egg",
+    "platforms": {
+     "solana": "85ioZLv1JYA7z8YxAQ7PXeSCFbQWfn7J5L1ftbxQpump"
+    }
+   },
+   {
+    "id": "troll-2",
+    "symbol": "troll",
+    "name": "TROLL",
+    "platforms": {
+     "solana": "5UUH9RTDiSpq6HKS6bp4NdU9PNJpXRXuiw6ShBTBhgH2"
+    }
+   },
+   {
+    "id": "tung-tung-tung-sahur-2",
+    "symbol": "triplet",
+    "name": "Tung Tung Tung Sahur",
+    "platforms": {
+     "solana": "J8PSdNP3QewKq2Z1JJJFDMaqF7KcaiJhR7gbr5KZpump"
+    }
+   },
+   {
+    "id": "uprock",
+    "symbol": "upt",
+    "name": "UpRock",
+    "platforms": {
+     "solana": "UPTx1d24aBWuRgwxVnFmX4gNraj3QGFzL3QqBgxtWQG"
+    }
+   },
+   {
+    "id": "upside-down-cat",
+    "symbol": "usdc",
+    "name": "UpSide Down Cat",
+    "platforms": {
+     "solana": "F3UfckxLPtCmFQZ8WDkDsYiwDHFzpdFrC1sfNkEofJH1"
+    }
+   },
+   {
+    "id": "usd1-wlfi",
+    "symbol": "usd1",
+    "name": "USD1",
+    "platforms": {
+     "binance-smart-chain": "0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d",
+     "monad": "0x111111d2bf19e43c34263401e0cad979ed1cdb61",
+     "ethereum": "0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d",
+     "morph-l2": "0x111111d2bf19e43c34263401e0cad979ed1cdb61",
+     "solana": "USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB",
+     "plume-network": "0x111111d2bf19e43c34263401e0cad979ed1cdb61",
+     "tron": "TPFqcBAaaUMCSVRCqPaQ9QnzKhmuoLR6Rc",
+     "aptos": "0x05fabd1b12e39967a3c24e91b7b8f67719a6dacee74f3c8b9fb7d93e855437d2",
+     "mantle": "0x111111d2bf19e43c34263401e0cad979ed1cdb61"
+    }
+   },
+   {
+    "id": "usd-coin",
+    "symbol": "usdc",
+    "name": "USDC",
+    "platforms": {
+     "ethereum": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+     "starknet": "0x033068f6539f8e6e6b131e6b2b814e6c34a5224bc66947c47dab9dfee93b35fb",
+     "plasma": "0x2d661c89d812261039af9764eceaaee884f5f67f",
+     "xrp": "5553444300000000000000000000000000000000.rGm7WCVp9gb4jZHWTEtGUr4dd74z2XuWhE",
+     "arc": "0x3600000000000000000000000000000000000000",
+     "sonic": "0x29219dd400f2bf60e5a23d13be72b486d4038894",
+     "algorand": "31566704",
+     "hedera-hashgraph": "0.0.456858",
+     "pharos": "0xc879c018db60520f4355c26ed1a6d572cdac1815",
+     "avalanche": "0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e",
+     "hyperliquid": "0x6d1e7cde53ba9467b783cb7c530ce054",
+     "injective": "0xa00c59ff5a080d2b954d0c75e46e22a0c371235a",
+     "elysium-kinetiq": "0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",
+     "xdc-network": "0xfa2958cb79b0491cc627c1557f441ef849ca8eb1",
+     "sei-v2": "0xe15fc38f6d8c56af07bbcbe3baf5708a2bf42392",
+     "optimistic-ethereum": "0x0b2c639c533813f4aa9d7837caf62653d097ff85",
+     "arbitrum-one": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+     "monad": "0x754704bc059f8c67012fed69bc8a327a5aafb603",
+     "zksync": "0x1d17cbcf0d6d143135ae902365d2e5e2a16538d4",
+     "cronos": "0x3d7f2c478aafdb65542bcb44bceec05849999d2d",
+     "x-layer": "0xb6ceceab302e2e4948951ee7843fc24e92933061",
+     "morph-l2": "0xcfb1186f4e93d60e60a8bdd997427d1f33bc372b",
+     "polkadot": "1337",
+     "polygon-pos": "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359",
+     "base": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+     "aptos": "0xbae207659db88bea0cbead6da0ed00aac12edcdda169e591cd41c94180b46f3b",
+     "plume-network": "0x222365ef19f7947e5484218551b56bb3965aa7af",
+     "stellar": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+     "sui": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+     "solana": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+     "ink": "0x2d270e6886d130d724215a266106e6832161eaed",
+     "unichain": "0x078d782b760474a361dda0af3839290b0ef57ad6",
+     "hyperevm": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+     "world-chain": "0x79a02482a880bce3f13e09da970dc34db4cd24d1",
+     "near-protocol": "17208628f84f5d6ad33f0da3bbbeb27ffcb398eac501a31bd6ad2011e36133a1",
+     "celo": "0xceba9300f2b948710d2653dd7b07f33a8b32118c"
+    }
+   },
+   {
+    "id": "valor-2",
+    "symbol": "valor",
+    "name": "VALOR",
+    "platforms": {
+     "solana": "3wPQhXYqy861Nhoc4bahtpf7G3e89XCLfZ67ptEfZUSA"
+    }
+   },
+   {
+    "id": "weth",
+    "symbol": "weth",
+    "name": "WETH",
+    "platforms": {
+     "ethereum": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+     "tron": "THb4CqiFdwNHsWsQCs4JhzwjMWys4aqCbF",
+     "terra-2": "ibc/BC8A77AFBD872FDC32A348D3FB10CC09277C266CFE52081DE341C7EC6752E674",
+     "stable": "0x783129e4d7ba0af0c896c239e57c06df379aae8c"
+    }
+   },
+   {
+    "id": "what-if-4",
+    "symbol": "wif",
+    "name": "What if?",
+    "platforms": {
+     "solana": "E7ayy5Se6gjwCNtw9NP629AucnTgqab4SSmSxDpUpump"
+    }
+   },
+   {
+    "id": "wif-secondchance",
+    "symbol": "wif",
+    "name": "Wif - SecondChance",
+    "platforms": {
+     "solana": "21AErpiB8uSb94oQKRcwuHqyHF93njAxBSbdUrpupump"
+    }
+   },
+   {
+    "id": "wrapped-fragsol",
+    "symbol": "wfragsol",
+    "name": "Wrapped fragSOL",
+    "platforms": {
+     "solana": "WFRGSWjaz8tbAxsJitmbfRuFV2mSNwy7BMWcCwaA28U"
+    }
+   },
+   {
+    "id": "wrapped-solana",
+    "symbol": "wsol",
+    "name": "Wrapped SOL",
+    "platforms": {
+     "solana": "So11111111111111111111111111111111111111112"
+    }
+   },
+   {
+    "id": "xst",
+    "symbol": "xst",
+    "name": "XST",
+    "platforms": {
+     "solana": "XSTuo1fV7HHMhs4BYiwtrWSLsMCJNrooH2AssWTYZqP"
+    }
+   },
+   {
+    "id": "zeta",
+    "symbol": "zex",
+    "name": "Zeta",
+    "platforms": {
+     "solana": "ZEXy1pqteRu3n13kdyh4LwPQknkFk3GzmMYMuNadWPo"
+    }
+   }
+  ]
+ }
+}

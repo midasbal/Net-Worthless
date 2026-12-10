@@ -1,18 +1,25 @@
 // R2.6: the evidence line of a holding (planning/R26_DESIGN.md). A catalogue of named facts with typed inputs from CoinGecko,
 // Jupiter and the chain; the words come only from `copy/evidence`, the numbers only through `money`. Facts, never causes.
+import { shortAddress } from './address';
 import { ordinaryGap } from './aggregate';
 import type { ClassifiedHolding } from './classify';
 import type { TransferBlock } from './closability';
 import { KEEP_TEXT } from './copy/accounts';
 import { poolMoney, type PoolMoney } from './market';
-import { BLOCKED_NOTE, COLLECTIBLE_ROW, EVIDENCE } from './copy/evidence';
+import { BLOCKED_NOTE, COLLECTIBLE_ROW, EVIDENCE, LINK_LABEL } from './copy/evidence';
+import { REFERENCE_PRICE_IDS } from './constants';
+import { linkTo, type LinkKind, type LinkTarget } from './links';
+import type { Listing } from './listings';
 import { div, formatDecimal, formatUsd, fromBaseUnits, fromInteger, isZero, lt, mul, parseDecimal, sub, ZERO, type Decimal } from './money';
 import { lamportsUsd, movableAccounts } from './sellable';
 import type { Authority, InfoReading } from './token-info';
 
 export type AuthorityFrom = 'agreed' | 'chain-unreported' | 'chain-disagrees' | 'coingecko' | 'nobody';
 
-export type FactInput =
+/** The facts, each with the link that lets a reader check it, when it has a target (the screen calls `linkTo` on it). */
+export type FactInput = FactBody & { readonly link?: LinkTarget };
+
+type FactBody =
   /** The money on the other side of the pool behind the price (`poolMoney`). */
   | { readonly id: 'pool-money'; readonly money: PoolMoney }
   | { readonly id: 'volume-24h'; readonly usd: Decimal }
@@ -21,6 +28,10 @@ export type FactInput =
   | { readonly id: 'not-listed' | 'unreadable' | 'unchecked' | 'no-quote' | 'transfer-fee' | 'empty-pool' | 'not-asked' | 'dust' | 'collectible' | 'waiting' | 'quote-error' | 'permanent-delegate' | 'no-token-info' | 'reference-price' | 'pool-pair' }
   /** Jupiter's own valuation of the amount it quoted, beside a gap: a second price, never a total. */
   | { readonly id: 'jupiter-value'; readonly usd: Decimal }
+  /** CoinGecko lists this very mint as a coin, under this name. */
+  | { readonly id: 'listed-coin'; readonly name: string }
+  /** CoinGecko lists another mint under this token's symbol and name. */
+  | { readonly id: 'other-listing'; readonly mint: string }
   | { readonly id: 'not-at-once'; readonly part: { readonly percent: Decimal; readonly usd: Decimal | null } | null }
   /** Jupiter's signed fraction: negative is less than market value. */
   | { readonly id: 'price-impact'; readonly fraction: Decimal }
@@ -35,10 +46,17 @@ export type FactInput =
 export type FactId = FactInput['id'];
 export type FactSource = 'coingecko' | 'jupiter' | 'chain' | 'app';
 
+export interface FactLink extends LinkTarget {
+  /** Where it goes, in words (`copy/evidence`). */
+  readonly label: string;
+}
+
 export interface Fact {
   readonly id: FactId;
   readonly source: FactSource;
   readonly text: string;
+  /** Present only when its target validates: a pool address, a coin id. The screen's `href` is `linkTo(link.kind, link.target)`. */
+  readonly link?: FactLink;
 }
 
 const percent = (value: Decimal, places = 1) => formatDecimal(value, { places, rounding: 'half-up', trim: true });
@@ -60,6 +78,10 @@ function worded(f: FactInput): [FactSource, string] {
       return ['coingecko', EVIDENCE.unreadable];
     case 'unchecked':
       return ['coingecko', EVIDENCE.unchecked];
+    case 'listed-coin':
+      return ['coingecko', EVIDENCE.listedCoin(f.name)];
+    case 'other-listing':
+      return ['coingecko', EVIDENCE.otherListing(shortAddress(f.mint))];
     case 'pool-pair':
       return ['coingecko', EVIDENCE.poolPair];
     case 'reference-price':
@@ -115,7 +137,8 @@ function worded(f: FactInput): [FactSource, string] {
 
 export function renderFact(input: FactInput): Fact {
   const [source, text] = worded(input);
-  return { id: input.id, source, text };
+  const { link } = input;
+  return { id: input.id, source, text, ...(link && linkTo(link.kind, link.target) !== null ? { link: { kind: link.kind, target: link.target, label: LINK_LABEL[link.kind as Exclude<LinkKind, never>] } } : {}) };
 }
 
 /**
@@ -143,6 +166,8 @@ export interface EvidenceInput {
   readonly solUsd: Decimal | null;
   /** The token information asked for this holding; undefined when it was not asked about. */
   readonly info: InfoReading | undefined;
+  /** What CoinGecko's list of coins says of this mint; undefined when it was not asked or is not ready (nothing is shown then). */
+  readonly listing?: Listing | undefined;
   readonly nowMs: number;
 }
 
@@ -166,9 +191,10 @@ function marketFacts({ holding, nowMs }: EvidenceInput): FactInput[] {
   if (holding.oldValueUsd) facts.push({ id: 'old-price', usd: holding.oldValueUsd, days });
   // The empty-pool sentence already says there is no reserve.
   const money = poolMoney(token);
-  if (money && holding.why !== 'empty-pool') facts.push({ id: 'pool-money', money });
+  const pool: LinkTarget | undefined = token.topPools[0] ? { kind: 'pool', target: token.topPools[0].address } : undefined;
+  if (money && holding.why !== 'empty-pool') facts.push({ id: 'pool-money', money, ...(pool ? { link: pool } : {}) });
   // The other side is a token: its value is its own price's, so there is no money figure to give.
-  else if (!money && token.topPools[0]?.otherSide === 'token' && holding.why !== 'empty-pool') facts.push({ id: 'pool-pair' });
+  else if (!money && token.topPools[0]?.otherSide === 'token' && holding.why !== 'empty-pool') facts.push({ id: 'pool-pair', ...(pool ? { link: pool } : {}) });
   if (token.volume24hUsd) facts.push({ id: 'volume-24h', usd: token.volume24hUsd });
   if (!holding.oldValueUsd && days !== null) facts.push({ id: 'last-trade', days });
   return facts;
@@ -213,16 +239,27 @@ function riskFacts({ holding, info, nowMs }: EvidenceInput): FactInput[] {
   return facts;
 }
 
+function otherFact({ listing }: EvidenceInput): FactInput[] {
+  return listing?.kind === 'other' ? [{ id: 'other-listing', mint: listing.mint, ...(listing.id ? { link: { kind: 'coin', target: listing.id } as const } : {}) }] : [];
+}
+
+/** That CoinGecko lists this very mint as a coin: on a row that already owes a line, so a quiet row stays quiet. */
+function listedFact({ listing }: EvidenceInput): FactInput[] {
+  return listing?.kind === 'listed' && listing.name !== '' ? [{ id: 'listed-coin', name: listing.name, ...(listing.id ? { link: { kind: 'coin', target: listing.id } as const } : {}) }] : [];
+}
+
 export function evidenceFor(input: EvidenceInput): Evidence {
   const { holding } = input;
   const beside: FactInput[] = [
     // SOL, wrapped SOL, USDC and USDT are listed at CoinGecko's reference price: on every row, since no other row's source is this.
-    ...(holding.reading.marketData === 'read' && holding.reading.price?.source === 'reference' ? [{ id: 'reference-price' } as const] : []),
+    ...(holding.reading.marketData === 'read' && holding.reading.price?.source === 'reference' ? [{ id: 'reference-price', link: { kind: 'coin', target: REFERENCE_PRICE_IDS[holding.mint as keyof typeof REFERENCE_PRICE_IDS] ?? '' } } as const] : []),
+    // Another mint is the coin CoinGecko lists under this name and symbol: always on the row, since a look-alike can sell at a plain price.
+    ...otherFact(input),
     ...holding.transferBlocks.map((block): FactInput => ({ id: 'blocked', block })),
     ...(holding.flags.approximate ? [{ id: 'transfer-fee' } as const] : []),
     ...(holding.flags.saleNotHere ? [{ id: 'not-offered' as const, sentence: holding.flags.saleNotHere }] : []),
   ];
-  const line = holding.status === 'Collectible' ? [{ id: 'collectible' } as const] : isPlain(input) ? beside : [...marketFacts(input), ...(holding.status === 'Blocked' ? [] : quoteFacts(input)), ...beside];
+  const line = holding.status === 'Collectible' ? [{ id: 'collectible' } as const] : isPlain(input) ? beside : [...marketFacts(input), ...listedFact(input), ...(holding.status === 'Blocked' ? [] : quoteFacts(input)), ...beside];
   const notes = holding.status === 'Blocked' ? [holding.transferBlocks.includes('non-transferable') ? KEEP_TEXT.nonTransferable : BLOCKED_NOTE] : [];
   return { line: line.map(renderFact), risk: riskFacts(input).map(renderFact), notes: [...notes, ...holding.rentNotes] };
 }

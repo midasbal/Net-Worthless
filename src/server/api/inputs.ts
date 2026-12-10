@@ -71,6 +71,10 @@ export const buildInput = z.strictObject({ inputMint: mint, outputMint: mint, am
 // ---- CoinGecko ------------------------------------------------------------------------------------------------------
 
 export const tokensInput = z.strictObject({ mints: mints(MINT_LIST_MAX.tokensMulti), inactiveSource: z.boolean().optional() });
+/** Each holding's mint with the symbol and name CoinGecko gave it (empty when it gave none): public text, sanitised again by the index's reader. */
+export const listingsInput = z.strictObject({
+  tokens: z.array(z.strictObject({ mint, symbol: z.string().max(64), name: z.string().max(256) })).min(1).max(MINT_LIST_MAX.tokensMulti),
+});
 export const mintQuery = z.strictObject({ mint });
 export const ohlcvQuery = z.strictObject({ pool: mint, mint, before: z.string().regex(/^\d{1,11}$/).optional() });
 export const noInput = z.strictObject({});

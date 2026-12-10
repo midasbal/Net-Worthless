@@ -5,7 +5,8 @@
 // has a standing, and the whole has one: only "complete" says everything went through.
 import * as z from 'zod/mini';
 
-import { EXPLORER_TX_URL, LIGHTHOUSE, PROGRAM_IDS, WRAPPED_SOL_MINT } from './constants';
+import { LIGHTHOUSE, PROGRAM_IDS, WRAPPED_SOL_MINT } from './constants';
+import { linkTo } from './links';
 import { fromBaseUnits, tryParseU64 } from './money';
 import { refusalSentence } from './simulation-failure';
 import { minimumReceivedFor, recordedRouteOf, type Purpose, type RouteArguments } from './solana';
@@ -165,7 +166,7 @@ function failureSentence(record: TransactionRecord): string {
 }
 
 function entry(owner: string, report: TransactionReport, record: TransactionRecord | null): ReceiptTransaction {
-  const explorerUrl = report.signature === null ? null : `${EXPLORER_TX_URL}${report.signature}`;
+  const explorerUrl = linkTo('tx', report.signature);
   const unread: ReceiptTransaction = { ...report, standing: STANDING[report.outcome], quoted: null, explorerUrl, verified: false, feeLamports: null, walletChangeLamports: null, closed: [], burned: [], sold: [], received: null };
   const wallet = record?.lamports.get(owner);
   // A record counts only if this wallet paid for it and every account the transaction was for is in it.

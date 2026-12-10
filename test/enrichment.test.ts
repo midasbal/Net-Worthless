@@ -23,7 +23,8 @@ const DAY = 86_400;
 /** The enrichment as the browser has it, over our route and client; `answer` is what CoinGecko says to each request. */
 function wired(answer: (url: URL, index: number) => Step | undefined, options: { now?: () => number; forceUnavailable?: boolean } = {}) {
   const asked: URL[] = [];
-  const api = makeApi({ coingecko: (_body, call) => (asked.push(new URL(call.url)), answer(new URL(call.url), asked.length - 1) ?? { status: 500, body: {} }) }, options.forceUnavailable ? { forceUnavailable: true } : {});
+  // Pricing a wallet also starts the load of CoinGecko's list of coins (candidate 2): that request is not one of the pricing batches.
+  const api = makeApi({ coingecko: (_body, call) => (call.url.includes('/coins/list') ? { status: 500, body: {} } : (asked.push(new URL(call.url)), answer(new URL(call.url), asked.length - 1) ?? { status: 500, body: {} })) }, options.forceUnavailable ? { forceUnavailable: true } : {});
   let now = NOW;
   const clock = { now: options.now ?? (() => now) };
   const enrichment = createEnrichment({

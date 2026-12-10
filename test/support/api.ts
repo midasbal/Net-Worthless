@@ -6,6 +6,7 @@ import { createHeliusClient } from '@server/clients/helius';
 import { createJupiterBuildClient } from '@server/clients/jupiter-build';
 import { createLimiter } from '@server/api/framework';
 import { createApiRoutes, type ApiDeps } from '@server/api/routes';
+import { createCoinIndex } from '@server/coin-index';
 import { createHealthBoard } from '@server/health';
 import type { RouteLogLine } from '@server/api/framework';
 
@@ -41,12 +42,14 @@ export function makeApi(upstreams: Upstreams = {}, options: { forceUnavailable?:
   const io = { ...t.io, log: (line: Parameters<typeof t.io.log>[0]) => { t.io.log(line); board.record(line); } };
   const helius = createHeliusClient({ apiKey: HELIUS_KEY, io });
   const limiter = createLimiter(t.io.clock);
+  const coingecko = createCoinGeckoClient({ apiKey: CG_KEY, io, ...(options.forceUnavailable ? { forceUnavailable: true } : {}) });
   const routes = createApiRoutes({
     clock: t.io.clock,
     limiter,
     log: (line) => routeLogs.push(line),
     helius: options.helius ?? helius,
-    coingecko: createCoinGeckoClient({ apiKey: CG_KEY, io, ...(options.forceUnavailable ? { forceUnavailable: true } : {}) }),
+    coingecko,
+    listings: createCoinIndex({ load: () => coingecko.solanaCoins(), clock: t.io.clock }),
     jupiterBuild: createJupiterBuildClient({ apiKey: JUP_KEY, io }),
     board,
   });

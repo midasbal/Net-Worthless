@@ -4,6 +4,7 @@
 import 'server-only';
 
 import { createCoinGeckoClient } from '../clients/coingecko';
+import { createCoinIndex } from '../coin-index';
 import { createHeliusClient } from '../clients/helius';
 import { createJupiterBuildClient } from '../clients/jupiter-build';
 import { serverEnv } from '../env';
@@ -20,12 +21,14 @@ function createProductionRoutes(): ApiRoutes {
     consoleLog(line);
   };
   const clock = { now: () => Date.now() };
+  const coingecko = createCoinGeckoClient({ apiKey: env.coingeckoApiKey, io: createServerIo('framework', log), forceUnavailable: env.coingeckoForceUnavailable });
   return createApiRoutes({
     clock,
     limiter: createLimiter(clock),
     log: (line) => console.log(JSON.stringify(line)),
     helius: createHeliusClient({ apiKey: env.heliusApiKey, io: createServerIo('direct', log) }),
-    coingecko: createCoinGeckoClient({ apiKey: env.coingeckoApiKey, io: createServerIo('framework', log), forceUnavailable: env.coingeckoForceUnavailable }),
+    coingecko,
+    listings: createCoinIndex({ load: () => coingecko.solanaCoins(), clock }),
     jupiterBuild: createJupiterBuildClient({ apiKey: env.jupiterApiKey, io: createServerIo('direct', log) }),
     board,
   });
