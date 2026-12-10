@@ -11,7 +11,7 @@ import type { Mint } from '@core/address';
 import { JUPITER_EVENT_AUTHORITY, PROGRAM_IDS, RENT_SYSVAR, WRAPPED_SOL_MINT } from '@core/constants';
 import type { SignatureStatus } from '@core/confirmation';
 import type { TokenAccount } from '@core/domain';
-import { holdingsOf, valueHolding, type MarketReading } from '@core/market';
+import { holdingsOf, UNCHECKED, valueHolding, type MarketReading } from '@core/market';
 import { parseDecimal } from '@core/money';
 import {
   ADDRESS_LOOKUP_TABLE_PROGRAM,
@@ -299,10 +299,11 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
   const whole = (owner: string) => readWallet(owner, { rpc: empties.rpc, clock: deps.clock });
   const controller = createSaleController({ rpc, build, order, node, wallet: whole, solPrice: async () => ({ usd: parseDecimal('100'), fetchedAt: now }), executor, session, clock: deps.clock });
 
-  const holding = (usd: string | null = '2') => {
+  /** The holding as the row has it; `symbol` null is a token CoinGecko does not name (no market reading). */
+  const holding = (usd: string | null = '2', symbol: string | null = 'TKN') => {
     const chain = { address: account, program, mint: MINT, owner: OWNER, amount: held, decimals: 6, frozen: options.frozen ?? false, isNative: false, mintExtensions: [], display: null, condition: { kind: 'holding' } } as unknown as TokenAccount;
-    const reading: MarketReading = { marketData: 'read', fetchedAt: now, token: { name: 'Token' as never, symbol: 'TKN' as never, imageUrl: null, decimals: 6, totalReserveUsd: parseDecimal('1000'), volume24hUsd: null, topPools: [] }, price: usd === null ? null : { usd: parseDecimal(usd), status: 'current', lastTradeAt: null } };
-    return valueHolding(holdingsOf([chain])[0]!, reading);
+    const reading: MarketReading = { marketData: 'read', fetchedAt: now, token: { name: 'Token' as never, symbol: (symbol ?? '') as never, imageUrl: null, decimals: 6, totalReserveUsd: parseDecimal('1000'), volume24hUsd: null, topPools: [] }, price: usd === null ? null : { usd: parseDecimal(usd), status: 'current', lastTradeAt: null } };
+    return valueHolding(holdingsOf([chain])[0]!, symbol === null ? UNCHECKED : reading);
   };
   const viewed = { address: OWNER, ownerKind: 'wallet' as const };
   const review = (over: Partial<SaleRequest> = {}) => controller.review(viewed, { holding: holding(), rowQuote: null, ...over });

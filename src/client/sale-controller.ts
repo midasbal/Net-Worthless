@@ -33,6 +33,7 @@ import {
   type SaleTerms,
   type Verdict,
 } from '@core/solana';
+import { tokenLabel } from '@core/token-label';
 import { isUpstreamError } from '@core/upstream-error';
 import { classifyTokenAccount, type MintRead, type WalletReading } from '@core/wallet-reading';
 
@@ -294,8 +295,8 @@ export function createSaleController(deps: SaleControllerDeps) {
     const share = (value: Decimal) => formatUsd(div(mul(value, fromInteger(amount)), fromInteger(holding.raw)), 'down');
     const token = holding.reading.marketData === 'read' ? holding.reading.token : null;
     const lines = [
-      SALE_TEXT.selling(fromBaseUnits(amount, held.decimals).toFixed(), token?.symbol || mint),
-      ...(amount < held.amount ? [SALE_TEXT.partOnly(shareText(amount, held.amount), fromBaseUnits(held.amount - amount, held.decimals).toFixed(), token?.symbol || mint)] : []),
+      SALE_TEXT.selling(fromBaseUnits(amount, held.decimals).toFixed(), tokenLabel(mint, token?.symbol)),
+      ...(amount < held.amount ? [SALE_TEXT.partOnly(shareText(amount, held.amount), fromBaseUnits(held.amount - amount, held.decimals).toFixed(), tokenLabel(mint, token?.symbol))] : []),
       ...(holding.listedValueUsd ? [SALE_TEXT.listed(share(holding.listedValueUsd))] : holding.oldValueUsd ? [SALE_TEXT.oldListed(share(holding.oldValueUsd))] : []),
       SALE_TEXT.expected(sol(expected), solUsd ? formatUsd(mul(fromBaseUnits(expected, 9), solUsd), 'down') : null),
       SALE_TEXT.atLeast(sol(minimum), percentText(div(fromInteger(BigInt(route.slippageBps)), fromInteger(100n)))),

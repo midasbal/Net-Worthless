@@ -12,6 +12,7 @@ import { evidenceFor } from './evidence';
 import { formatDecimal, formatUsd, fromBaseUnits, fromInteger, lt, mul, parseDecimal, sub, sum, ZERO, type Decimal } from './money';
 import type { Receipt } from './receipt';
 import { lamportsUsd, SOL_MINT } from './sellable';
+import { SYMBOL } from './token-label';
 
 export type Wording = Readonly<Partial<Record<keyof typeof SHARE_CARD_WORDING, string>>>;
 
@@ -77,7 +78,6 @@ const usd = (value: Decimal): string => formatUsd(value, 'down');
 /** Always four places, so every card has the same form; one token account's deposit is about 0.0020 SOL. */
 const solText = (lamports: bigint): string => formatDecimal(fromBaseUnits(lamports, 9), { places: 4, rounding: 'down' });
 
-const SYMBOL = /^[A-Za-z0-9$]{1,10}$/;
 const banned = (symbol: string): boolean => CARD_BANNED_WORDS.includes(symbol.replace(/^\$+/, '').toLowerCase());
 
 /**

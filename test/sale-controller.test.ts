@@ -77,6 +77,11 @@ describe('what is reviewed', () => {
     const review = reviewed(await w.review());
     expect([review.priceLoss, review.confirmImpact]).toEqual([null, SALE_TEXT.confirmImpactUnknown]);
     expect(review.lines).toContain(SALE_TEXT.impactUnknown);
+    // Fail closed: an impact that cannot be measured is held to the same second confirmation as one above 5 %.
+    expect(await w.controller.confirm(w.viewed, review)).toMatchObject({ kind: 'not-signed', explanation: SALE_TEXT.confirmFirst });
+    expect(await w.controller.confirm(w.viewed, review, { moved: true })).toMatchObject({ kind: 'not-signed', explanation: SALE_TEXT.confirmFirst });
+    expect(w.wallet.calls.length).toBe(0);
+    expect(await w.controller.confirm(w.viewed, review, { impact: true })).toMatchObject({ kind: 'sold' });
   });
 
 });
