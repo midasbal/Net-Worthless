@@ -39,9 +39,13 @@ export async function pricedWallets(): Promise<{ readonly at: number; readonly w
   const fixtures = ['tidy', 't22', 'many'].flatMap(recorded);
   const answers = new Map(fixtures.map((f) => [keyOf(f.provenance.path, f.provenance.query as Record<string, string>), { status: f.response.status, headers: {}, bodyText: f.response.bodyText ?? JSON.stringify(f.response.body) }]));
   const at = Date.parse(fixtures[0]!.provenance.capturedAt);
-  const api = makeApi({ coingecko: (_body, call) => answers.get(keyOf(new URL(call.url).pathname, Object.fromEntries(new URL(call.url).searchParams))) ?? { status: 400, body: {} } });
+  // SOL, wrapped SOL, USDC and USDT are listed at CoinGecko's reference price (SPEC 4.2): the recorded answer of 2026-12-10, the
+  // only one that carries all three, so those holdings are valued a few days after the rest were priced.
+  const reference = { status: 200, headers: {}, bodyText: JSON.stringify(loadFixture('coingecko', 'simple-price-reference').response.body) };
+  const api = makeApi({ coingecko: (_body, call) => (new URL(call.url).pathname.endsWith('/simple/price') ? reference : (answers.get(keyOf(new URL(call.url).pathname, Object.fromEntries(new URL(call.url).searchParams))) ?? { status: 400, body: {} })) });
   const enrichment = createEnrichment({
-    fetch: (input, init) => api.routes.tokens(new Request(`https://app.test${String(input)}`, { ...init, headers: { 'content-type': 'application/json' } })),
+    fetch: (input, init) =>
+      String(input).endsWith('/api/cg/sol-price') ? api.routes.solPrice(new Request(`https://app.test${String(input)}`, init)) : api.routes.tokens(new Request(`https://app.test${String(input)}`, { ...init, headers: { 'content-type': 'application/json' } })),
     clock: { now: () => at },
     sleep: async () => {},
     random: () => 0.5,

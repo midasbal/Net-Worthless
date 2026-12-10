@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { createEnrichment } from '@client/enrichment';
-import { PRICING } from '@core/constants';
+import { PRICING, REFERENCE_PRICE_IDS } from '@core/constants';
 import type { TokenAccount } from '@core/domain';
 import { holdingsOf, priceStatus, valueHolding, type MarketReading, type ValuedHolding } from '@core/market';
 import { fromBaseUnits, mul, parseDecimal, sum, U64_MAX } from '@core/money';
@@ -15,7 +15,7 @@ import { makeApi } from './support/api';
 import { loadFixture } from './support/fixtures';
 import { readRecorded } from './support/reader';
 import { addressFrom } from './support/token-bytes';
-import type { Step } from './support/upstream';
+import { fixtureStep, type Step } from './support/upstream';
 
 const NOW = 1_800_000_000_000;
 const DAY = 86_400;
@@ -75,14 +75,15 @@ describe('the recorded wallets enrich exactly as CoinGecko answered', () => {
     const fixtures = ['tidy', 't22', 'many'].flatMap(recorded);
     const answers = new Map(fixtures.map((f) => [keyOf(f.provenance.path, f.provenance.query as Record<string, string>), { status: f.response.status, headers: {}, bodyText: f.response.bodyText ?? JSON.stringify(f.response.body) }]));
     const at = Date.parse(fixtures[0]!.provenance.capturedAt);
-    const w = wired((url) => answers.get(keyOf(url.pathname, Object.fromEntries(url.searchParams))), { now: () => at });
+    // The SOL price request comes with the first wallet that holds SOL, USDC or USDT (their reference prices, SPEC 4.2).
+    const w = wired((url) => (url.pathname.endsWith('/simple/price') ? fixtureStep('coingecko', 'simple-price-reference') : answers.get(keyOf(url.pathname, Object.fromEntries(url.searchParams)))), { now: () => at });
     // The tidy wallet had changed since its recording: its mints are the ones CoinGecko was asked for.
     await w.enrichment.read(recorded('tidy')[0]!.provenance.path.split('/multi/')[1]!.split(','));
     const wallet = async (id: 'many' | 't22') => {
       const before = w.asked.length;
       const held = holdingsOf((await readRecorded(id)).reading.accounts);
       const { readings, unavailable } = await w.enrichment.read(held.map((h) => h.mint));
-      return { valued: held.map((h) => valueHolding(h, readings.get(h.mint)!)), asked: w.asked.slice(before), unavailable };
+      return { valued: held.map((h) => valueHolding(h, readings.get(h.mint)!)), asked: w.asked.slice(before).filter((u) => u.pathname.includes('/tokens/multi/')), unavailable };
     };
     return { fixtures, t22: await wallet('t22'), many: await wallet('many') };
   }
@@ -99,6 +100,11 @@ describe('the recorded wallets enrich exactly as CoinGecko answered', () => {
     for (const h of valued) {
       const p = price(h);
       if (!p) continue;
+      // SOL, wrapped SOL, USDC and USDT are listed at CoinGecko's reference price, not the pool's answer.
+      if (p.source === 'reference') {
+        expect(p.usd.toFixed(), h.mint).toBe(String((loadFixture('coingecko', 'simple-price-reference').response.body as Record<string, { usd: number }>)[REFERENCE_PRICE_IDS[h.mint as keyof typeof REFERENCE_PRICE_IDS]]!.usd));
+        continue;
+      }
       const source = p.status === 'current' && p.lastTradeAt === null ? 'default' : 'true';
       expect(p.usd.toFixed(), h.mint).toBe(parseDecimal(rows.get(`${h.mint}:${source}`)!['price_usd']!).toFixed());
       const value = mul(fromBaseUnits(h.raw, h.decimals!), p.usd).toFixed();
@@ -106,7 +112,7 @@ describe('the recorded wallets enrich exactly as CoinGecko answered', () => {
     }
     const count = (t: (h: ValuedHolding) => boolean) => valued.filter(t).length;
     expect([count((h) => price(h)?.status === 'current'), count((h) => price(h)?.status === 'old'), count((h) => h.marketData === 'read' && price(h) === null), count((h) => h.marketData === 'unlisted'), count((h) => h.marketData === 'unreadable')]).toEqual([73, 30, 1, 70, 0]);
-    expect([total(valued.map((h) => h.listedValueUsd)), total(valued.map((h) => h.oldValueUsd))]).toEqual(['6087.54', '21267.76']);
+    expect([total(valued.map((h) => h.listedValueUsd)), total(valued.map((h) => h.oldValueUsd))]).toEqual(['6087.55', '21267.76']);
   });
 
   it('the Token-2022 wallet: the price an idle pool would replace is taken back from the default answer', async () => {

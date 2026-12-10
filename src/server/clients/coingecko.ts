@@ -5,7 +5,7 @@ import 'server-only';
 
 import { isMint } from '@core/address';
 import { classifyCoinGeckoResponse, createBreaker, type Breaker } from '@core/breaker';
-import { HACKATHON_KEY_ENDS_AT_MS, MINT_LIST_MAX, UPSTREAM } from '@core/constants';
+import { HACKATHON_KEY_ENDS_AT_MS, MINT_LIST_MAX, REFERENCE_PRICE_IDS, UPSTREAM } from '@core/constants';
 import { backoffMs, createSingleFlight, createTokenBucket, withRetry } from '@core/flow';
 import type { UpstreamIo } from '@core/io';
 import { SOL_MINT } from '@core/sellable';
@@ -166,8 +166,8 @@ export function createCoinGeckoClient(options: CoinGeckoOptions) {
     },
     /** One page of day candles (newest first, about six months). `beforeTimestamp` is inclusive. */
     poolOhlcvPage,
-    /** SOL in USD (a JSON double, flagged). Also the breaker's probe. */
-    solPrice: async () => call('/simple/price', { ids: 'solana', vs_currencies: 'usd' }, solPriceSchema),
+    /** SOL in USD (a JSON double, flagged), with CoinGecko's reference prices of USDC and USDT in the same request. */
+    solPrice: async () => call('/simple/price', { ids: Object.values(REFERENCE_PRICE_IDS).join(','), vs_currencies: 'usd' }, solPriceSchema),
     /** What the circuit breaker currently says (for the degraded-mode banner, R5.3). */
     unavailable: () => options.forceUnavailable === true || breaker.isOpen(),
     attempts: () => state.attempts,

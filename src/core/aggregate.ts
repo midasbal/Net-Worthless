@@ -5,11 +5,11 @@ import { analyzeAccount } from './closability';
 import { PRICE_IMPACT_CONFIRM_BPS, THRESHOLDS } from './constants';
 import type { QuoteResult } from './domain';
 import { holdingsOf, valueHolding, UNCHECKED, type MarketReading, type ValuedHolding, poolMoney } from './market';
-import { add, div, floorTo, fromBaseUnits, fromInteger, isZero, lt, mul, parseDecimal, roundHalfUp, sub, sum, ZERO, type Decimal } from './money';
+import { add, div, floorTo, formatDecimal, fromBaseUnits, fromInteger, isZero, lt, mul, parseDecimal, roundHalfUp, sub, sum, ZERO, type Decimal } from './money';
 import { effectiveQuote, lamportsUsd, movableAccounts, notQuotable, saleNotHere } from './sellable';
 import type { UntrustedText } from './untrusted-text';
 import type { WalletReading } from './wallet-reading';
-import { NO_TOTAL } from './copy/app';
+import { NO_TOTAL, SOL_PRICE_DIFFERS } from './copy/app';
 
 export interface AggregateInput {
   /** The wallet as read from the chain; null when it could not be read. A truncated read makes every total incomplete. */
@@ -112,6 +112,22 @@ export interface Valuation {
   readonly progress: { readonly asked: number; readonly done: number; readonly complete: boolean };
   readonly health: { readonly coingecko: 'ok' | 'partial' | 'unavailable'; readonly jupiter: 'ok' | 'checking' | 'errors'; readonly rpc: 'ok' | 'truncated' | 'failed' };
   readonly gap: Gap | null;
+  /**
+   * Set when the SOL price Jupiter's quotes imply differs from CoinGecko's by more than 2 %: the dollar figures of sales are then
+   * approximate, and `text` says so. Nothing else changes (R-N1). Null when they agree, when there is nothing to compare, and in fallback.
+   */
+  readonly solCheck: { readonly differsBy: Decimal; readonly text: string } | null;
+}
+
+const SOL_CHECK = div(fromInteger(BigInt(THRESHOLDS.solCheckBps)), fromInteger(10_000n));
+
+/** The middle of the SOL prices Jupiter's quotes imply, compared with CoinGecko's: by how much they differ, when it is more than the threshold. */
+function solCheckOf(implied: readonly Decimal[], solUsd: Decimal | null): Valuation['solCheck'] {
+  if (!solUsd || implied.length === 0) return null;
+  const middle = [...implied].sort((a, b) => a.cmp(b))[Math.floor((implied.length - 1) / 2)]!;
+  const off = sub(div(middle, solUsd), fromInteger(1n));
+  const differsBy = lt(off, ZERO) ? sub(ZERO, off) : off;
+  return differsBy.gt(SOL_CHECK) ? { differsBy, text: SOL_PRICE_DIFFERS(formatDecimal(mul(differsBy, fromInteger(100n)), { places: 1, rounding: 'half-up' })) } : null;
 }
 
 const GAP_FLOOR = parseDecimal(THRESHOLDS.dustUsd);
@@ -150,6 +166,7 @@ const NOTHING: Valuation = {
   progress: { asked: 0, done: 0, complete: false },
   health: { coingecko: 'ok', jupiter: 'ok', rpc: 'failed' },
   gap: null,
+  solCheck: null,
 };
 
 export function aggregate(input: AggregateInput): Valuation {
@@ -182,6 +199,7 @@ export function aggregate(input: AggregateInput): Valuation {
   let approximate = 0;
   let asked = 0;
   const times: number[] = [];
+  const implied: Decimal[] = [];
   const rows: GapRow[] = [];
   const old: { holding: ValuedHolding; usd: Decimal }[] = [];
   const marketCounts = { unlisted: 0, unreadable: 0, unchecked: 0, noPrice: 0 };
@@ -213,6 +231,7 @@ export function aggregate(input: AggregateInput): Valuation {
     switch (quote.kind) {
       case 'ok': {
         sellable = quote.sellable;
+        if (quote.impliedSolUsd) implied.push(quote.impliedSolUsd);
         outcome = 'sells';
         sold += 1;
         lamports += quote.sellable;
@@ -316,6 +335,8 @@ export function aggregate(input: AggregateInput): Valuation {
             marks,
           }
         : null,
+    // In fallback both prices are Jupiter's: nothing to check.
+    solCheck: input.coingeckoUnavailable ? null : solCheckOf(implied, solUsd),
   };
 }
 

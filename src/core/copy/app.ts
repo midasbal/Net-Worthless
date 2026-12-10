@@ -16,6 +16,9 @@ export const EXAMPLE_LABEL = {
 export const BURN_CONFIRMATION_TEMPLATE =
   "Burning permanently destroys these tokens. No market was found for them on CoinGecko or Jupiter, but that does not prove they are worthless: some tokens are receipts for something else (deposits, claims, memberships). If you aren't sure, keep them. Closing the account returns about {X} SOL.";
 
+/** One sentence for the totals when Jupiter's quotes imply a SOL price that differs from CoinGecko's (R-N1): the reason, and what "approximate" means. */
+export const SOL_PRICE_DIFFERS = (percent: string) => `Jupiter's SOL price differs from CoinGecko's by ${percent}%, so dollar figures from sales could be off by about that much.`;
+
 /** Why a total reads "-". */
 export const NO_TOTAL = {
   rpc: 'The wallet could not be read.',

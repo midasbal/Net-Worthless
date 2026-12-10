@@ -133,6 +133,10 @@ export type QuoteResult =
       readonly quotedAt: EpochMs;
       /** The token takes a fee when it moves (A14). */
       readonly approximate: boolean;
+      /** Jupiter's own valuation of the amount quoted (its `inUsdValue`); null or absent when it gave none that can be read. Never in a total. */
+      readonly inputValueUsd?: Decimal | null;
+      /** The SOL price in dollars that Jupiter's valuation of what it pays implies (`outUsdValue` over the SOL out); for the cross-check. */
+      readonly impliedSolUsd?: Decimal | null;
     }
   /**
    * Jupiter's verdict ("Failed to get quotes" is one state, never split into "no route" and "not tradable"). `atAnySize`: that

@@ -1,0 +1,39 @@
+{
+ "provenance": {
+  "upstream": "coingecko",
+  "kind": "recorded",
+  "origin": "https://pro-api.coingecko.com",
+  "method": "GET",
+  "path": "/api/v3/simple/price",
+  "query": {
+   "ids": "solana,usd-coin,tether",
+   "vs_currencies": "usd"
+  },
+  "capturedAt": "2026-12-10T21:14:26.128Z",
+  "script": ".raw-capture/next/n1-live.mjs",
+  "note": "CoinGecko's reference prices for the three assets a pool's money side can be (SOL, USDC, USDT); the same answer is the SOL price"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "access-control-allow-headers": "Origin, X-Requested-With, Content-Type, Accept, Authorization",
+   "access-control-allow-methods": "POST, PUT, DELETE, GET, OPTIONS",
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "link, per-page, total",
+   "cache-control": "max-age=30, public, must-revalidate, s-maxage=20",
+   "content-type": "application/json; charset=utf-8",
+   "vary": "Accept-Encoding, Origin"
+  },
+  "body": {
+   "solana": {
+    "usd": 58.78
+   },
+   "usd-coin": {
+    "usd": 0.999727
+   },
+   "tether": {
+    "usd": 0.999614
+   }
+  }
+ }
+}

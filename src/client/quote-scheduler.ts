@@ -62,7 +62,7 @@ export function createQuoteScheduler(deps: QuoteSchedulerDeps) {
       if (job.mint === SOL_MINT) return { kind: 'ok', sellable: lamports(job.amount), quotedOut: lamports(job.amount), priceImpact: ZERO, quotedAt: deps.clock.now(), approximate: false };
       const full = await ask(job.mint, job.amount);
       if (full.kind === 'ok') {
-        return { kind: 'ok', sellable: arriving(job, job.amount, full.outAmount), quotedOut: lamports(full.outAmount), priceImpact: full.priceImpact, quotedAt: full.quotedAt, approximate: transferFeeOn(job.amount, job.extensions) > 0n };
+        return { kind: 'ok', sellable: arriving(job, job.amount, full.outAmount), quotedOut: lamports(full.outAmount), priceImpact: full.priceImpact, quotedAt: full.quotedAt, approximate: transferFeeOn(job.amount, job.extensions) > 0n, inputValueUsd: full.inputValueUsd, impliedSolUsd: full.impliedSolUsd };
       }
       const part = (amount: bigint, quotedOut: bigint) => ({ amount: baseUnits(amount), sellable: arriving(job, amount, quotedOut) });
       const notAtOnce = (some: ReturnType<typeof part> | null): QuoteResult => ({ kind: 'noQuote', scope: 'atFullSize', part: some, quotedAt: deps.clock.now() });

@@ -4,10 +4,10 @@
 // failed refresh leaves the earlier reading with its earlier time. A batch with no answer is "unchecked", never "unlisted".
 import * as z from 'zod/mini';
 
-import { API, MINT_LIST_MAX, PRICING } from '@core/constants';
+import { API, MINT_LIST_MAX, PRICING, REFERENCE_PRICE_IDS } from '@core/constants';
 import { createCoinGeckoStatus, type CoinGeckoStatus } from '@core/fallback';
 import type { Clock, Fetch, Random, Sleep } from '@core/io';
-import { priceStatus, UNCHECKED, type MarketReading, type PoolMoney, type TokenFacts } from '@core/market';
+import { priceStatus, referenceReading, UNCHECKED, type MarketReading, type PoolMoney, type TokenFacts } from '@core/market';
 import { lt, parseDecimal, tryParseDecimal, ZERO, type Decimal } from '@core/money';
 import type { InfoReading, RiskFacts } from '@core/token-info';
 import { safeImageUrl, sanitizeTokenName, sanitizeTokenSymbol, type UntrustedText } from '@core/untrusted-text';
@@ -16,10 +16,10 @@ import { createLookup, createRpcCall, ReadError, type RpcCall } from './account-
 import { withRetries } from './simulation-gate';
 
 const decimal = z.nullable(z.string());
-const pool = z.object({ address: z.string(), name: z.string(), createdAt: z.nullable(z.string()), reserveUsd: decimal, volume24hUsd: decimal, money: z.optional(z.nullable(z.object({ asset: z.enum(['SOL', 'USDC', 'USDT']), usd: z.string() }))) });
+const pool = z.object({ address: z.string(), name: z.string(), createdAt: z.nullable(z.string()), reserveUsd: decimal, volume24hUsd: decimal, otherSide: z.optional(z.enum(['money', 'token', 'unknown'])), money: z.optional(z.nullable(z.object({ asset: z.enum(['SOL', 'USDC', 'USDT']), usd: z.string() }))) });
 const row = z.object({ mint: z.string(), name: z.string(), symbol: z.string(), decimals: z.number(), imageUrl: z.nullable(z.string()), priceUsd: decimal, totalReserveUsd: decimal, volume24hUsd: decimal, topPools: z.array(pool), lastTradeAt: z.nullable(z.number()) });
 const answer = z.object({ read: z.array(z.unknown()), unreadable: z.array(z.string()), unlisted: z.array(z.string()) });
-const solAnswer = z.object({ result: z.object({ value: z.string() }) });
+const solAnswer = z.object({ result: z.object({ value: z.string(), reference: z.optional(z.record(z.string(), z.string())) }) });
 const failure = z.object({ error: z.object({ code: z.string(), reason: z.optional(z.string()) }) });
 const authority = z.enum(['yes', 'no', 'unknown']);
 const infoAnswer = z.object({ mint: z.string(), gtScore: z.nullable(z.number()), holderCount: z.nullable(z.number()), holdersAsOf: z.nullable(z.string()), top10SharePercent: z.nullable(z.string()), mintAuthority: authority, freezeAuthority: authority });
@@ -55,7 +55,7 @@ const factsOf = (r: Row): TokenFacts => ({
   decimals: r.decimals,
   totalReserveUsd: optional(r.totalReserveUsd),
   volume24hUsd: optional(r.volume24hUsd),
-  topPools: r.topPools.map((p) => ({ address: p.address, name: sanitizeTokenName(p.name), createdAt: p.createdAt, reserveUsd: optional(p.reserveUsd), volume24hUsd: optional(p.volume24hUsd), money: moneyOf(p.money) })),
+  topPools: r.topPools.map((p) => ({ address: p.address, name: sanitizeTokenName(p.name), createdAt: p.createdAt, reserveUsd: optional(p.reserveUsd), volume24hUsd: optional(p.volume24hUsd), money: moneyOf(p.money), otherSide: p.otherSide ?? 'unknown' })),
 });
 
 export interface EnrichmentDeps {
@@ -97,6 +97,11 @@ export function createEnrichment(deps: EnrichmentDeps) {
   const post: RpcCall = withRetries(createRpcCall({ fetch: deps.fetch, ...origin, path: '/api/cg/tokens' }), deps);
   const cache = new Map<string, Exclude<MarketReading, { marketData: 'unchecked' }>>();
   let sol: SolPrice | null = null;
+  /** CoinGecko's reference price of each asset that has one, as last read (SPEC 4.2): kept with the SOL price's time. */
+  const references = new Map<string, Decimal>();
+  const isReferenced = (mint: string): boolean => Object.hasOwn(REFERENCE_PRICE_IDS, mint);
+  /** What a screen is given for a mint: SOL, wrapped SOL, USDC and USDT at their reference price, never at a pool's. */
+  const shown = (mint: string, reading: MarketReading): MarketReading => (isReferenced(mint) && reading.marketData === 'read' ? referenceReading(reading, references.get(mint)) : reading);
   const lookup: RpcCall = withRetries(createLookup({ fetch: deps.fetch, ...origin, path: '/api/cg/token-info' }), deps);
   const infoKept = new Map<string, Exclude<InfoReading, { state: 'unchecked' }>>();
   const infoAsked = new Map<string, Promise<InfoReading>>();
@@ -132,14 +137,16 @@ export function createEnrichment(deps: EnrichmentDeps) {
     const state = { unavailable: false };
     const readings = new Map<string, MarketReading>();
     const due: string[] = [];
+    // Their reference prices first: the same request as the SOL price, kept for its time.
+    if (wanted.some(isReferenced)) await solPrice();
     for (const mint of wanted) {
       const known = cache.get(mint);
-      readings.set(mint, known ?? UNCHECKED);
+      readings.set(mint, known ? shown(mint, known) : UNCHECKED);
       if (!known || deps.clock.now() - known.fetchedAt >= PRICING.tokenTtlMs) due.push(mint);
     }
     const keep = (mint: string, reading: Exclude<MarketReading, { marketData: 'unchecked' }>) => {
       cache.set(mint, reading);
-      readings.set(mint, reading);
+      readings.set(mint, shown(mint, reading));
     };
 
     /** Prices from an inactive pool, to be asked for again by default. */
@@ -228,7 +235,13 @@ export function createEnrichment(deps: EnrichmentDeps) {
       if (failed.success) status.failed(failed.data.error.code, failed.data.error.reason);
       const parsed = z.safeParse(solAnswer, body);
       const usd = parsed.success ? tryParseDecimal(parsed.data.result.value) : undefined;
-      if (response.ok && usd) sol = { usd, fetchedAt: deps.clock.now() };
+      if (response.ok && usd) {
+        sol = { usd, fetchedAt: deps.clock.now() };
+        for (const [mint, text] of Object.entries(parsed.success ? (parsed.data.result.reference ?? {}) : {})) {
+          const price = isReferenced(mint) ? tryParseDecimal(text) : undefined;
+          if (price && price.gt(ZERO)) references.set(mint, price);
+        }
+      }
     } catch {
       // no network: the earlier price, if any, with its time
     }

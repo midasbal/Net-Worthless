@@ -7,11 +7,11 @@
 import * as z from 'zod/mini';
 
 import { isMint } from '@core/address';
-import { UPSTREAM } from '@core/constants';
+import { THRESHOLDS, UPSTREAM, WRAPPED_SOL_MINT } from '@core/constants';
 import { backoffMs, createWindowPacer, withRetry, type WindowPacerConfig } from '@core/flow';
 import { parseJson, sendOnce } from '@core/http';
 import type { UpstreamIo } from '@core/io';
-import { div, fromInteger, fromJsonDouble, parseU64, tryParseDecimal, tryParseU64, type Decimal } from '@core/money';
+import { div, fromBaseUnits, fromInteger, fromJsonDouble, parseDecimal, parseU64, tryParseDecimal, tryParseU64, type Decimal } from '@core/money';
 import { UpstreamError } from '@core/upstream-error';
 
 const NAME = 'jupiter-order';
@@ -27,6 +27,9 @@ const orderSchema = z.object({
   /** The same as a fraction; documented as deprecated. Read only when the other is absent. */
   priceImpactPct: z.optional(z.union([z.string(), z.number()])),
   router: z.string(),
+  /** Jupiter's own valuations of the two sides, in dollars. Read apart (`jupiterValue`): a bad one is no fact, never a failed quote. */
+  inUsdValue: z.optional(z.unknown()),
+  outUsdValue: z.optional(z.unknown()),
 });
 const partialSchema = z.object({ info: z.object({ partialInAmount: u64String, partialOutAmount: u64String }) });
 
@@ -43,6 +46,10 @@ export type OrderOutcome =
       readonly router: string;
       /** When the quote was taken (the injected clock). */
       readonly quotedAt: number;
+      /** Jupiter's valuation of what was sold, in dollars: null when absent, not a number, zero (it answers zero for what it does not price), negative or absurd. */
+      readonly inputValueUsd: Decimal | null;
+      /** The SOL price that Jupiter's valuation of the SOL it pays implies; null when either figure cannot be read. */
+      readonly impliedSolUsd: Decimal | null;
     }
   | {
       readonly kind: 'noQuote';
@@ -94,7 +101,9 @@ export function createJupiterOrderClient(options: { readonly io: UpstreamIo; rea
         const impact = impactOf(parsed.data);
         if (impact === undefined) throw new UpstreamError(NAME, 'malformed_response', { status: 200 });
         const outAmount = parseU64(parsed.data.outAmount);
-        return { kind: 'ok', inAmount: parseU64(parsed.data.inAmount), outAmount, priceImpact: outAmount > 0n && impact.lte(TOTAL_LOSS) ? null : impact, router: parsed.data.router, quotedAt: io.clock.now() };
+        const paid = jupiterValue(parsed.data.outUsdValue);
+        const impliedSolUsd = request.outputMint === WRAPPED_SOL_MINT && paid && outAmount > 0n ? div(paid, fromBaseUnits(outAmount, 9)) : null;
+        return { kind: 'ok', inAmount: parseU64(parsed.data.inAmount), outAmount, priceImpact: outAmount > 0n && impact.lte(TOTAL_LOSS) ? null : impact, router: parsed.data.router, quotedAt: io.clock.now(), inputValueUsd: jupiterValue(parsed.data.inUsdValue) ?? null, impliedSolUsd };
       },
     });
   }
@@ -120,6 +129,14 @@ function partialOf(body: unknown, asked: bigint): { inAmount: bigint; outAmount:
   if (!parsed.success) return null;
   const inAmount = parseU64(parsed.data.info.partialInAmount);
   return inAmount > 0n && inAmount < asked ? { inAmount, outAmount: parseU64(parsed.data.info.partialOutAmount) } : null;
+}
+
+const VALUE_MAX = parseDecimal(THRESHOLDS.jupiterValueMaxUsd);
+/** One of Jupiter's dollar valuations: a positive finite number below an absurd ceiling, else nothing (never estimated). */
+function jupiterValue(value: unknown): Decimal | undefined {
+  if (typeof value !== 'number' || !(value > 0)) return undefined;
+  const usd = safeDouble(value);
+  return usd && usd.lt(VALUE_MAX) ? usd : undefined;
 }
 
 function safeDouble(value: number): Decimal | undefined {

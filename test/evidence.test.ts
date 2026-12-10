@@ -41,6 +41,9 @@ const CATALOGUE: Record<FactId, readonly (readonly [FactInput, string])[]> = {
   'not-listed': [[{ id: 'not-listed' }, 'Not listed on CoinGecko']],
   unreadable: [[{ id: 'unreadable' }, "CoinGecko's answer for this token could not be read"]],
   unchecked: [[{ id: 'unchecked' }, 'CoinGecko was not reached for this token']],
+  'reference-price': [[{ id: 'reference-price' }, "CoinGecko's reference price"]],
+  'pool-pair': [[{ id: 'pool-pair' }, 'The pool behind this price pairs it with another token, not with SOL, USDC or USDT']],
+  'jupiter-value': [[{ id: 'jupiter-value', usd: d('57.7875863') }, 'Jupiter values this amount at $57.79']],
   'no-quote': [[{ id: 'no-quote' }, 'Jupiter: no quote']],
   'not-at-once': [
     [{ id: 'not-at-once', part: null }, 'Jupiter: not this much at once'],

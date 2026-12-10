@@ -7,15 +7,18 @@ const counted = (days: number | null): string => (days === null || days < 1 ? ''
 
 export const EVIDENCE = {
   poolMoney: (usd: string, asset: string) => `The pool behind this price holds ${usd} of ${asset}`,
+  poolPair: 'The pool behind this price pairs it with another token, not with SOL, USDC or USDT',
   volume24h: (usd: string) => `${usd} traded in 24 h`,
   lastTrade: (days: number) => `Last trade ${ago(days)}`,
   oldPrice: (usd: string, days: number | null) => (days === null ? `${usd} at an old price` : `${usd} at an old price, last trade ${ago(days)}`),
   notListed: 'Not listed on CoinGecko',
   unreadable: "CoinGecko's answer for this token could not be read",
   unchecked: 'CoinGecko was not reached for this token',
+  referencePrice: "CoinGecko's reference price",
   noQuote: 'Jupiter: no quote',
   notAtOnce: 'Jupiter: not this much at once',
   notAtOncePart: (percent: string, usd: string | null) => `Jupiter: not this much at once; it quotes ${percent}% of it${usd === null ? '' : ` for about ${usd}`}`,
+  jupiterValue: (usd: string) => `Jupiter values this amount at ${usd}`,
   priceImpact: (percent: string) => `Jupiter price impact ${percent}%`,
   transferFee: "Approximate: the token takes its own fee from a transfer",
   emptyPool: 'CoinGecko reports no reserve in any pool; Jupiter was not asked',

@@ -18,7 +18,9 @@ export type FactInput =
   | { readonly id: 'volume-24h'; readonly usd: Decimal }
   | { readonly id: 'last-trade'; readonly days: number }
   | { readonly id: 'old-price'; readonly usd: Decimal; readonly days: number | null }
-  | { readonly id: 'not-listed' | 'unreadable' | 'unchecked' | 'no-quote' | 'transfer-fee' | 'empty-pool' | 'not-asked' | 'dust' | 'collectible' | 'waiting' | 'quote-error' | 'permanent-delegate' | 'no-token-info' }
+  | { readonly id: 'not-listed' | 'unreadable' | 'unchecked' | 'no-quote' | 'transfer-fee' | 'empty-pool' | 'not-asked' | 'dust' | 'collectible' | 'waiting' | 'quote-error' | 'permanent-delegate' | 'no-token-info' | 'reference-price' | 'pool-pair' }
+  /** Jupiter's own valuation of the amount it quoted, beside a gap: a second price, never a total. */
+  | { readonly id: 'jupiter-value'; readonly usd: Decimal }
   | { readonly id: 'not-at-once'; readonly part: { readonly percent: Decimal; readonly usd: Decimal | null } | null }
   /** Jupiter's signed fraction: negative is less than market value. */
   | { readonly id: 'price-impact'; readonly fraction: Decimal }
@@ -58,6 +60,10 @@ function worded(f: FactInput): [FactSource, string] {
       return ['coingecko', EVIDENCE.unreadable];
     case 'unchecked':
       return ['coingecko', EVIDENCE.unchecked];
+    case 'pool-pair':
+      return ['coingecko', EVIDENCE.poolPair];
+    case 'reference-price':
+      return ['coingecko', EVIDENCE.referencePrice];
     case 'empty-pool':
       return ['coingecko', EVIDENCE.emptyPool];
     case 'no-quote':
@@ -65,6 +71,8 @@ function worded(f: FactInput): [FactSource, string] {
     case 'not-at-once':
       // What could be had is rounded down.
       return ['jupiter', f.part ? EVIDENCE.notAtOncePart(formatDecimal(f.part.percent, { places: 0, rounding: 'down' }), f.part.usd && formatUsd(f.part.usd, 'down')) : EVIDENCE.notAtOnce];
+    case 'jupiter-value':
+      return ['jupiter', EVIDENCE.jupiterValue(formatUsd(f.usd, 'half-up'))];
     case 'price-impact':
       return ['jupiter', EVIDENCE.priceImpact(percent(mul(sub(ZERO, f.fraction), HUNDRED)))];
     case 'waiting':
@@ -159,6 +167,8 @@ function marketFacts({ holding, nowMs }: EvidenceInput): FactInput[] {
   // The empty-pool sentence already says there is no reserve.
   const money = poolMoney(token);
   if (money && holding.why !== 'empty-pool') facts.push({ id: 'pool-money', money });
+  // The other side is a token: its value is its own price's, so there is no money figure to give.
+  else if (!money && token.topPools[0]?.otherSide === 'token' && holding.why !== 'empty-pool') facts.push({ id: 'pool-pair' });
   if (token.volume24hUsd) facts.push({ id: 'volume-24h', usd: token.volume24hUsd });
   if (!holding.oldValueUsd && days !== null) facts.push({ id: 'last-trade', days });
   return facts;
@@ -171,7 +181,11 @@ function quoteFacts({ holding, solUsd }: EvidenceInput): FactInput[] {
   if (why === 'empty-pool') return [{ id: 'empty-pool' }];
   if (quote.kind === 'pending') return [{ id: 'waiting' }];
   if (quote.kind === 'error') return [{ id: 'quote-error' }];
-  if (quote.kind === 'ok') return quote.priceImpact && !lt(IMPACT_FROM, quote.priceImpact) ? [{ id: 'price-impact', fraction: quote.priceImpact }] : [];
+  if (quote.kind === 'ok') {
+    // Only here, on a row that owes a line, which for a sale means a gap of 3 % or more; and only with a listed value to set it by.
+    const valued: FactInput[] = holding.listedValueUsd && solUsd && quote.inputValueUsd ? [{ id: 'jupiter-value', usd: quote.inputValueUsd }] : [];
+    return [...valued, ...(quote.priceImpact && !lt(IMPACT_FROM, quote.priceImpact) ? [{ id: 'price-impact', fraction: quote.priceImpact } as const] : [])];
+  }
   if (quote.kind !== 'noQuote') return [];
   if (quote.scope === 'atAnySize') return [{ id: 'no-quote' }];
   const movable = movableAccounts(holding).reduce((total, a) => total + (a.amount ?? 0n), 0n);
@@ -202,6 +216,8 @@ function riskFacts({ holding, info, nowMs }: EvidenceInput): FactInput[] {
 export function evidenceFor(input: EvidenceInput): Evidence {
   const { holding } = input;
   const beside: FactInput[] = [
+    // SOL, wrapped SOL, USDC and USDT are listed at CoinGecko's reference price: on every row, since no other row's source is this.
+    ...(holding.reading.marketData === 'read' && holding.reading.price?.source === 'reference' ? [{ id: 'reference-price' } as const] : []),
     ...holding.transferBlocks.map((block): FactInput => ({ id: 'blocked', block })),
     ...(holding.flags.approximate ? [{ id: 'transfer-fee' } as const] : []),
     ...(holding.flags.saleNotHere ? [{ id: 'not-offered' as const, sentence: holding.flags.saleNotHere }] : []),

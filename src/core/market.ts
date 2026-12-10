@@ -13,6 +13,8 @@ export interface PriceFact {
   readonly status: 'current' | 'old';
   /** Epoch seconds of the last trade behind this price; null when CoinGecko did not say (a price from its default answer). */
   readonly lastTradeAt: number | null;
+  /** Absent: the price of the token's own pool. `reference`: CoinGecko's reference price (SOL, wrapped SOL, USDC, USDT; SPEC 4.2). */
+  readonly source?: 'reference';
 }
 
 export interface PoolFacts {
@@ -24,6 +26,8 @@ export interface PoolFacts {
   readonly volume24hUsd: Decimal | null;
   /** The money on the other side: what a sale of this token could draw on. Null when it is not SOL, USDC or USDT, or unknown. */
   readonly money: PoolMoney | null;
+  /** What the pool pairs the token with: `token` when it is another token rather than SOL, USDC or USDT. Absent or `unknown`: not known. */
+  readonly otherSide?: 'money' | 'token' | 'unknown';
 }
 
 export interface PoolMoney {
@@ -48,6 +52,16 @@ export type MarketReading =
   | { readonly marketData: 'unchecked' };
 
 export const UNCHECKED: MarketReading = { marketData: 'unchecked' };
+
+/**
+ * A reading of SOL, wrapped SOL, USDC or USDT, priced at CoinGecko's reference price instead of a pool's (SPEC 4.2, FB-37). The
+ * pool no longer sets the price, so the facts about it are dropped. With no reference price nothing is known, and the pool's
+ * figure never stands in.
+ */
+export function referenceReading(reading: Extract<MarketReading, { marketData: 'read' }>, usd: Decimal | undefined): MarketReading {
+  if (!usd) return UNCHECKED;
+  return { ...reading, token: { ...reading.token, totalReserveUsd: null, volume24hUsd: null, topPools: [] }, price: { usd, status: 'current', lastTradeAt: null, source: 'reference' } };
+}
 
 /** A price is current if its pool traded within CoinGecko's own window for an active pool. No stamp is not "current". */
 export const priceStatus = (lastTradeAt: number | null, nowMs: number): PriceFact['status'] => (lastTradeAt !== null && nowMs / 1000 - lastTradeAt <= PRICING.oldAfterSeconds ? 'current' : 'old');

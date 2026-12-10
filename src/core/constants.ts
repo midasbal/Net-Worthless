@@ -34,6 +34,10 @@ export const ATTRIBUTION = {
 export const THRESHOLDS = {
   /** Below this a holding is dust and is not quoted. */
   dustUsd: '0.05',
+  /** Above this difference (basis points) between CoinGecko's SOL price and the one Jupiter's quotes imply, the dollar figures of sales are marked approximate (R-N1). */
+  solCheckBps: 200,
+  /** A valuation from Jupiter above this is unreadable, not a figure (a hostile or broken answer). */
+  jupiterValueMaxUsd: '1000000000000',
   /** A share-card headline needs a gap of at least this, and of at least `cardStoryBps` of the listed value it concerns. */
   cardStoryUsd: '1',
   cardStoryBps: 1000,
@@ -296,6 +300,15 @@ export const MONEY_ASSETS = {
   So11111111111111111111111111111111111111112: 'SOL',
   EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'USDC',
   Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: 'USDT',
+} as const;
+
+// SPEC 4.2 (R-N1, the builder's decision): the assets a pool's money side can be are listed at CoinGecko's reference price, not at
+// a pool's: a pool anyone opens can set theirs (FB-37). By mint; SOL and wrapped SOL are one mint. The values are CoinGecko's ids
+// for `/simple/price`, the endpoint that also gives the SOL price.
+export const REFERENCE_PRICE_IDS = {
+  So11111111111111111111111111111111111111112: 'solana',
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'usd-coin',
+  Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: 'tether',
 } as const;
 
 // SPEC 9 and 10: the programs a transaction may call, and the wrapped SOL mint.

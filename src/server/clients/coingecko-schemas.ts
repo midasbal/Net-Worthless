@@ -7,7 +7,7 @@ import 'server-only';
 import { z } from 'zod';
 
 import { isMint } from '@core/address';
-import { MONEY_ASSETS } from '@core/constants';
+import { MONEY_ASSETS, REFERENCE_PRICE_IDS } from '@core/constants';
 import type { PoolMoney } from '@core/market';
 import { fromJsonDouble, parseDecimal, tryParseDecimal, type Decimal, type DoubleSourced } from '@core/money';
 import { safeImageUrl, sanitizeTokenName, sanitizeTokenSymbol, type UntrustedText } from '@core/untrusted-text';
@@ -70,8 +70,23 @@ function moneyIn(item: unknown, mint: string): PoolMoney | null {
   return asset !== null && usd !== undefined && !usd.lt('0') ? { asset, usd } : null;
 }
 
+/**
+ * What the pool pairs the token with, from the same composition: `money` (SOL, USDC or USDT), `token` (any other mint: its side is
+ * valued at its own price and says nothing about money), or `unknown` (the composition could not be read, or is not about this token).
+ */
+export type OtherSide = 'money' | 'token' | 'unknown';
+
+function otherSideOf(item: unknown, mint: string): OtherSide {
+  const parsed = composition.safeParse(item);
+  if (!parsed.success) return 'unknown';
+  const [base, quote] = [parsed.data.relationships.base_token.data.id.replace('solana_', ''), parsed.data.relationships.quote_token.data.id.replace('solana_', '')];
+  const other = base === mint ? quote : quote === mint ? base : null;
+  return other === null ? 'unknown' : Object.hasOwn(MONEY_ASSETS, other) ? 'money' : 'token';
+}
+
 export interface CgTopPool extends CgPool {
   readonly money: PoolMoney | null;
+  readonly otherSide: OtherSide;
 }
 
 // ---- row-level readings ---------------------------------------------------------------------------------------------
@@ -180,7 +195,7 @@ export function tokensMultiSchemaFor(requested: readonly string[]) {
           priceUsd: a.price_usd,
           totalReserveUsd: a.total_reserve_in_usd,
           volume24hUsd: a.volume_usd?.h24 ?? null,
-          topPools: (pools as CgPool[]).map((pool, i) => ({ ...pool, money: moneyIn(items.get(refs[i]?.id ?? ''), mint) })),
+          topPools: (pools as CgPool[]).map((pool, i) => ({ ...pool, money: moneyIn(items.get(refs[i]?.id ?? ''), mint), otherSide: otherSideOf(items.get(refs[i]?.id ?? ''), mint) })),
           lastTradeAt: a.last_trade_timestamp ?? null,
         });
       }
@@ -260,4 +275,19 @@ export interface Candle {
 }
 
 // ---- SOL price -------------------------------------------------------------------------------------------------------
-export const solPriceSchema = z.object({ solana: z.object({ usd: z.number().positive() }) }).transform(({ solana }): DoubleSourced => fromJsonDouble(solana.usd));
+const referenceUsd = (entry: unknown): Decimal | undefined =>
+  isRecord(entry) && typeof entry['usd'] === 'number' && Number.isFinite(entry['usd']) && entry['usd'] > 0 ? fromJsonDouble(entry['usd']).value : undefined;
+
+/** SOL in USD, and with it CoinGecko's reference price of each asset in `REFERENCE_PRICE_IDS` that came back readable (by mint). */
+export interface ReferencePrices extends DoubleSourced {
+  readonly reference: Readonly<Record<string, Decimal>>;
+}
+
+export const solPriceSchema = z
+  .object({ solana: z.object({ usd: z.number().positive() }), 'usd-coin': z.unknown().optional(), tether: z.unknown().optional() })
+  .transform((a): ReferencePrices => {
+    const sol = fromJsonDouble(a.solana.usd);
+    const byId: Record<string, Decimal | undefined> = { solana: sol.value, 'usd-coin': referenceUsd(a['usd-coin']), tether: referenceUsd(a.tether) };
+    const reference = Object.entries(REFERENCE_PRICE_IDS).flatMap(([mint, id]) => (byId[id] ? [[mint, byId[id]] as const] : []));
+    return { ...sol, reference: Object.fromEntries(reference) };
+  });
