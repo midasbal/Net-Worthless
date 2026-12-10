@@ -33,7 +33,7 @@ export const EVIDENCE = {
   paused: "Paused by the token's issuer",
   nonTransferable: 'This token cannot be transferred',
   // An approval the owner gave (an account's own delegate), apart from the issuer's permanent delegate below. A fact, with no word on why.
-  accountDelegate: (shortAddress: string, amount: string) => `${shortAddress} is approved to move up to ${amount} of this token from this account`,
+  accountDelegate: (shortAddress: string, amount: string) => `${shortAddress} is approved to move up to ${amount} of this token from this account. It stays until it is revoked or the account is closed.`,
   permanentDelegate: "The issuer can move or burn anyone's tokens of this mint at any time",
   top10: (percent: string, days: number | null) => `Top-10 holders own ${percent}%${counted(days)}`,
   holders: (count: string, days: number | null) => `${count} holders${counted(days)}`,

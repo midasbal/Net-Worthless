@@ -145,7 +145,10 @@ async function world() {
     return { reading, held, readings, quotes, classified: classify(reading.accounts, readings, quotes) };
   }
   const burnController = (reading: () => ReturnType<typeof readWallet>) =>
-    createBurnController({ wallet: async () => ({ ...(await reading()), accounts: (await reading()).accounts.filter((a) => a.amount !== 0n) }), market: async (list) => (await enrichment.read(list)).readings, quotes: scheduler, records: (mint) => records.record(mint, 'recent'), clock, executor, session, coingecko: () => ({ unavailable: false, keyEnded: false }) });
+    createBurnController({ wallet: async () => {
+      const read = await reading(); // once: each call is a full wallet read (n7 found this harness reading twice)
+      return { ...read, accounts: read.accounts.filter((a) => a.amount !== 0n) };
+    }, market: async (list) => (await enrichment.read(list)).readings, quotes: scheduler, records: (mint) => records.record(mint, 'recent'), clock, executor, session, coingecko: () => ({ unavailable: false, keyEnded: false }) });
   const saleController = () => createSaleController({ rpc, build, order: order.order, node, wallet: (o) => readWallet(o, { rpc, clock }), solPrice: async () => enrichment.solPrice(), executor, session, clock });
   const closeController = () => createCloseController({ ...base, executor });
   const balance = async (): Promise<bigint> => BigInt(((await rpc({ method: 'getMultipleAccounts', addresses: [OWNER] })) as { value: ({ lamports: string } | null)[] }).value[0]?.lamports ?? '0');

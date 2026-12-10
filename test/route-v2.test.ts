@@ -5,10 +5,11 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 // eslint-disable-next-line no-restricted-imports -- the program-derived address and the base58 text of the real instruction, made by the library, to test the constants and the receipt's reader against
-import { address, getBase58Decoder, getProgramDerivedAddress } from '@solana/kit';
+import { address, getBase58Decoder, getBase58Encoder, getProgramDerivedAddress } from '@solana/kit';
 
 import { JUPITER_EVENT_AUTHORITY, PROGRAM_IDS, WRAPPED_SOL_MINT } from '@core/constants';
-import { closedAccountsOf, decodeTransaction, recordedRouteOf, routeArgumentsOf, verifySale, writableAccountsOf, type AccountState } from '@core/solana';
+import { closedAccountsOf, decodeTransaction, minimumReceivedFor, recordedRouteOf, routeArgumentsOf, verifySale, writableAccountsOf, type AccountState } from '@core/solana';
+import { buildReceipt, transactionRecordOf } from '@core/receipt';
 import { verifyTransaction } from '@core/solana/internal';
 
 import { SALE_BLOCKED_MESSAGE } from '@client/sale-check';
@@ -206,3 +207,72 @@ describe('a sale built as route_v2, through the sale controller to the wallet', 
 });
 
 const said = (result: { kind: string; explanation?: string }) => (result.kind === 'review' ? 'review' : `${result.kind}: ${result.explanation}`);
+
+// ---- the receipt of a landed sale, for both route forms ----------------------------------------------------------------
+
+describe('the receipt of a landed sale reads its route from the chain, whichever form it has', () => {
+  type Kit = typeof directKit;
+  const SIGNATURE = '5'.repeat(88);
+
+  /** A recorded build in the shape of a landed transaction: what `getTransaction` answers (jsonParsed) for it, in the amounts below. */
+  function landedAnswer(kit: Kit, { held, arrived, fee }: { held: bigint; arrived: bigint; fee: number }) {
+    const instructions = [setLimit(), ...kit.parts.instructions];
+    const keys = [...new Set([USER, ...instructions.flatMap((i) => [...i.accounts.map((a) => a.address), i.programId])])];
+    const at = (a: string) => keys.indexOf(a);
+    const temp = kit.parts.instructions.find((i) => i.programId === PROGRAM_IDS.associatedToken)!.accounts[1]!.address;
+    const before = new Map(keys.map((k) => [k, k === USER ? 5_000_000_000n : 1_000_000n]));
+    const after = new Map(before);
+    after.set(USER, 5_000_000_000n - BigInt(fee) + arrived); // the temporary account's rent went out and came back; the route's SOL arrived
+    before.set(temp, 0n);
+    after.set(temp, 0n);
+    const inAmount = BigInt(kit.body.inAmount);
+    const holding = (amount: bigint) => [{ accountIndex: at(kit.sourceAccount), mint: kit.body.inputMint, uiTokenAmount: { amount: amount.toString(), decimals: 6 } }];
+    return {
+      meta: { err: null, fee, preBalances: keys.map((k) => before.get(k)!.toString()), postBalances: keys.map((k) => after.get(k)!.toString()), preTokenBalances: holding(held), postTokenBalances: holding(held - inAmount) },
+      transaction: {
+        signatures: [SIGNATURE],
+        message: { accountKeys: keys.map((pubkey) => ({ pubkey })), instructions: instructions.map((i) => ({ programId: i.programId, data: getBase58Decoder().decode(i.data), accounts: i.accounts.map((a) => a.address) })) },
+      },
+    };
+  }
+  const setLimit = () => ({ programId: PROGRAM_IDS.computeBudget, accounts: [], data: Uint8Array.of(2, 0x30, 0x2a, 0x02, 0x00) });
+
+  it.each<[string, Kit]>([
+    ['route_v2', directKit],
+    ['shared_accounts_route_v2', swapKit],
+  ])('%s: the quote, the minimum and what arrived', (_name, kit) => {
+    const quoted = BigInt(kit.body.outAmount);
+    const arrived = quoted - 7_777n; // the chain paid a little under the quote, as a real sale does
+    const raw = landedAnswer(kit, { held: BigInt(kit.body.inAmount) + 12_345n, arrived, fee: 5_769 });
+    const record = transactionRecordOf(raw, SIGNATURE);
+    // The route is read from this form's own positions: the arguments and the mint the route pays in.
+    expect(record?.route).toEqual({ inAmount: BigInt(kit.body.inAmount), quotedOutAmount: quoted, slippageBps: kit.body.slippageBps, steps: expect.any(Number), destinationMint: WRAPPED_SOL_MINT });
+    const receipt = buildReceipt({
+      owner: USER,
+      transactions: [{ outcome: 'confirmed', purpose: 'swap', accounts: [kit.sourceAccount], signature: SIGNATURE, explanation: 'Confirmed.' }],
+      records: new Map([[SIGNATURE, record!]]),
+      planned: [kit.sourceAccount],
+      leftOut: [],
+      present: new Set([kit.sourceAccount]),
+      balanceLamports: null,
+    });
+    expect(receipt.transactions[0]).toMatchObject({
+      verified: true,
+      quoted: { lamports: quoted, minimumLamports: minimumReceivedFor(quoted, BigInt(kit.body.slippageBps)) },
+      received: { lamports: arrived, unwrappedLamports: 0n, note: null },
+      sold: [{ account: kit.sourceAccount, mint: kit.body.inputMint, rawAmount: BigInt(kit.body.inAmount) }],
+      feeLamports: 5_769n,
+      walletChangeLamports: arrived - 5_769n,
+    });
+    // What arrived is inside the slippage the route enforced: at least the minimum it quotes.
+    expect(receipt.transactions[0]!.received!.lamports).toBeGreaterThanOrEqual(receipt.transactions[0]!.quoted!.minimumLamports);
+  });
+
+  it('a route read at the other form’s positions would have shown wrong figures: the two layouts really differ', () => {
+    const direct = landedAnswer(directKit, { held: 1n + BigInt(directKit.body.inAmount), arrived: 1n, fee: 5_000 });
+    const route = direct.transaction.message.instructions.find((i) => i.programId === PROGRAM_IDS.jupiterV6)!;
+    const bytes = Buffer.from(getBase58Encoder().encode(route.data));
+    expect(bytes.readBigUInt64LE(8)).toBe(BigInt(directKit.body.inAmount)); // route_v2: in_amount at 8
+    expect(bytes.readBigUInt64LE(9)).not.toBe(BigInt(directKit.body.inAmount)); // the shared form's offset reads something else
+  });
+});

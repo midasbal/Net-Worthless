@@ -42,7 +42,7 @@ const CATALOGUE: Record<FactId, readonly (readonly [FactInput, string])[]> = {
   unreadable: [[{ id: 'unreadable' }, "CoinGecko's answer for this token could not be read"]],
   unchecked: [[{ id: 'unchecked' }, 'CoinGecko was not reached for this token']],
   'reference-price': [[{ id: 'reference-price' }, "CoinGecko's reference price"]],
-  'account-delegate': [[{ id: 'account-delegate', delegate: 'orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE', amount: '1.5' }, 'orca…ktZE is approved to move up to 1.5 of this token from this account']],
+  'account-delegate': [[{ id: 'account-delegate', delegate: 'orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE', amount: '1.5' }, 'orca…ktZE is approved to move up to 1.5 of this token from this account. It stays until it is revoked or the account is closed.']],
   'listed-coin': [[{ id: 'listed-coin', name: 'Orca' }, 'CoinGecko lists this token as Orca']],
   'other-listing': [[{ id: 'other-listing', name: 'PUMP CAT', symbol: 'PUMPCAT', mint: 'DFQHUeSxUHsSZDqYJHq8HcpMbmcC7YS9ZyUHMzVdg9Sq' }, 'CoinGecko lists a different token as PUMP CAT (PUMPCAT), at DFQH…g9Sq']],
   'pool-pair': [[{ id: 'pool-pair' }, 'The pool behind this price pairs it with another token, not with SOL, USDC or USDT']],

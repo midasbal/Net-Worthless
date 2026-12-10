@@ -23,7 +23,8 @@
     "check:deps": "node scripts/check/deps.mjs",
     "check:source": "node scripts/check/all.mjs source",
     "check": "node scripts/check/all.mjs",
-    "verify:deployment": "node scripts/verify/deployment.mjs"
+    "verify:deployment": "node scripts/verify/deployment.mjs",
+    "ops:usage": "node --env-file=/root/long-tail/.env scripts/ops/usage.mjs"
   },
   "dependencies": {
     "@solana-program/compute-budget": "0.20.0",

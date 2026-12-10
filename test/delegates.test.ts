@@ -28,7 +28,7 @@ const approved = (...accounts: object[]) => risk(...accounts).filter((f) => f.id
 describe('the approval fact', () => {
   it('says who may move how much, as a fact, under the risk facts, with no link', () => {
     const [fact] = approved({ delegate: DELEGATE, delegatedAmount: 2_000_000n });
-    expect(fact).toEqual({ id: 'account-delegate', source: 'chain', text: `${shortAddress(DELEGATE)} is approved to move up to 2 of this token from this account` });
+    expect(fact).toEqual({ id: 'account-delegate', source: 'chain', text: `${shortAddress(DELEGATE)} is approved to move up to 2 of this token from this account. It stays until it is revoked or the account is closed.` });
     expect(fact?.text).not.toMatch(/malicious|steal|drain|scam|danger|risk|rug/i);
   });
 
@@ -40,8 +40,8 @@ describe('the approval fact', () => {
 
   it('one for each account that has one', () => {
     expect(approved({ delegate: DELEGATE, delegatedAmount: 1_000_000n }, { delegate: addressFrom(901), delegatedAmount: 2_000_000n }, {}).map((f) => f.text)).toEqual([
-      `${shortAddress(DELEGATE)} is approved to move up to 1 of this token from this account`,
-      `${shortAddress(addressFrom(901))} is approved to move up to 2 of this token from this account`,
+      `${shortAddress(DELEGATE)} is approved to move up to 1 of this token from this account. It stays until it is revoked or the account is closed.`,
+      `${shortAddress(addressFrom(901))} is approved to move up to 2 of this token from this account. It stays until it is revoked or the account is closed.`,
     ]);
   });
 
@@ -66,7 +66,7 @@ describe('the approval fact', () => {
   it('kept apart from the issuer\u2019s permanent delegate: both can be on one holding, in their own words', () => {
     const facts = risk({ program: 'token-2022', delegate: DELEGATE, delegatedAmount: 1_000_000n, mintExtensions: [{ kind: 'permanentDelegate', delegate: addressFrom(902) }] });
     expect(facts.map((f) => f.id)).toEqual(['account-delegate', 'permanent-delegate']);
-    expect(facts.map((f) => f.text)).toEqual([`${shortAddress(DELEGATE)} is approved to move up to 1 of this token from this account`, "The issuer can move or burn anyone's tokens of this mint at any time"]);
+    expect(facts.map((f) => f.text)).toEqual([`${shortAddress(DELEGATE)} is approved to move up to 1 of this token from this account. It stays until it is revoked or the account is closed.`, "The issuer can move or burn anyone's tokens of this mint at any time"]);
     // The permanent delegate alone says nothing of any approval.
     expect(risk({ program: 'token-2022', mintExtensions: [{ kind: 'permanentDelegate', delegate: addressFrom(902) }] }).map((f) => f.id)).toEqual(['permanent-delegate']);
   });
