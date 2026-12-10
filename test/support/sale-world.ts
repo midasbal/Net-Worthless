@@ -29,7 +29,7 @@ import {
 } from '@core/solana';
 
 import { makeApi, request as apiRequest, jsonOf } from './api';
-import { chain, SYSVAR } from './chain-model';
+import { chain, SYSVAR, sysvarOf } from './chain-model';
 import { memory } from './execution-world';
 import { signerAddress } from './signing';
 import { encodeLookupTableAccount } from './solana';
@@ -46,6 +46,8 @@ const TOKEN_ACCOUNT_RENT = 2_039_280n;
 export interface SaleWorldOptions {
   /** Empty accounts the wallet also has, each holding 2,039,280 lamports. */
   readonly empties?: number;
+  /** The network's rent per byte-year (the sysvar a sale reads); the test chain's own is 6,960, the mainnet's of 2026-12-11 is 2,575. */
+  readonly rentPerByte?: bigint;
   /** The route instruction Jupiter builds: the shared form (default) or the direct `route_v2`. */
   readonly route?: 'shared' | 'direct';
   /** Raw units held (6 decimals). */
@@ -160,7 +162,7 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
     if (address === account) return { owner: tokenProgram, lamports: TOKEN_ACCOUNT_RENT, data: tokenData() };
     if (address === MINT) return { owner: tokenProgram, lamports: 1_461_600n, data: mintBytes({ decimals: 6, ...(options.token2022 ? { extensions: [...(options.token2022.mint ?? [])] } : {}) }) };
     if (address === wrappedAta) return wrapped === undefined ? null : { owner: TOKEN, lamports: TOKEN_ACCOUNT_RENT + wrapped, data: tokenAccountBytes({ mint: WRAPPED_SOL_MINT, owner: OWNER, amount: wrapped }) };
-    if (address === RENT_SYSVAR) return { owner: 'Sysvar1111111111111111111111111111111111111', lamports: 1_009_200n, data: SYSVAR };
+    if (address === RENT_SYSVAR) return { owner: 'Sysvar1111111111111111111111111111111111111', lamports: 1_009_200n, data: options.rentPerByte === undefined ? SYSVAR : sysvarOf(options.rentPerByte) };
     if (address === TABLE) return { owner: ADDRESS_LOOKUP_TABLE_PROGRAM, lamports: 1_000_000n, data: encodeLookupTableAccount(table) };
     return null;
   };

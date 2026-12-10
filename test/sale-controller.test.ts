@@ -236,6 +236,21 @@ describe('a wallet short of SOL', () => {
   });
 });
 
+describe('the SOL a sale needs comes from the network\u2019s rent, never from a figure of ours', () => {
+  // The Rent sysvar of 2026-12-11: 2,575 lamports per byte-year, a one-year threshold: 329,600 for a wallet, 754,475 for the temporary account.
+  it('a wallet that is short at the test chain\u2019s rent is not at the mainnet\u2019s lower one', async () => {
+    const old = await (await saleWorld({ balance: 2_000_000n })).review();
+    expect(old).toMatchObject({ kind: 'not-offered' });
+    expect(await (await saleWorld({ balance: 2_000_000n, rentPerByte: 2_575n })).review()).toMatchObject({ kind: 'review' });
+  });
+
+  it('and the shortfall it names is that rent plus the fee, to the lamport', async () => {
+    const result = await (await saleWorld({ balance: 1_000_000n, rentPerByte: 2_575n })).review();
+    // 329,600 (wallet) + 754,475 (temporary account) + 5,000 (the fee) - 1,000,000 = 89,075
+    expect(result.kind === 'review' ? '' : result.explanation).toBe(SALE_TEXT.needsSol('0.000089075'));
+  });
+});
+
 describe('selling', () => {
   it('signs the reviewed bytes, the relay accepts them, and the receipt is the chain\u2019s account of it', async () => {
     const w = await saleWorld({ wrapped: 7_000n });

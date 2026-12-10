@@ -75,7 +75,7 @@ const STORY_BPS = fromInteger(BigInt(THRESHOLDS.cardStoryBps));
 const isStory = (gap: Decimal, listed: Decimal): boolean => !lt(gap, STORY_USD) && !lt(mul(gap, fromInteger(10_000n)), mul(listed, STORY_BPS));
 
 const usd = (value: Decimal): string => formatUsd(value, 'down');
-/** Always four places, so every card has the same form; one token account's deposit is about 0.0020 SOL. */
+/** Always four places, so every card has the same form; one token account's deposit is about 0.0008 SOL at the network's rent of 2026-12-11 (it was 0.0020; the figures shown are always read from the accounts). */
 const solText = (lamports: bigint): string => formatDecimal(fromBaseUnits(lamports, 9), { places: 4, rounding: 'down' });
 
 const banned = (symbol: string): boolean => CARD_BANNED_WORDS.includes(symbol.replace(/^\$+/, '').toLowerCase());

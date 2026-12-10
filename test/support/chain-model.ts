@@ -12,11 +12,13 @@ import { addressFrom, EXT, mintBytes, TOKEN, TOKEN_2022, tokenAccountBytes, u64 
 export const OWNER = addressFrom(10);
 export const RENT = 2_039_280n;
 /** 6,960 lamports per byte-year, 1 year: an empty account's minimum is 890,880. */
-export const SYSVAR = (() => {
+/** The Rent sysvar's bytes: lamports per byte-year (u64), the exemption threshold in years (f64), the burn percent. */
+export const sysvarOf = (perByteYear: bigint, yearsThreshold = 1): Uint8Array => {
   const years = new Uint8Array(8);
-  new DataView(years.buffer).setFloat64(0, 1, true);
-  return Uint8Array.from([...u64(6_960n), ...years, 50]);
-})();
+  new DataView(years.buffer).setFloat64(0, yearsThreshold, true);
+  return Uint8Array.from([...u64(perByteYear), ...years, 50]);
+};
+export const SYSVAR = sysvarOf(6_960n);
 export const MINIMUM = 890_880n;
 
 export interface Token {

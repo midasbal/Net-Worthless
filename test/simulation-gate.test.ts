@@ -13,7 +13,7 @@ import { consent, NO_TYPING } from './support/consent';
 import { blameOf } from '@core/simulation-failure';
 import { closeAccount, harvestWithheldTokensToMint, setComputeUnitLimit } from '@core/solana';
 
-import { account, chain, FEE_MINT, MINIMUM, OWNER, PLAIN_MINT, RENT, SYSVAR, type Token } from './support/chain-model';
+import { account, chain, FEE_MINT, MINIMUM, OWNER, PLAIN_MINT, RENT, SYSVAR, sysvarOf, type Token } from './support/chain-model';
 
 const gate = (c: { rpc: RpcCall }, options: GateOptions = {}, sleeps: number[] = []) =>
   prepareNextWave(OWNER, { rpc: c.rpc, clock: { now: () => 1_800_000_000_000 }, sleep: async (ms) => void sleeps.push(ms), random: () => 0.5, pause: async () => {} }, options);
@@ -186,6 +186,15 @@ describe('low SOL', () => {
   it('the minimum is read from the Rent sysvar', () => {
     expect(walletRentMinimum(SYSVAR)).toBe(MINIMUM);
     expect(walletRentMinimum(SYSVAR.subarray(1))).toBeNull();
+  });
+
+  it('and follows the network: the sysvar of 2026-12-11 (2,575 per byte-year, one year) gives what getMinimumBalanceForRentExemption answered', () => {
+    const now = sysvarOf(2_575n);
+    expect([walletRentMinimum(now), walletRentMinimum(now, 165n)]).toEqual([329_600n, 754_475n]);
+    // The threshold is read too, not assumed: the same rate over two years doubles it.
+    expect(walletRentMinimum(sysvarOf(2_575n, 2))).toBe(659_200n);
+    expect(walletRentMinimum(sysvarOf(0n))).toBeNull();
+    expect(walletRentMinimum(sysvarOf(2_575n, 0))).toBeNull();
   });
 
   it.each<[string, bigint, boolean]>([
