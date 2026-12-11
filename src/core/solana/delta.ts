@@ -1,8 +1,11 @@
 // Simulation balance-delta checks (roadmap R0.6): pure functions over the pre-state read from the chain and the
 // simulated post-state of the accounts a transaction can write. The caller reads the pre-state of EVERY writable account
-// of the transaction (`writableAccountsOf`), asks the simulation to return the post-state of the same accounts, and the
-// functions below decide which of them matter: the user's wallet, the accounts being closed, and every token account the
-// user owns. A missing pre-state for a writable account is itself a violation (the check cannot see what it did not read).
+// of the transaction (`writableAccountsOf`) and asks the simulation for the post-state of the ones that matter: the user's wallet,
+// the accounts being closed, and every token account the user owns. Only those are judged: an account of a pool or a program that
+// the route writes is read (so that nothing can be written unseen as to which accounts they are) but its content is not judged, and
+// an asset the user's signature controls that is neither a wallet nor a token account is out of this check's sight (the policy keeps
+// a route away from the native programs that act on such assets: AUTHORITY_PROGRAMS; THREAT_MODEL risk 12). A missing pre-state for
+// a writable account is itself a violation (the check cannot see what it did not read).
 // All terms (amounts, plan) come from the client's own data (terms.ts). These functions are INTERNAL: callers use
 // `verifySale` and `verifyClosePlan` (verify.ts), which run the policy first and derive the settlement (fee, expected
 // closures, closed accounts) from the verified transaction and the plan. Tests reach these through ./internal.

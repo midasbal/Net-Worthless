@@ -6,7 +6,7 @@ import { identifyTokenInstruction, TokenInstruction } from '@solana-program/toke
 import { identifyToken2022Instruction, Token2022Instruction } from '@solana-program/token-2022';
 import { getBase58Encoder } from '@solana/kit';
 
-import { BATCH, JUPITER_EVENT_AUTHORITY, PRIORITY_FEE_CAP_LAMPORTS, PROGRAM_IDS, VERIFIED_TRANSFER_HOOK_PROGRAMS, WRAPPED_SOL_MINT } from '../constants';
+import { AUTHORITY_PROGRAMS, BATCH, JUPITER_EVENT_AUTHORITY, PRIORITY_FEE_CAP_LAMPORTS, PROGRAM_IDS, VERIFIED_TRANSFER_HOOK_PROGRAMS, WRAPPED_SOL_MINT } from '../constants';
 import { programIdOf } from './builders';
 import { computeBudgetOf, effectiveComputeUnits, priorityFeeLamports } from './introspect';
 import type { ClientTerms, RelayClosePlan, SaleTerms } from './terms';
@@ -45,6 +45,7 @@ interface RouteLayout {
 }
 
 const PLAN_LENGTH_BYTES = 4;
+const MIN_STEP_BYTES = 5;
 const SHARED_ROUTE: RouteLayout = {
   name: 'shared_accounts_route_v2',
   discriminator: [209, 152, 83, 147, 124, 254, 216, 233],
@@ -184,10 +185,17 @@ export function verifyTransaction(tx: DecodedTransaction, options: PolicyOptions
   if (tx.requiredSigners.length !== 1) add('signer_count', `${tx.requiredSigners.length} signatures are required, exactly one is allowed`);
   else if (tx.requiredSigners[0] !== user) add('signer_count', 'the one required signer is not the user');
   if (tx.hasUnresolvedLookups) add('unresolved_lookup_tables', 'a lookup table was not resolved from chain data');
+  // An account named twice (in the static keys and a table, or in two tables) is refused by the runtime; here it is refused too, so that
+  // what was checked is the only reading there is.
+  if (new Set([...tx.staticKeys, ...tx.loadedAddresses]).size !== tx.staticKeys.length + tx.loadedAddresses.length) add('duplicate_account', 'an account appears twice among the static and the loaded accounts');
   const maxBytes = options.maxBytes ?? BATCH.maxTransactionBytes;
   if (tx.size > maxBytes) add('transaction_too_large', `${tx.size} bytes exceeds ${maxBytes}`);
 
   if (options.purpose === 'swap' && options.sale === undefined) add('input_mint_missing', 'the sale terms are missing');
+  // A sale of nothing, or of the wrapped SOL it is about to receive, is not a sale (the minimum is the only floor the delta check has).
+  if (options.purpose === 'swap' && options.sale !== undefined && (options.sale.minimumReceived <= 0n || options.sale.inputMint?.address === WRAPPED_SOL_MINT || options.sale.requestedAmount <= 0n)) {
+    add('sale_terms_invalid', 'a sale needs an amount and a minimum above zero, and an input that is not wrapped SOL');
+  }
 
   tx.instructions.forEach((instruction, index) => {
     if (instruction.programFromLookupTable) add('program_via_lookup_table', 'a program id is loaded through a lookup table', index);
@@ -241,6 +249,7 @@ function checkTokenInstruction(run: Run, instruction: DecodedInstruction, index:
   const programName = is2022 ? 'token-2022' : 'token';
 
   if (name === 'CloseAccount') {
+    if (instruction.data.length !== 1) add('malformed_instruction', 'a close carries bytes after its instruction number', index);
     if (at(1) !== user) add('close_destination_not_user', 'the rent of a closed account must go to the user', index);
     if (at(2) !== user) add('authority_not_user', 'the close authority must be the user', index);
     const account = at(0);
@@ -342,6 +351,13 @@ function checkRoute(run: Run, instruction: DecodedInstruction, index: number): v
     add('malformed_instruction', 'the route instruction is too short', index);
     return;
   }
+  // A plan of N steps takes at least 5 bytes each (the swap's tag, the share, two indexes): a count that the bytes cannot hold is not a plan.
+  const steps = new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(layout.data.plan, true);
+  if (steps * MIN_STEP_BYTES > data.length - layout.data.plan - PLAN_LENGTH_BYTES) {
+    add('malformed_instruction', 'the route plan claims more steps than its bytes can hold', index);
+    return;
+  }
+  if (instruction.accounts.some((a) => (AUTHORITY_PROGRAMS as readonly string[]).includes(a.address))) add('route_program_not_allowed', 'a route that names a program through which the user\'s signature could act on other assets', index);
   const sale = options.sale;
   if (sale === undefined) return;
   const account = (n: number) => instruction.accounts[n];

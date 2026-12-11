@@ -337,6 +337,23 @@ export const COIN_INDEX = {
 export const JUPITER_EVENT_AUTHORITY = 'D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf';
 
 // SPEC 9 and 10: the programs a transaction may call, and the wrapped SOL mint.
+/**
+ * Programs through which a user's signature can act on assets this app does not read (stake and vote accounts, a program's upgrade
+ * authority, lookup tables, native loaders). No swap route has a reason to name one: a route that does is refused (R6.1,
+ * planning/R61_SECURITY.md). The delta check judges the wallet and the user's token accounts; this keeps the user's signature away
+ * from the rest of what it could reach, without listing every DEX.
+ */
+export const AUTHORITY_PROGRAMS = [
+  'Stake11111111111111111111111111111111111111',
+  'Vote111111111111111111111111111111111111111',
+  'Config1111111111111111111111111111111111111',
+  'BPFLoaderUpgradeab1e11111111111111111111111',
+  'BPFLoader2111111111111111111111111111111111',
+  'LoaderV411111111111111111111111111111111111',
+  'AddressLookupTab1e1111111111111111111111111',
+  'NativeLoader1111111111111111111111111111111',
+] as const;
+
 export const PROGRAM_IDS = {
   token: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
   token2022: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',

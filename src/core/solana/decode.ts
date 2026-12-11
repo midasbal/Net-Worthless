@@ -1,7 +1,7 @@
 // Raw transaction bytes -> a plain description of what the transaction contains (roadmap R0.6).
 // Kit API names used: `getTransactionDecoder` (wire bytes -> signatures and message bytes) and
 // `getCompiledTransactionMessageDecoder` (message bytes -> header, static accounts, instructions, lookup references).
-import { getAddressDecoder, getCompiledTransactionMessageDecoder, getTransactionDecoder } from '@solana/kit';
+import { getAddressDecoder, getCompiledTransactionMessageDecoder, getCompiledTransactionMessageEncoder, getTransactionDecoder, getTransactionEncoder } from '@solana/kit';
 
 import type { ChainLookupTables, DecodedAccount, DecodedInstruction, DecodedTransaction, LookupReference } from './types';
 
@@ -50,6 +50,8 @@ export function lookupTablesFromAccounts(accounts: readonly { address: string; o
  * Decodes a wire transaction. Lookup-table accounts are resolved only through `tables` (chain data); a table that is
  * referenced and not supplied leaves its accounts unresolved, which every policy rejects.
  */
+const sameBytes = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => a.length === b.length && Array.from(a).every((byte, i) => byte === b[i]);
+
 export function decodeTransaction(bytes: Uint8Array, tables?: ChainLookupTables): DecodedTransaction {
   let compiled: ReturnType<ReturnType<typeof getCompiledTransactionMessageDecoder>['decode']>;
   let signatureSlots: number;
@@ -57,6 +59,12 @@ export function decodeTransaction(bytes: Uint8Array, tables?: ChainLookupTables)
     const transaction = getTransactionDecoder().decode(bytes);
     signatureSlots = Object.keys(transaction.signatures).length;
     compiled = getCompiledTransactionMessageDecoder().decode(transaction.messageBytes);
+    // Canonical or nothing (R6.1): the decoder is lenient (a count written in more bytes than it needs, bytes after the message), the
+    // network is not, and a check made on one reading of the bytes must be a check of the only reading there is. What is checked is what
+    // is re-encoded, and it must be exactly what came in.
+    if (!sameBytes(getTransactionEncoder().encode(transaction), bytes) || !sameBytes(getCompiledTransactionMessageEncoder().encode(compiled), transaction.messageBytes)) {
+      throw new DecodeError('not the canonical encoding');
+    }
   } catch {
     throw new DecodeError('not a decodable transaction');
   }
@@ -122,6 +130,11 @@ export function decodeTransaction(bytes: Uint8Array, tables?: ChainLookupTables)
     requiredSigners,
     signatureSlots,
     staticKeys,
+    loadedAddresses: loaded.filter((l) => l.resolved).map((l) => l.address),
+    staticAccounts: staticKeys.map((_, index) => {
+      const { address, signer, writable } = accountAt(index);
+      return { address, signer, writable };
+    }),
     instructions,
     lookupReferences,
     hasUnresolvedLookups,

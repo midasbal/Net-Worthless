@@ -6,6 +6,7 @@ import { SALE_BLOCKED_MESSAGE } from '@core/copy/run';
 import {
   accountStateFromRaw,
   base58Of32Bytes,
+  checkInputMint,
   closedAccountsOf,
   decodeTransaction,
   fromBase64,
@@ -70,7 +71,12 @@ export async function inspectSale(built: { readonly transaction: string }, sale:
   const judged = [...new Set([sale.user, ...[...pre].filter(([, s]) => s?.token?.owner === sale.user).map(([a]) => a), ...closedAccountsOf(tx)])];
   const simulated = await node.simulateTransaction(built.transaction, judged);
   if (simulated.err !== null) throw new Error('SimulationFailed');
-  return { verdict: verifySale(tx, sale, pre, states(judged, simulated.accounts)), bytes, tx, tables };
+  // The mint's facts in the terms came through our own server; here they are read again through the independent RPC (R6.1).
+  const [mintRow] = await node.getMultipleAccounts([sale.inputMint.address]);
+  const mint = checkInputMint(sale, mintRow ?? null);
+  const judgement = verifySale(tx, sale, pre, states(judged, simulated.accounts));
+  const violations = [...(judgement.ok ? [] : judgement.violations), ...(mint.ok ? [] : mint.violations)];
+  return { verdict: violations.length === 0 ? { ok: true } : { ok: false, violations }, bytes, tx, tables };
 }
 
 export type SaleCheck =

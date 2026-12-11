@@ -87,6 +87,10 @@ export async function relayTransaction(input: SendInput, deps: RelayDeps): Promi
   const prepared = transactionBytes(input.prepared).bytes;
   if (bytes.length > BATCH.maxTransactionBytes || prepared.length > BATCH.maxTransactionBytes) throw new ApiError('rejected', { reasons: ['transaction_too_large'] });
 
+  // The signature needs no network: it is judged before the chain is asked anything (R6.1), so an unsigned body costs no read.
+  const problem = await signatureProblem(bytes, input.user);
+  if (problem !== null) throw new ApiError('rejected', { reasons: [problem] });
+
   let signed: DecodedTransaction;
   let ours: DecodedTransaction;
   try {
@@ -95,9 +99,6 @@ export async function relayTransaction(input: SendInput, deps: RelayDeps): Promi
     if (error instanceof DecodeError) throw new ApiError('rejected', { reasons: ['undecodable'] });
     throw error;
   }
-
-  const problem = await signatureProblem(bytes, input.user);
-  if (problem !== null) throw new ApiError('rejected', { reasons: [problem] });
 
   const verdict = input.purpose === 'swap' ? verifyForRelay(ours, { purpose: 'swap', user: input.user, sale: saleOf(input) }) : verifyForRelay(ours, { purpose: input.purpose, user: input.user, plan: planOf(input) });
   if (!verdict.ok) throw new ApiError('rejected', { reasons: [...new Set(verdict.violations.map((v) => v.code))] });

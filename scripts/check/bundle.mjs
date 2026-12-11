@@ -29,6 +29,21 @@ export const FORBIDDEN = [
 ];
 const BIG_JS = '[big.js] ';
 
+// R6.1 (planning/R61_SECURITY.md): what must be in no file of the production build, client or server: test-only code and the
+// demo wallet's key material (the signer for the seeded wallet, the keypair folder, the published test seeds, the wallet's address)
+// and a build machine's absolute paths. The server output may name the Helius origin and the key variables (it calls Helius); it
+// may not name these.
+export const TEST_ONLY = [
+  { rule: 'test-only', text: 'test-wallet-signer', message: 'the test-only signer of the seeded wallet' },
+  { rule: 'test-only', text: 'wallet-double', message: 'the test double of a wallet' },
+  { rule: 'test-only', text: '.keypairs', message: 'the keypair folder' },
+  { rule: 'test-only', text: 'test-wallet.json', message: 'the test wallet\'s key file' },
+  { rule: 'test-only', text: 'tools/seed', message: 'the seed tool\'s folder' },
+  { rule: 'test-only', text: 'HFMsAo7e8euZUpPr2bRPYj1GRwictFXoQUzQHVSZqcvX', message: 'the seeded wallet\'s address' },
+  { rule: 'test-only', text: '9d61b19deffd5a60', message: 'a published test seed (RFC 8032)' },
+  { rule: 'build-path', text: '/root/long-tail', message: 'the build machine\'s absolute path' },
+];
+
 const walkFiles = (dir) =>
   readdirSync(dir)
     .sort()
@@ -75,6 +90,15 @@ export async function check(root, options = {}) {
       }
     }
     if (text.includes(BIG_JS)) bigJsCopies += 1;
+  }
+  // Test-only code and key material: in no file of the output, client or server, source maps included.
+  for (const dir of [statics, join(next, 'server')]) {
+    for (const file of existsSync(dir) ? walkFiles(dir) : []) {
+      if (!/\.(?:js|mjs|cjs|css|json|html|txt|map|rsc|nft\.json)$/.test(file)) continue;
+      const text = readFileSync(file, 'utf8');
+      const rel = posix.join('.next', ...file.slice(next.length + 1).split(/[\\/]/));
+      for (const { rule, text: needle, message } of TEST_ONLY) if (text.includes(needle)) findings.push(finding(GUARD, rule, rel, message));
+    }
   }
   if (bigJsCopies > 1) findings.push(finding(GUARD, 'big-js', '.next/static', `big.js is in ${bigJsCopies} client files: it must be one copy, through core/money (R0.4)`));
 

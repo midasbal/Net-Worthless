@@ -3,11 +3,34 @@
 // the balance-delta check never runs; (2) only for a transaction that passed the policy, the balance-delta check over the
 // pre-state (every writable account read from the chain) and the simulated post-state. The settlement is derived here from
 // the verified transaction and the plan: there is no separate input that could disagree with them.
+import { PROGRAM_IDS } from '../constants';
 import { checkCloseDelta, checkSwapDelta, type StateMap } from './delta';
+import { decodeMintData } from './token-data';
 import { closedAccountsOf, feeLamportsOf } from './introspect';
 import { verifyTransaction } from './policy';
 import type { ClientTerms, ClosePlan, RelayClosePlan, SaleTerms } from './terms';
 import type { DecodedTransaction, Verdict } from './types';
+
+/**
+ * The facts about the input mint that the terms carry (a Token-2022 mint, its transfer hook, an unknown extension) were read through our
+ * own server; this judges them against the mint as the independent RPC returns it (R6.1). Any difference, or a mint that cannot be read
+ * as a mint, is a violation: a hook our server did not mention is exactly what the hook gate exists for.
+ */
+export function checkInputMint(sale: ClientTerms<SaleTerms>, mint: { readonly owner: string; readonly data: Uint8Array } | null): Verdict {
+  const fail = (message: string): Verdict => ({ ok: false, violations: [{ code: 'input_mint_mismatch', message }] });
+  if (mint === null) return fail('the input mint could not be read from the independent RPC');
+  const is2022 = mint.owner === PROGRAM_IDS.token2022;
+  if (!is2022 && mint.owner !== PROGRAM_IDS.token) return fail('the input mint is not owned by a token program');
+  const decoded = decodeMintData(mint.data, is2022 ? 'token-2022' : 'token');
+  if (!decoded.ok) return fail('the input mint does not decode');
+  const terms = sale.inputMint;
+  if (is2022 !== terms.token2022) return fail('the input mint\'s program is not the one the terms name');
+  const hook = decoded.value.extensions.find((e) => e.kind === 'transferHook');
+  const hookProgram = hook?.kind === 'transferHook' ? hook.programId : null;
+  if (hookProgram !== terms.transferHookProgram) return fail('the input mint\'s transfer hook is not the one the terms name');
+  if (decoded.value.extensions.some((e) => e.kind === 'unknown') && !terms.unknownExtension) return fail('the input mint carries an extension the terms do not know of');
+  return { ok: true };
+}
 
 export function verifySale(tx: DecodedTransaction, sale: ClientTerms<SaleTerms>, pre: StateMap, post: StateMap): Verdict {
   const policy = verifyTransaction(tx, { user: sale.user, purpose: 'swap', sale });

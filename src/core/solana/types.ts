@@ -67,6 +67,10 @@ export interface DecodedTransaction {
   /** Signature slots in the wire encoding (equals the number of required signers when well formed). */
   readonly signatureSlots: number;
   readonly staticKeys: readonly string[];
+  /** Every address a lookup table supplied (those that could be resolved), in the order the runtime loads them. */
+  readonly loadedAddresses: readonly string[];
+  /** Every static key with the role its header gives it: a key no instruction names is still locked, writable or not. */
+  readonly staticAccounts: readonly { readonly address: string; readonly signer: boolean; readonly writable: boolean }[];
   readonly instructions: readonly DecodedInstruction[];
   readonly lookupReferences: readonly LookupReference[];
   /** Some lookup table was referenced and its contents were not supplied. */
@@ -123,6 +127,10 @@ export type ViolationCode =
   | 'route_destination_mint_mismatch'
   | 'route_token_program_mismatch'
   | 'route_unexpected_account'
+  | 'route_program_not_allowed'
+  | 'duplicate_account'
+  | 'sale_terms_invalid'
+  | 'input_mint_mismatch'
   // delta check
   | 'state_not_covered'
   | 'wallet_changed'

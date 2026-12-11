@@ -13,7 +13,7 @@ import { lostToImpact, needsImpactConfirmation, priceLoss } from '@core/price-im
 import { agreedMinimumFor, decodeTransaction, fromBase64, minimumReceivedFor, routeArgumentsOf } from '@core/solana';
 
 import { saleWorld } from './support/sale-world';
-import { addressFrom, EXT } from './support/token-bytes';
+import { addressFrom, EXT, mintBytes, TOKEN_2022 } from './support/token-bytes';
 
 function reviewed(result: SaleReviewResult): SaleReview {
   if (result.kind !== 'review') throw new Error(`no review: ${result.explanation}`);
@@ -248,6 +248,19 @@ describe('the SOL a sale needs comes from the network\u2019s rent, never from a 
     const result = await (await saleWorld({ balance: 1_000_000n, rentPerByte: 2_575n })).review();
     // 329,600 (wallet) + 754,475 (temporary account) + 5,000 (the fee) - 1,000,000 = 89,075
     expect(result.kind === 'review' ? '' : result.explanation).toBe(SALE_TEXT.needsSol('0.000089075'));
+  });
+});
+
+describe('the input mint is read again through the independent RPC (R6.1)', () => {
+  it('a hook, a fee or another program that our own server did not mention blocks the sale before the wallet', async () => {
+    const w = await saleWorld({ outOrder: 1_000_000n });
+    w.knobs.nodeMint = { owner: TOKEN_2022, lamports: 1_461_600n, data: mintBytes({ decimals: 6, extensions: [EXT.transferHook(addressFrom(77))] }) };
+    const result = await w.review();
+    expect(result).toMatchObject({ kind: 'not-sold', explanation: SALE_BLOCKED_MESSAGE });
+    expect(w.wallet.calls.length).toBe(0);
+    expect(w.sent).toHaveLength(0);
+    // The same sale with the independent RPC agreeing with our server is reviewed.
+    expect((await (await saleWorld({ outOrder: 1_000_000n })).review()).kind).toBe('review');
   });
 });
 

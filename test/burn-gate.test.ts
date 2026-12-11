@@ -9,6 +9,7 @@ import { createQuoteScheduler } from '@client/quote-scheduler';
 import type { Mint } from '@core/address';
 import { planBatches } from '@core/batch-planner';
 import { closeTransaction } from '@core/close-transaction';
+import { grantConsent, madeByConsent, requiredTexts, usableConsent } from '@core/consent';
 import { KEEP_REASON } from '@core/copy/gate';
 import type { QuoteResult, TokenAccount } from '@core/domain';
 import { usableApproval, type GateApproved } from '@core/gate';
@@ -300,6 +301,77 @@ describe('an approval', () => {
     expect(() => {
       (approval as { expiresAt: number }).expiresAt = NOW + 3_600_000;
     }).toThrow(TypeError);
+  });
+});
+
+// R6.1 (planning/R61_SECURITY.md, 3c): attempts to get a burn built that nobody approved, consented to or that is not what was shown.
+describe('consent bypass attempts', () => {
+  const approve = (patch: Record<string, unknown> = {}, mint: string = MINT, reading: MarketReading = unlisted): GateApproved => {
+    const v = evaluateBurn(input({ accounts: [{ mint, ...patch }], reading, record: { state: 'no-pool' }, quote: { ...refused, quotedAt: (NOW - 20_000) as never }, readAt: NOW - 5_000 }));
+    if (v.kind !== 'eligible') throw new Error(said(v));
+    return v.approvals[0]!;
+  };
+  const held = account();
+  const OTHER_MINT = addressFrom(2);
+  const build = (accounts: TokenAccount[], burns: ReturnType<typeof consent>[], nowMs = NOW) => () => closeTransaction(OWNER, accounts, burns, nowMs);
+
+  it('an approval for one token or one account cannot burn another: the account, the mint, the amount, the decimals and the program must all be the approved ones', () => {
+    const consented = consent(approve());
+    expect(closeTransaction(OWNER, [held], [consented], NOW).purpose).toBe('burn-close');
+    expect(build([account({ address: addressFrom(101) })], [consented])).toThrow('burn-mismatch'); // another account of the same mint
+    expect(build([account({ mint: OTHER_MINT })], [consented])).toThrow('burn-mismatch'); // the same account address, another mint
+    expect(build([account({ amount: 1_000_001n })], [consented])).toThrow('burn-mismatch'); // more than was approved arrived since
+    expect(build([account({ amount: 999_999n })], [consented])).toThrow('burn-mismatch');
+    expect(build([account({ decimals: 9 })], [consented])).toThrow('burn-mismatch');
+    expect(build([account({ program: 'token-2022' })], [consented])).toThrow('burn-mismatch');
+    // Two accounts, one approval: the second has no burn of its own.
+    expect(build([held, account({ address: addressFrom(101) })], [consented])).toThrow('burn-mismatch');
+    // A burn of a token whose account is not the user's.
+    expect(build([account({ owner: addressFrom(901) })], [consented])).toThrow('not-the-users');
+  });
+
+  it('the stamp is the object itself: a spread, a prototype child, a proxy, a clone or a hand-made one is not a consent', () => {
+    const real = consent(approve());
+    const forged = [
+      { ...real },
+      Object.create(real),
+      new Proxy(real, {}),
+      structuredClone({ approval: { ...real.approval } }),
+      Object.freeze({ approval: real.approval }),
+      Object.freeze({ approval: { ...real.approval } }),
+    ] as unknown as ReturnType<typeof consent>[];
+    expect(forged.map((f) => madeByConsent(f))).toEqual(forged.map(() => false));
+    for (const f of forged) expect(build([held], [f])).toThrow('burn-not-approved');
+    expect(madeByConsent(real)).toBe(true);
+  });
+
+  it('a genuine stamp whose approval lapses is refused at the builder, whatever the caller\u2019s clock says before it', () => {
+    const real = consent(approve());
+    expect([usableConsent(real, NOW), usableConsent(real, NOW + 39_999), usableConsent(real, NOW + 40_000), usableConsent(real, Number.POSITIVE_INFINITY), usableConsent(real, Number.NaN)]).toEqual([true, true, false, false, false]);
+    expect(build([held], [real], Number.NaN)).toThrow('burn-not-approved');
+  });
+
+  it('the text typed for one token does not consent to another, and a look-alike letter is not the letter', () => {
+    const unlistedApproval = approve(); // an unknown value is not zero: the person must type the mint's last four
+    const asked = requiredTexts([{ mint: unlistedApproval.mint, symbol: unlistedApproval.ask.symbol, typed: unlistedApproval.ask.typed }], []).get(unlistedApproval.mint);
+    expect(asked).toMatchObject({ kind: 'mint' });
+    const text = asked!.text;
+    const attempt = (typed: string) => grantConsent({ approvals: [unlistedApproval], ticked: [unlistedApproval.mint], held: [], typed: new Map([[unlistedApproval.mint, typed]]) }).burns.length;
+    const flipped = `${text.slice(0, -1)}${text.endsWith('a') ? 'b' : 'a'}`;
+    const cyrillic = text.replace(/[a-z]/, (c) => ({ a: '\u0430', c: '\u0441', e: '\u0435', o: '\u043e', p: '\u0440', x: '\u0445', y: '\u0443' })[c] ?? c);
+    expect(attempt(text)).toBe(1);
+    expect([attempt(''), attempt(flipped), attempt(` ${text}x`), attempt(text.toUpperCase() === text ? text.toLowerCase() : text.toUpperCase()), attempt(OTHER_MINT.slice(-4))]).toEqual([0, 0, 0, 0, 0]);
+    if (cyrillic !== text) expect(attempt(cyrillic)).toBe(0);
+    // Typed for another mint: this one is refused, by name.
+    expect(grantConsent({ approvals: [unlistedApproval], ticked: [unlistedApproval.mint], held: [], typed: new Map([[OTHER_MINT as Mint, text]]) }).refused).toEqual([unlistedApproval.mint]);
+  });
+
+  it('a token that still trades, or that Jupiter errored on, never yields an approval to build from', () => {
+    const trades: QuoteResult = { kind: 'ok', sellable: 5_000n, quotedOut: 5_000n, priceImpact: '-0.1', quotedAt: (NOW - 1_000) as never } as never;
+    for (const quote of [trades, { kind: 'error', quotedAt: (NOW - 1_000) as never } as never, { kind: 'pending' } as never, null]) {
+      const v = evaluateBurn(input({ reading: unlisted, record: { state: 'no-pool' }, quote: quote as never, readAt: NOW - 5_000 }));
+      expect(v.kind).not.toBe('eligible');
+    }
   });
 });
 

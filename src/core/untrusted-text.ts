@@ -9,8 +9,10 @@ export type UntrustedText = Brand<string, 'UntrustedText'>;
 
 // Removed outright: control characters (Cc), format characters (Cf: bidi controls and isolates, zero-width characters,
 // the soft hyphen, the BOM, tag characters), line and paragraph separators, lone surrogates, and the Unicode
-// non-characters. Any remaining run of white space becomes one space.
-const REMOVED = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}﷐-﷯￾￿]/gu;
+// non-characters. Also the default-ignorable code points that are not format characters (the Hangul fillers, the combining
+// grapheme joiner, the Khmer inherent vowels, the variation selectors) and the Braille blank: they draw nothing, so a name made of
+// them would look empty while being a name (R6.1, planning/R61_SECURITY.md). Any remaining run of white space becomes one space.
+const REMOVED = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}\u2800﷐-﷯￾￿]/gu;
 const WHITE_SPACE_RUN = /\s+/gu;
 
 /**

@@ -104,7 +104,8 @@ describe('and refuses every change to it', () => {
   it('each layout has its own positions: either form\u2019s bytes under the other\u2019s discriminator are refused', () => {
     const rename = (to: string) => (i: (typeof parts.instructions)[number]) => ({ ...i, data: Uint8Array.from([...Buffer.from(to, 'hex'), ...i.data.subarray(8)]) });
     // The direct build named as the shared form: its accounts are not where the shared form puts them.
-    expect(codes(verify(directKit.route(parts.instructions, rename('d19853937cfed8e9'))))).toEqual(expect.arrayContaining(['route_user_not_signer']));
+    // Read at the shared form's offsets its plan length is not a plan (the bytes cannot hold it): refused before its accounts are looked at.
+    expect(codes(verify(directKit.route(parts.instructions, rename('d19853937cfed8e9'))))).toEqual(expect.arrayContaining(['malformed_instruction']));
     // The shared build named as the direct form.
     expect(codes(swapKit.verify(swapKit.route(swapKit.parts.instructions, rename('bb64facc31c4af14')))).length).toBeGreaterThan(0);
     expect(swapKit.verify(swapKit.parts.instructions)).toEqual({ ok: true });

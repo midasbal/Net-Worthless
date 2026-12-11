@@ -541,6 +541,26 @@ describe('check:bundle', () => {
   const on = async (files: Record<string, string>, options = {}) => (await bundle.check(makeTree(files), options));
   const built = (strings: string[]) => `(self.TURBOPACK=[]).push(${JSON.stringify(strings.join(' '))});`;
 
+  it.each([
+    ['the test-only signer', 'import x from "test/live/test-wallet-signer"'],
+    ['the keypair folder', '/root/long-tail/tools/seed/.keypairs/test-wallet.json'],
+    ['the seed tool', 'tools/seed/seed.mjs'],
+    ['the seeded wallet', 'HFMsAo7e8euZUpPr2bRPYj1GRwictFXoQUzQHVSZqcvX'],
+    ['a published test seed', '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60'],
+    ['a wallet test double', 'walletDouble wallet-double'],
+    ['the build machine path', '/root/long-tail/Net-Worthless/src/x.ts'],
+  ])('refuses %s anywhere in the build output, server files and source maps included (R6.1)', async (_name, text) => {
+    for (const where of ['.next/static/chunks/a.js', '.next/server/chunks/ssr/b.js', '.next/server/chunks/b.js.map', '.next/server/app/page_client-reference-manifest.js']) {
+      const { findings } = await on(build({ 'a.js': built(['hello']) }, { [where]: `/* ${text} */` }));
+      expect(findings.map((f) => f.rule), where).toContain(where.includes('/root') || text.startsWith('/root/long-tail/Net') ? 'build-path' : 'test-only');
+    }
+  });
+
+  it('a server file may name the Helius origin and the key variables: it is the part that calls Helius', async () => {
+    const { findings } = await on(build({ 'a.js': built(['hello']) }, { '.next/server/chunks/ssr/helius.js': 'const o = "https://mainnet.helius-rpc.com"; process.env.HELIUS_API_KEY' }));
+    expect(findings).toEqual([]);
+  });
+
   it('passes a clean client bundle and reports the size of each page', async () => {
     const { findings, notes } = await on(build({ 'a.js': built(['hello']) }));
     expect(findings).toEqual([]);

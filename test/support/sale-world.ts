@@ -109,6 +109,8 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
     alter: null as null | ((body: BuildBody) => BuildBody),
     /** What the independent RPC says a lookup table holds, instead of what it holds. */
     table: null as null | ((addresses: string[]) => string[]),
+    /** What the independent RPC says the input mint is, instead of what our own server says (R6.1). */
+    nodeMint: null as null | { owner: string; lamports: bigint; data: Uint8Array },
   };
   const asked = { order: 0, build: 0, node: 0 };
 
@@ -137,12 +139,12 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
             // `route_v2`, as the live builds lay it out (planning/ROUTE_V2_DESIGN.md): the user's own accounts, the optional account absent.
             programId: PROGRAM_IDS.jupiterV6,
             accounts: [meta(OWNER, true, false), meta(account, false, true), meta(wrappedAta, false, true), meta(MINT, false, false), meta(WRAPPED_SOL_MINT, false, false), meta(tokenProgram, false, false), meta(TOKEN, false, false), meta(PROGRAM_IDS.jupiterV6, false, false), meta(JUPITER_EVENT_AUTHORITY, false, false), meta(PROGRAM_IDS.jupiterV6, false, false), meta(programSource, false, true), meta(programDestination, false, true)],
-            data: toBase64(join(Uint8Array.of(187, 100, 250, 204, 49, 196, 175, 20), u64(amount), u64(knobs.outBuild), u16(slippageBps), u16(0), u16(0), Uint8Array.of(1, 0, 0, 0), Uint8Array.of(0, 0, 0, 0))),
+            data: toBase64(join(Uint8Array.of(187, 100, 250, 204, 49, 196, 175, 20), u64(amount), u64(knobs.outBuild), u16(slippageBps), u16(0), u16(0), Uint8Array.of(1, 0, 0, 0), Uint8Array.of(0, 0, 0, 0, 0))),
           }
         : {
             programId: PROGRAM_IDS.jupiterV6,
             accounts: [meta(authority, false, false), meta(OWNER, true, false), meta(account, false, true), meta(programSource, false, true), meta(programDestination, false, true), meta(wrappedAta, false, true), meta(MINT, false, false), meta(WRAPPED_SOL_MINT, false, false), meta(tokenProgram, false, false), meta(TOKEN, false, false), meta(events, false, false), meta(PROGRAM_IDS.jupiterV6, false, false)],
-            data: toBase64(join(Uint8Array.of(209, 152, 83, 147, 124, 254, 216, 233, 0), u64(amount), u64(knobs.outBuild), u16(slippageBps), u16(0), u16(0), Uint8Array.of(1, 0, 0, 0), Uint8Array.of(0, 0, 0, 0))),
+            data: toBase64(join(Uint8Array.of(209, 152, 83, 147, 124, 254, 216, 233, 0), u64(amount), u64(knobs.outBuild), u16(slippageBps), u16(0), u16(0), Uint8Array.of(1, 0, 0, 0), Uint8Array.of(0, 0, 0, 0, 0))),
           },
     cleanupInstruction: { programId: TOKEN, accounts: [meta(wrappedAta, false, true), meta(OWNER, false, true), meta(OWNER, true, false)], data: toBase64(Uint8Array.of(9)) },
     addressesByLookupTableAddress: { [TABLE]: table },
@@ -212,7 +214,7 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
         const { method, params } = JSON.parse(String(init?.body)) as { method: string; params: unknown[] };
         const wire = (r: ReturnType<typeof row>) => (r ? { lamports: parseInt(r.lamports.toString(), 10), owner: r.owner, data: [toBase64(r.data), 'base64'] } : null);
         if (method === 'getMultipleAccounts') {
-          const value = (params[0] as string[]).map((a) => (a === TABLE && knobs.table ? wire({ owner: ADDRESS_LOOKUP_TABLE_PROGRAM, lamports: 1_000_000n, data: encodeLookupTableAccount(knobs.table([...table])) }) : wire(row(a))));
+          const value = (params[0] as string[]).map((a) => (a === MINT && knobs.nodeMint ? wire(knobs.nodeMint) : a === TABLE && knobs.table ? wire({ owner: ADDRESS_LOOKUP_TABLE_PROGRAM, lamports: 1_000_000n, data: encodeLookupTableAccount(knobs.table([...table])) }) : wire(row(a))));
           return Response.json({ jsonrpc: '2.0', id: 1, result: { value } });
         }
         const [base64, config] = params as [string, { accounts: { addresses: string[] } }];

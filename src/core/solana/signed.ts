@@ -39,6 +39,21 @@ export function checkSignedAgainstPrepared(prepared: DecodedTransaction, signed:
   if (signed.signatureSlots !== prepared.signatureSlots || !sameList(prepared.requiredSigners, signed.requiredSigners, (a, b) => a === b)) add('signed_header_differs', 'the required signers changed');
   if (JSON.stringify(signed.lookupReferences) !== JSON.stringify(prepared.lookupReferences)) add('signed_header_differs', 'the lookup tables changed');
 
+  // Every key the message locks is accounted for (R6.1): the ones we prepared stay as they were, and any other must be read-only, sign
+  // nothing and be named by an instruction (a Lighthouse assertion brings such keys). A key no instruction names, a writable one
+  // that is not ours and a key listed twice are refused: they change nothing the instructions can touch, but they are locks and
+  // loaded data the wallet was not asked to add.
+  const wasStatic = new Map(prepared.staticAccounts.map((a) => [a.address, a]));
+  const named = new Set(signed.instructions.flatMap((i) => [i.programId, ...i.accounts.map((a) => a.address)]));
+  if (new Set(signed.staticKeys).size !== signed.staticKeys.length) add('signed_header_differs', 'a static account is listed twice');
+  for (const key of signed.staticAccounts) {
+    const before = wasStatic.get(key.address);
+    if (before) {
+      if (before.signer !== key.signer || before.writable !== key.writable) add('signed_header_differs', 'the role of a static account changed');
+    } else if (key.signer || key.writable || !named.has(key.address)) add('signed_header_differs', 'a static account was added that is writable, signs or is named by no instruction');
+  }
+  for (const key of prepared.staticAccounts) if (!signed.staticKeys.includes(key.address)) add('signed_header_differs', 'a static account of ours is missing');
+
   const writable = new Set([prepared.feePayer, ...prepared.instructions.flatMap((i) => i.accounts.filter((a) => a.writable).map((a) => a.address))]);
   let next = 0; // the instruction of ours expected next
   signed.instructions.forEach((theirs, index) => {
