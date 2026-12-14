@@ -1,54 +1,66 @@
-// Proof: three transactions of the project's test wallet, each opening its record on Solana's explorer. The centre is the one
-// figure a reader can check from those pages alone: the wallet's SOL before the first and after the third.
+// Proof: three transactions of the project's test wallet. The wide card is the change in its SOL balance over all three; the three
+// below are its parts, each opening its record on Solana's explorer. The parts add up to the whole (test/landing.test.ts).
 import { PROOF_TEXT } from '@core/copy/landing';
 import { linkTo } from '@core/links';
 
 import { Dots } from './Dots';
 import { RUNS } from './figures';
-import { PauseControl } from './PauseControl';
 
 const CLOSE_TX = linkTo('tx', RUNS.close.signature) ?? '';
 const BURN_TX = linkTo('tx', RUNS.burn.signature) ?? '';
 const SALE_TX = linkTo('tx', RUNS.sale.signature) ?? '';
 
-function Fact({ title, detail }: { readonly title: string; readonly detail: string }) {
+function Run({ kind, figure, unit, detail, change }: { readonly kind: string; readonly figure: string; readonly unit: string; readonly detail: string; readonly change: string }) {
   return (
     <>
-      <strong>{title}</strong>
-      <span>{detail}</span>
-      <em>
+      <span className="lp-tx-kind">{kind}</span>
+      <span className="lp-tx-figure">
+        {figure} <small>{unit}</small>
+      </span>
+      <span className="lp-tx-detail">{detail}</span>
+      <span className="lp-tx-change">
+        <span>{PROOF_TEXT.change}</span>
+        <b>+{change} SOL</b>
+      </span>
+      <span className="lp-tx-open">
         {PROOF_TEXT.open} <i aria-hidden="true">{'↗'}</i>
-      </em>
+      </span>
     </>
   );
 }
 
 export function Proof() {
+  const { close, burn, sale } = PROOF_TEXT;
   return (
-    <section className="lp-section lp-proof" aria-labelledby="lp-proof-h">
+    <section className="lp-section lp-proof" id="proof" aria-labelledby="lp-proof-h">
       <Dots id="lp-dots-proof" />
       <header className="lp-head" data-reveal>
         <h2 id="lp-proof-h">{PROOF_TEXT.heading}</h2>
         <p className="lp-body">{PROOF_TEXT.body}</p>
       </header>
-      <PauseControl id="lp-pause-proof" pause={PROOF_TEXT.pause} play={PROOF_TEXT.play} />
-      <div className="lp-orbit">
-        <p className="lp-centre">
-          <span className="lp-centre-figure">
-            +{RUNS.solAdded} <small>SOL</small>
-          </span>
-          <span className="lp-centre-note">{PROOF_TEXT.centre}</span>
+      <div className="lp-total" data-reveal>
+        <p className="lp-total-figure">
+          +{RUNS.solAdded} <small>SOL</small>
         </p>
-        <a className="lp-chip lp-chip-1" href={CLOSE_TX} target="_blank" rel="noopener noreferrer">
-          <Fact title={PROOF_TEXT.close.title(RUNS.close.accounts)} detail={PROOF_TEXT.close.detail(RUNS.close.sol)} />
-        </a>
-        <a className="lp-chip lp-chip-2" href={BURN_TX} target="_blank" rel="noopener noreferrer">
-          <Fact title={PROOF_TEXT.burn.title(RUNS.burn.amount)} detail={PROOF_TEXT.burn.detail} />
-        </a>
-        <a className="lp-chip lp-chip-3" href={SALE_TX} target="_blank" rel="noopener noreferrer">
-          <Fact title={PROOF_TEXT.sale.title(RUNS.sale.amount)} detail={PROOF_TEXT.sale.detail(RUNS.sale.arrived, RUNS.sale.minimum)} />
-        </a>
+        <p className="lp-total-note">{PROOF_TEXT.centre}</p>
       </div>
+      <ul className="lp-txs">
+        <li data-reveal>
+          <a href={CLOSE_TX} target="_blank" rel="noopener noreferrer">
+            <Run kind={close.kind} figure={String(RUNS.close.accounts)} unit={close.unit} detail={close.detail(RUNS.close.sol)} change={RUNS.close.change} />
+          </a>
+        </li>
+        <li data-reveal>
+          <a href={BURN_TX} target="_blank" rel="noopener noreferrer">
+            <Run kind={burn.kind} figure={RUNS.burn.amount} unit={burn.unit} detail={burn.detail} change={RUNS.burn.change} />
+          </a>
+        </li>
+        <li data-reveal>
+          <a href={SALE_TX} target="_blank" rel="noopener noreferrer">
+            <Run kind={sale.kind} figure={RUNS.sale.amount} unit={sale.unit} detail={sale.detail(RUNS.sale.arrived, RUNS.sale.minimum)} change={RUNS.sale.change} />
+          </a>
+        </li>
+      </ul>
       <p className="lp-foot lp-foot-centre">{PROOF_TEXT.footnote}</p>
     </section>
   );

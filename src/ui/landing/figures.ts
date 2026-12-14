@@ -60,16 +60,10 @@ export const ROWS: readonly Row[] = [
   ]),
 ];
 
-/** The hanging tags: holdings of the same wallet where the figure and the money are far apart. */
-export const TAGS: readonly { readonly name: string; readonly listed: string }[] = ['Epics Token', 'Orca', 'Crema', 'UST (Wormhole)', 'BonkEarn'].map((name) => {
-  const found = ROWS.find((r) => r.name === name) as Row;
-  return { name, listed: found.listed };
-});
-
 export const RUNS = {
   /** Lamports in the test wallet: before the close and after the sale, with nothing between them but these three. */
   solAdded: '0.020978115',
-  close: { signature: 'u2Myj1b6UTCKU7gYpqHLWWKCEWq7uGu9MtGjZ8dC9tFjQM7jBkWk4b4YMnbLDqCziXH5M9jZu9zhsc7B4Z59rqA', accounts: 5, sol: '0.0038419' },
-  burn: { signature: '31x91vzzqQn2nkhdYMTKtCxTfWtcQYLDPoMp6N647nVPPTMrPntmodwHGHdwMMfe65qAjEdpk24iajxcvqMCEV75', amount: '998.01', typed: '66ia' },
-  sale: { signature: '2Yq3fdc82XKtWpdbYLL8XX4rZruGCVNayyj3LButxhy7EcWpmWky4bXCeu48SfsADvx8sUMeYU5ouxgX53WJbdXe', amount: '510,492.91668', arrived: '0.016355703', minimum: '0.016200243' },
+  close: { signature: 'u2Myj1b6UTCKU7gYpqHLWWKCEWq7uGu9MtGjZ8dC9tFjQM7jBkWk4b4YMnbLDqCziXH5M9jZu9zhsc7B4Z59rqA', accounts: 5, sol: '0.0038419', change: '0.00383656' },
+  burn: { signature: '31x91vzzqQn2nkhdYMTKtCxTfWtcQYLDPoMp6N647nVPPTMrPntmodwHGHdwMMfe65qAjEdpk24iajxcvqMCEV75', amount: '998.01', typed: '66ia', change: '0.000792936' },
+  sale: { signature: '2Yq3fdc82XKtWpdbYLL8XX4rZruGCVNayyj3LButxhy7EcWpmWky4bXCeu48SfsADvx8sUMeYU5ouxgX53WJbdXe', amount: '510,492.91668', arrived: '0.016355703', minimum: '0.016200243', change: '0.016348619' },
 } as const;

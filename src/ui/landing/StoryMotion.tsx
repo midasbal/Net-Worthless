@@ -14,6 +14,9 @@ const STILL = '(prefers-reduced-motion: reduce)';
 const DRAWER = '(min-width: 900px)';
 
 const DURATION = 1000;
+/** The highlight before it has swept in: the block off to the left, its ink held still inside it (Mark.tsx). */
+const MARK_AWAY = { transform: 'translateX(-101%)' };
+const INK_AWAY = { transform: 'translateX(101%)' };
 
 interface Scene {
   /** 0 at the top of the story, 1 when the statement is complete. */
@@ -66,6 +69,9 @@ function scrubbed(root: HTMLElement): Scene {
 
   for (const element of all(root, '[data-fade]')) add(element, between(0.02, 0.13, { opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-36px)' }));
   add(one(root, '.lp-statement-text'), between(0.16, 0.32, { opacity: 0, transform: 'translateY(32px)' }, { opacity: 1, transform: 'none' }));
+  // The highlight sweeps behind its word once the heading is in.
+  add(one(root, '.lp-statement .lp-mark-mover'), between(0.34, 0.45, MARK_AWAY, { transform: 'none' }));
+  add(one(root, '.lp-statement .lp-mark-ink'), between(0.34, 0.45, INK_AWAY, { transform: 'none' }));
   // The view widens: the card comes in close on its first row and draws back to the whole wallet.
   add(one(root, '[data-card]'), between(0.13, 0.31, { opacity: 0, transform: 'scale(1.1)' }, { opacity: 1, transform: 'none' }));
 
@@ -107,6 +113,31 @@ function scrubbed(root: HTMLElement): Scene {
     end: () => {
       for (const animation of animations) animation.cancel();
     },
+  };
+}
+
+/** Small screens: the highlight sweeps once, when the heading comes into view. */
+function sweepOnce(root: HTMLElement): () => void {
+  const heading = one(root, '.lp-statement h2');
+  if (!heading || typeof IntersectionObserver === 'undefined') return () => {};
+  const timing: KeyframeAnimationOptions = { duration: 700, delay: 200, fill: 'backwards', easing: 'cubic-bezier(0.7, 0, 0.2, 1)' };
+  const animations = [
+    one(heading, '.lp-mark-mover')?.animate([MARK_AWAY, { transform: 'none' }], timing),
+    one(heading, '.lp-mark-ink')?.animate([INK_AWAY, { transform: 'none' }], timing),
+  ].filter((a): a is Animation => a !== undefined);
+  for (const animation of animations) animation.pause();
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      for (const animation of animations) animation.play();
+    },
+    { rootMargin: '0px 0px -12% 0px' },
+  );
+  observer.observe(heading);
+  return () => {
+    observer.disconnect();
+    for (const animation of animations) animation.cancel();
   };
 }
 
@@ -162,7 +193,12 @@ export function StoryMotion({ children }: { readonly children: ReactNode }) {
         return;
       }
       if (!pinned.matches) {
-        stop = once(root);
+        const rowsOnce = once(root);
+        const markOnce = sweepOnce(root);
+        stop = () => {
+          rowsOnce();
+          markOnce();
+        };
         return;
       }
       const scene = scrubbed(root);

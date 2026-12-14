@@ -14,6 +14,10 @@
   --on-accent: #04150f;
   --refused: #e4573d;
   --warning: #eda63a;
+  /* Flat grounds that take ink: the paper card, and the second text level on paper and on the accent. */
+  --paper: #ede9e1;
+  --paper-text2: #4b473f;
+  --accent-text2: #083527;
   --sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   --mono: var(--font-mono), ui-monospace, 'SF Mono', monospace;
   --radius-s: 10px;

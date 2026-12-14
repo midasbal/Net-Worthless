@@ -7,6 +7,7 @@ import { linkTo } from '@core/links';
 
 import { Attribution } from './Attribution';
 import { Dots } from './Dots';
+import { Mark } from './Mark';
 import { HELD, ORCA, ROWS } from './figures';
 import { StoryMotion } from './StoryMotion';
 
@@ -94,7 +95,9 @@ function Statement() {
   return (
     <section className="lp-statement" aria-labelledby="lp-statement-h">
       <div className="lp-statement-text" data-statement>
-        <h2 id="lp-statement-h">{STATEMENT_TEXT.heading}</h2>
+        <h2 id="lp-statement-h">
+          <Mark heading={STATEMENT_TEXT.heading} />
+        </h2>
         <p className="lp-body">{STATEMENT_TEXT.body}</p>
         <p className="lp-foot">{STATEMENT_TEXT.footnote}</p>
         <Attribution jupiter />

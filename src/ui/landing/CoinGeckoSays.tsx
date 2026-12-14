@@ -1,6 +1,7 @@
 import { COINGECKO_TEXT } from '@core/copy/landing';
 
 import { Attribution } from './Attribution';
+import { Icon } from './Icon';
 
 export function CoinGeckoSays() {
   return (
@@ -11,12 +12,15 @@ export function CoinGeckoSays() {
         <Attribution />
         <p className="lp-foot">{COINGECKO_TEXT.independent}</p>
       </header>
-      <ul>
-        {COINGECKO_TEXT.rows.map((row) => (
-          <li key={row.path} data-reveal>
-            <code>{row.path}</code>
-            <p className="lp-cg-data">{row.data}</p>
-            <p className="lp-cg-says">{row.says}</p>
+      <ul className="lp-bento">
+        {COINGECKO_TEXT.cards.map((card) => (
+          <li key={card.id} className={`lp-bento-${card.id}`} data-reveal>
+            <Icon name={card.icon} />
+            <h3>{card.title}</h3>
+            <p>{card.body}</p>
+            {'figure' in card && <p className="lp-figure">{card.figure}</p>}
+            {card.example !== null && <p className="lp-example">{card.example}</p>}
+            <code>{card.pill}</code>
           </li>
         ))}
       </ul>

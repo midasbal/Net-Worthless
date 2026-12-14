@@ -1,7 +1,8 @@
 // The landing page: every figure is computed again from the recordings and the recorded runs, every evidence sentence is one the
 // app writes itself, the footnotes' dates are the recordings' dates, the numbers in the copy are the code's thresholds, the old
-// app address still arrives, and the page as served (before any script) already shows every figure.
-import { readFileSync } from 'node:fs';
+// app address still arrives, the page as served (before any script) already shows every figure and names no wallet, the address
+// field sends nothing but a fragment, and nothing on the page moves on its own.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { createElement } from 'react';
@@ -9,8 +10,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { classify } from '@core/classify';
-import { ATTRIBUTION, CANONICAL_ADDRESS, CHECK_PATH, REFERENCE_PRICE_IDS, THRESHOLDS } from '@core/constants';
-import { COINGECKO_TEXT, ENTER_TEXT, HERO_TEXT, SAFETY_TEXT, STATEMENT_TEXT } from '@core/copy/landing';
+import { ATTRIBUTION, CANONICAL_ADDRESS, CHECK_PATH, EXAMPLE_WALLETS, LICENSE_URL, REFERENCE_PRICE_IDS, REPOSITORY_URL, THRESHOLDS } from '@core/constants';
+import { BUILT_TEXT, COINGECKO_TEXT, ENTER_TEXT, FAQ_TEXT, FOOTER_TEXT, HERO_TEXT, HOW_TEXT, SAFETY_TEXT, STATEMENT_TEXT } from '@core/copy/landing';
 import { evidenceFor } from '@core/evidence';
 import { linkTo } from '@core/links';
 import { formatUsd } from '@core/money';
@@ -20,7 +21,8 @@ import { minimumReceivedFor } from '@core/solana';
 import { createCoinIndex } from '@server/coin-index';
 import { createCoinGeckoClient } from '@server/clients/coingecko';
 import { contrast, PALETTES } from '@ui/design-lab/options';
-import { HELD, ORCA, ROWS, RUNS, TAGS } from '@ui/landing/figures';
+import { judgeAddress } from '@ui/landing/address-input';
+import { HELD, ORCA, ROWS, RUNS } from '@ui/landing/figures';
 import { appAddressFor } from '@ui/landing/FragmentForward';
 import { Landing } from '@ui/landing/Landing';
 
@@ -82,9 +84,6 @@ describe('the statement is the recorded wallet’s', () => {
     expect([answer.provenance.path.startsWith('/api/v3/onchain/networks/solana/tokens/multi/'), answer.provenance.query['include_inactive_source']]).toEqual([true, 'true']);
   });
 
-  it('the hanging tags repeat rows of the same wallet', () => {
-    for (const tag of TAGS) expect(ROWS.find((row) => row.name === tag.name)?.listed).toBe(tag.listed);
-  });
 });
 
 /** A recorded `getTransaction` answer as our RPC route hands it on (lamports as strings), read by the receipt's own parser. */
@@ -109,6 +108,12 @@ describe('the proof chips are the recorded runs', () => {
     expect(new Set([close, burn, sale].map((r) => r.record.feePayer)).size).toBe(1);
     expect([wallet(close).after, wallet(burn).after]).toEqual([wallet(burn).before, wallet(sale).before]);
     expect(sol(wallet(sale).after - wallet(close).before)).toBe(RUNS.solAdded);
+  });
+
+  it('each card\u2019s balance change is that transaction\u2019s, and the three add up to the figure above them', () => {
+    const changes = [close, burn, sale].map((r) => wallet(r).after - wallet(r).before);
+    expect(changes.map(sol)).toEqual([RUNS.close.change, RUNS.burn.change, RUNS.sale.change]);
+    expect(sol(changes[0]! + changes[1]! + changes[2]!)).toBe(RUNS.solAdded);
   });
 
   it('the close: five accounts, and the SOL they held', () => {
@@ -137,29 +142,73 @@ describe('what the copy says is what the code does', () => {
     const day = (name: string, upstream: 'coingecko' | 'jupiter' | 'helius') => new Date(loadFixture(upstream, name).provenance.capturedAt).getUTCDate();
     expect([day('accounts-spam-heavy-spl', 'helius'), day('r21-many-4', 'coingecko'), day('r22-quoted-wallets', 'jupiter'), day('r33-composition-wallets', 'coingecko'), day('coins-list-solana', 'coingecko')]).toEqual([6, 7, 7, 7, 10]);
     for (const note of [HERO_TEXT.footnote, STATEMENT_TEXT.footnote]) for (const d of ['6 Dec 2026', '7 Dec 2026', '10 Dec 2026']) expect(note).toContain(d);
-    expect(ENTER_TEXT.footnote).toContain('balances read 6 Dec, prices 7 Dec 2026');
   });
 
   it('the thresholds in the words are the thresholds in the code', () => {
     expect([THRESHOLDS.evidenceGapBps, THRESHOLDS.meaningfulDayUsd, THRESHOLDS.gateQuietDays, THRESHOLDS.typedConsentUsd]).toEqual([300, '10', 90, '1']);
     expect(STATEMENT_TEXT.body).toContain('3% or more apart');
-    expect(SAFETY_TEXT.cards.find((c) => c.title === 'Two signals before a burn')!.text).toContain('worth $1 or more, or its value is unknown');
-    expect(COINGECKO_TEXT.rows.some((row) => row.says.includes('$10 or more') && row.says.includes('last 90'))).toBe(true);
+    expect(HOW_TEXT.ours.steps[1]!.text).toContain('3% or more apart');
+    expect(COINGECKO_TEXT.cards.find((c) => c.id === 'history')!.body).toContain('a day of $10 or more has traded in the last 90');
+    expect(FAQ_TEXT.items.some((i) => typeof i.a === 'string' && i.a.includes('90 days without a trade'))).toBe(true);
   });
 
   it('every CoinGecko path shown is one the client calls, and the reference prices are the three named', () => {
     const client = read('src/server/clients/coingecko.ts');
-    for (const piece of ['/onchain/networks/solana/tokens/multi/', "include: 'top_pools'", "include_composition: 'true'", '/pools`', '/ohlcv/day', '/info`', "'/coins/list', { include_platform: 'true' }", "'/simple/price'"]) expect(client, piece).toContain(piece);
+    for (const piece of ['/onchain/networks/solana/tokens/multi/', "include: 'top_pools'", "include_composition: 'true'", '/ohlcv/day', '/info`', "'/coins/list', { include_platform: 'true' }", "'/simple/price'"]) expect(client, piece).toContain(piece);
+    expect(COINGECKO_TEXT.cards.map((c) => c.pill)).toEqual(['include_composition=true', '/coins/list?include_platform=true', '/tokens/multi', '/pools/{pool}/ohlcv/day', '/tokens/{mint}/info', '/simple/price']);
     expect(Object.values(REFERENCE_PRICE_IDS)).toEqual(['solana', 'usd-coin', 'tether']);
+  });
+
+  it('the recorded examples in the cards and the pile are the statement\u2019s own figures', () => {
+    const example = (id: string) => COINGECKO_TEXT.cards.find((c) => c.id === id)!.example;
+    const money = COINGECKO_TEXT.cards[0];
+    expect([money.figure, money.example]).toEqual([ORCA.poolMoney, `Of USDC, behind the price that put one holding at ${ORCA.value}.`]);
+    expect(example('trade')).toContain('49 days');
+    expect(HOW_TEXT.today.cards[0]!.text).toContain(`${ORCA.value} on paper. ${ORCA.poolMoney} in the pool`);
+    expect(ROWS[0]!.facts.find((f) => f.id === 'old-price')!.text).toContain('49 days ago');
+  });
+
+  it('the fee answer rests on the check that refuses a platform fee', () => {
+    expect(read('src/core/solana/policy.ts')).toContain("if (platformFeeBps !== 0 || positiveSlippageBps !== 0) add('route_fee_not_neutral'");
+  });
+
+  it('the services named are the five the data and the transactions depend on', () => {
+    expect(Object.keys(BUILT_TEXT.tiles)).toEqual(['solana', 'coingecko', 'jupiter', 'helius', 'publicnode']);
+    for (const logo of readdirSync(join(root, 'public/logos'))) expect(read(`public/logos/${logo}`), logo).not.toMatch(/<script|Gradient|<image|href=["']https?:|\son\w+=/);
   });
 });
 
 describe('the old address of the app still arrives', () => {
   it('an address fragment on / goes to /check unchanged; a section of the page and junk stay', () => {
-    const address = '4mAeCB7DqCVyn2tqsWCVvzV6sMxhYxt5PxYkRHYDkVmM';
+    const address = 'So11111111111111111111111111111111111111112';
     expect(appAddressFor(`#${address}`)).toBe(`${CHECK_PATH}#${address}`);
     for (const hash of ['', '#', '#how-it-works', `#${address}/x`, address, '#javascript:alert(1)']) expect(appAddressFor(hash), hash).toBeNull();
     expect(CANONICAL_ADDRESS).toBe('https://networthless.vercel.app');
+  });
+});
+
+describe('the address field', () => {
+  const address = 'So11111111111111111111111111111111111111112';
+
+  it('takes an address into the fragment, and only there', () => {
+    expect(judgeAddress(`  ${address}\n`)).toEqual({ kind: 'ok', to: `${CHECK_PATH}#${address}` });
+  });
+
+  it('refuses what is not one, and tells a seed phrase or a private key apart so that it is cleared', () => {
+    const kind = (text: string) => judgeAddress(text).kind;
+    expect([kind(''), kind('hello'), kind(`${address}x y`), kind('https://example.com/#x')]).toEqual(['empty', 'invalid', 'invalid', 'invalid']);
+    expect(kind(Array(12).fill('abandon').join(' '))).toBe('phrase');
+    expect(kind(Array(24).fill('zoo').join(', '))).toBe('phrase');
+    expect(kind(`[${Array(64).fill(7).join(',')}]`)).toBe('secret');
+    expect(kind(RUNS.close.signature)).toBe('secret'); // 64 bytes: the shape of a private key too
+  });
+
+  it('cannot be submitted to a server: no field name, the dialog method, no spell checking', () => {
+    const html = renderToStaticMarkup(createElement(Landing));
+    const form = /<form[\s\S]*?<\/form>/.exec(html)![0];
+    expect(form).toContain('method="dialog"');
+    expect(form).not.toMatch(/\sname=|\saction=/);
+    expect(form).toMatch(/spellcheck="false"/i);
   });
 });
 
@@ -171,8 +220,39 @@ describe('the page as served, before any script', () => {
     for (const figure of [ORCA.value, ORCA.poolMoney, ...ROWS.flatMap((r) => [r.listed, r.real]), RUNS.solAdded, RUNS.close.sol, RUNS.sale.arrived, RUNS.sale.minimum]) expect(text, figure).toContain(figure);
     expect(html).not.toMatch(/\sstyle=/);
     for (const signature of [RUNS.close.signature, RUNS.burn.signature, RUNS.sale.signature]) expect(html).toContain(`href="${linkTo('tx', signature)!}"`);
-    expect(html.split(`href="${CHECK_PATH}"`).length - 1).toBe(3);
+    // The header, the first screen, the footer's button and its Product column.
+    expect(html.split(`href="${CHECK_PATH}"`).length - 1).toBe(4);
     expect(html).toContain(ATTRIBUTION.coingecko.text);
+  });
+
+  it('names no wallet: not the recorded ones, not their token accounts, not the examples', async () => {
+    const { wallets } = await pricedWallets();
+    const private_ = [...EXAMPLE_WALLETS.map((w) => w.address as string), ...Object.values(wallets).flatMap((w) => w.reading.accounts.map((a) => String(a.address)))];
+    expect(private_.length).toBeGreaterThan(200);
+    expect(private_.filter((address) => html.includes(address) || html.includes(address.slice(0, 12)))).toEqual([]);
+  });
+
+  it('carries what the SPEC asks of every footer, and links only what exists', () => {
+    const footer = /<footer[\s\S]*<\/footer>/.exec(html)![0];
+    for (const piece of [ATTRIBUTION.coingecko.text, ATTRIBUTION.jupiter.text, ATTRIBUTION.jupiter.apiLabel, CANONICAL_ADDRESS, ...FOOTER_TEXT.lines, '\u00a9 2026 Taylan Bal']) expect(footer, piece).toContain(piece);
+    for (const href of [REPOSITORY_URL, LICENSE_URL, ATTRIBUTION.coingecko.url.replaceAll('&', '&amp;')]) expect(footer).toContain(`href="${href}"`);
+    for (const [, anchor] of footer.matchAll(/href="#([a-z-]+)"/g)) expect(html, anchor).toContain(`id="${anchor}"`);
+    expect(footer).not.toMatch(/Docs|Feedback/);
+    expect(existsSync(join(root, 'FEEDBACK.md'))).toBe(false);
+    expect(read('LICENSE')).toContain('Copyright (c) 2026 Taylan Bal');
+  });
+
+  it('shows every question with its answer, and the recorded deposit in the one that states it', () => {
+    for (const item of FAQ_TEXT.items) expect(text).toContain(item.q);
+    expect(text).toContain(`5 of ours gave back ${RUNS.close.sol} SOL`);
+    expect(html.split('<details').length - 1).toBe(FAQ_TEXT.items.length);
+    expect(ENTER_TEXT.safety).toContain('Never asks for your seed phrase');
+    expect(SAFETY_TEXT.cards).toHaveLength(6);
+  });
+
+  it('nothing on it moves by itself: no loop, no timer, no control to stop one', () => {
+    for (const file of ['src/ui/landing/landing.css', 'src/ui/theme/tokens.css']) expect(read(file), file).not.toMatch(/\binfinite\b/);
+    for (const file of readdirSync(join(root, 'src/ui/landing'))) expect(read(`src/ui/landing/${file}`), file).not.toMatch(/setInterval|iterations:\s*Infinity|PauseControl|Pause motion/);
   });
 
   it('the body is the one sentence', () => {
@@ -193,6 +273,8 @@ describe('tokens', () => {
     for (const colour of ['text', 'text2', 'text3', 'accent', 'refused', 'warning']) for (const ground of ['bg', 'surface']) expect(contrast(token(colour), token(ground)), `${colour} on ${ground}`).toBeGreaterThanOrEqual(4.5);
     for (const colour of ['text', 'text2', 'accent']) expect(contrast(token(colour), token('raised')), `${colour} on raised`).toBeGreaterThanOrEqual(4.5);
     expect(contrast(token('on-accent'), token('accent'))).toBeGreaterThanOrEqual(4.5);
+    // The flat blocks that take ink: the footer and the jade card, the paper card, the footer's ink button.
+    for (const [colour, ground] of [['on-accent', 'accent'], ['accent-text2', 'accent'], ['bg', 'paper'], ['paper-text2', 'paper'], ['accent', 'on-accent']] as const) expect(contrast(token(colour), token(ground)), `${colour} on ${ground}`).toBeGreaterThanOrEqual(4.5);
   });
 });
 

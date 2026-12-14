@@ -1,30 +1,39 @@
-// The services the code uses, by name, in our type (no logo of theirs is used). The second run of names exists only to make the
-// loop seamless and is hidden from a reader.
+// The services the product's data and transactions depend on, one tile each. A logo is shown only where its owner publishes one for
+// this use, unmodified and served from this site (public/logos; sources and rules in planning/LANDING.md); otherwise the name is
+// set in our type.
 import { BUILT_TEXT } from '@core/copy/landing';
 
-import { PauseControl } from './PauseControl';
-
-function Names({ hidden }: { readonly hidden?: boolean }) {
-  return (
-    <ul aria-hidden={hidden}>
-      {BUILT_TEXT.names.map((name) => (
-        <li key={name}>{name}</li>
-      ))}
-    </ul>
-  );
-}
-
 export function BuiltOn() {
+  const { solana, coingecko, jupiter, helius, publicnode } = BUILT_TEXT.tiles;
   return (
-    <section className="lp-built" aria-label={BUILT_TEXT.line}>
-      <p>{BUILT_TEXT.line}</p>
-      <PauseControl id="lp-pause-built" pause={BUILT_TEXT.pause} play={BUILT_TEXT.play} />
-      <div className="lp-marquee">
-        <div className="lp-track">
-          <Names />
-          <Names hidden />
-        </div>
-      </div>
+    <section className="lp-section lp-built" aria-labelledby="lp-built-h">
+      <h2 id="lp-built-h" data-reveal>
+        {BUILT_TEXT.line}
+      </h2>
+      <ul>
+        <li data-reveal>
+          <span className="lp-role">{solana.role}</span>
+          <span className="lp-wordname">{solana.name}</span>
+        </li>
+        <li data-reveal>
+          <span className="lp-role">{coingecko.role}</span>
+          <span className="lp-wordname">{coingecko.name}</span>
+        </li>
+        <li data-reveal>
+          <span className="lp-role">{jupiter.role}</span>
+          {/* eslint-disable-next-line @next/next/no-img-element -- next/image writes a style attribute, which the CSP refuses */}
+          <img src="/logos/jupiter-powered-by.svg" alt={jupiter.name} width="151" height="24" />
+        </li>
+        <li data-reveal>
+          <span className="lp-role">{helius.role}</span>
+          {/* eslint-disable-next-line @next/next/no-img-element -- next/image writes a style attribute, which the CSP refuses */}
+          <img src="/logos/helius.svg" alt={helius.name} width="133" height="28" />
+        </li>
+        <li data-reveal>
+          <span className="lp-role">{publicnode.role}</span>
+          <span className="lp-wordname">{publicnode.name}</span>
+        </li>
+      </ul>
     </section>
   );
 }
