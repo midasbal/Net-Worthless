@@ -13,25 +13,29 @@ export function BuiltOn() {
       <ul>
         <li data-reveal>
           <span className="lp-role">{solana.role}</span>
-          <span className="lp-wordname">{solana.name}</span>
+          <span className="lp-slot lp-wordname">{solana.name}</span>
         </li>
         <li data-reveal>
           <span className="lp-role">{coingecko.role}</span>
-          <span className="lp-wordname">{coingecko.name}</span>
+          <span className="lp-slot lp-wordname">{coingecko.name}</span>
         </li>
         <li data-reveal>
           <span className="lp-role">{jupiter.role}</span>
-          {/* eslint-disable-next-line @next/next/no-img-element -- next/image writes a style attribute, which the CSP refuses */}
-          <img src="/logos/jupiter-powered-by.svg" alt={jupiter.name} width="151" height="24" />
+          <span className="lp-slot">
+            {/* eslint-disable-next-line @next/next/no-img-element -- next/image writes a style attribute, which the CSP refuses */}
+            <img src="/logos/jupiter-powered-by.svg" alt={jupiter.name} width="151" height="24" />
+          </span>
         </li>
         <li data-reveal>
           <span className="lp-role">{helius.role}</span>
-          {/* eslint-disable-next-line @next/next/no-img-element -- next/image writes a style attribute, which the CSP refuses */}
-          <img src="/logos/helius.svg" alt={helius.name} width="133" height="28" />
+          <span className="lp-slot">
+            {/* eslint-disable-next-line @next/next/no-img-element -- next/image writes a style attribute, which the CSP refuses */}
+            <img src="/logos/helius.svg" alt={helius.name} width="133" height="28" />
+          </span>
         </li>
         <li data-reveal>
           <span className="lp-role">{publicnode.role}</span>
-          <span className="lp-wordname">{publicnode.name}</span>
+          <span className="lp-slot lp-wordname">{publicnode.name}</span>
         </li>
       </ul>
     </section>

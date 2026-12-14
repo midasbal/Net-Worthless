@@ -60,6 +60,9 @@ export const ROWS: readonly Row[] = [
   ]),
 ];
 
+/** How the test wallet was set up (test/fixtures/solana-rpc/seed-transactions.json): the day in UTC, and what the chain shows. */
+export const SEED = { date: '10 Dec 2026', bought: 5, minted: 8, first: '49gpFAx7G1p22zMZaBtCda48EzNb7Xv3ASrWvBeBYmhgDdgQGbSprw6Ld7pwPJN6EgZb1LbxM5sbERy36MbK2NPK' } as const;
+
 export const RUNS = {
   /** Lamports in the test wallet: before the close and after the sale, with nothing between them but these three. */
   solAdded: '0.020978115',

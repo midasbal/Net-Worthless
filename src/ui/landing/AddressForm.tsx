@@ -50,7 +50,7 @@ export function AddressForm() {
           aria-describedby="lp-address-message"
           onInput={onInput}
         />
-        <button type="submit" className="btn btn-primary">
+        <button type="submit" className="btn">
           {ENTER_TEXT.button}
         </button>
       </div>

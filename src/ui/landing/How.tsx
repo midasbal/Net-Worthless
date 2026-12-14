@@ -3,26 +3,29 @@
 import { HOW_TEXT } from '@core/copy/landing';
 
 import { Icon } from './Icon';
+import { LivelyPile } from './LivelyPile';
+import { Mark } from './Mark';
+import { SectionLabel } from './SectionLabel';
 
 export function How() {
   const { today, ours } = HOW_TEXT;
   return (
     <section className="lp-section lp-how" id="how-it-works" aria-labelledby="lp-how-h">
       <header className="lp-head" data-reveal>
-        <h2 id="lp-how-h">{HOW_TEXT.heading}</h2>
+        <SectionLabel id="how" />
+        <h2 id="lp-how-h">
+          <Mark heading={HOW_TEXT.heading} />
+        </h2>
       </header>
       <div className="lp-compare">
-        <div className="lp-today" data-reveal>
-          <p className="lp-panel-label">{today.label}</p>
-          <ul>
-            {today.cards.map((card) => (
-              <li key={card.text}>
-                <Icon name={card.icon} />
-                <span>{card.text}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <LivelyPile label={today.label}>
+          {today.cards.map((card) => (
+            <li key={card.text}>
+              <Icon name={card.icon} />
+              <span>{card.text}</span>
+            </li>
+          ))}
+        </LivelyPile>
         <div className="lp-ours" data-reveal>
           <p className="lp-panel-label">{ours.label}</p>
           <h3>{ours.title}</h3>

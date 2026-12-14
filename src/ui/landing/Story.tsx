@@ -8,6 +8,7 @@ import { linkTo } from '@core/links';
 import { Attribution } from './Attribution';
 import { Dots } from './Dots';
 import { Mark } from './Mark';
+import { SectionLabel } from './SectionLabel';
 import { HELD, ORCA, ROWS } from './figures';
 import { StoryMotion } from './StoryMotion';
 
@@ -95,6 +96,7 @@ function Statement() {
   return (
     <section className="lp-statement" aria-labelledby="lp-statement-h">
       <div className="lp-statement-text" data-statement>
+        <SectionLabel id="statement" />
         <h2 id="lp-statement-h">
           <Mark heading={STATEMENT_TEXT.heading} />
         </h2>

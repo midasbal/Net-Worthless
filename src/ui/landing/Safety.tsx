@@ -4,12 +4,14 @@ import { SAFETY_TEXT } from '@core/copy/landing';
 
 import { Icon } from './Icon';
 import { Mark } from './Mark';
+import { SectionLabel } from './SectionLabel';
 
 export function Safety() {
   const { open } = SAFETY_TEXT;
   return (
     <section className="lp-section lp-safety-section" aria-labelledby="lp-safety-h">
       <header className="lp-head" data-reveal>
+        <SectionLabel id="safety" />
         <h2 id="lp-safety-h">
           <Mark heading={SAFETY_TEXT.heading} />
         </h2>

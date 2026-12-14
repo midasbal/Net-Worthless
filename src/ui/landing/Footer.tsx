@@ -1,6 +1,6 @@
-// The footer: one flat block of the accent, ink on it. Only links that exist. It carries what SPEC 5, 8 and 12 ask of every
-// footer: CoinGecko's attribution, "Powered by Jupiter" with the API's name, the site's own address and the never-asks line.
-import { ATTRIBUTION, CANONICAL_ADDRESS, CHECK_PATH, LICENSE_URL, PRODUCT_NAME, REPOSITORY_URL } from '@core/constants';
+// The footer: one flat block of the accent, ink on it. Only links that exist. It carries what SPEC 5 and 10 ask of every footer:
+// CoinGecko's attribution, "Powered by Jupiter" with the API's name, and the never-asks line.
+import { ATTRIBUTION, CHECK_PATH, LICENSE_URL, PRODUCT_NAME, REPOSITORY_URL } from '@core/constants';
 import { FOOTER_TEXT } from '@core/copy/landing';
 
 export function Footer() {
@@ -67,13 +67,9 @@ export function Footer() {
           {FOOTER_TEXT.status}
         </p>
         <ul>
-          <li>{FOOTER_TEXT.owner}</li>
           {FOOTER_TEXT.lines.map((line) => (
             <li key={line}>{line}</li>
           ))}
-          <li>
-            <a href={CANONICAL_ADDRESS}>{CANONICAL_ADDRESS.replace('https://', '')}</a>
-          </li>
         </ul>
       </div>
       {/* The name, set as wide as the page and cut by its edge: the Drop, "less" one step down and hollow. */}

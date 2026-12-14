@@ -3,6 +3,17 @@
 // are in src/ui/landing/figures.ts, computed again by test/landing.test.ts. A heading given in three parts has its middle word
 // highlighted.
 
+/** The label over each section after the hero, in page order: its number is its place here. */
+export const SECTION_TEXT = {
+  statement: 'Evidence',
+  proof: 'Proof',
+  how: 'Method',
+  coingecko: 'Data',
+  safety: 'Safety',
+  enter: 'Enter',
+  faq: 'FAQ',
+} as const;
+
 export const HERO_TEXT = {
   pill: 'Live on Solana mainnet',
   headline: ['Net worth, less the ', 'worthless.'],
@@ -42,7 +53,7 @@ export const STATEMENT_TEXT = {
 } as const;
 
 export const PROOF_TEXT = {
-  heading: 'Run on mainnet. Check it yourself.',
+  heading: ['Run on mainnet. Check it ', 'yourself', '.'],
   body: "Three transactions from the project's own test wallet. The three changes to its balance add up to the figure.",
   centre: "added to the test wallet's SOL balance, from before the first transaction to after the third, network fees paid",
   close: { kind: 'Close', unit: 'accounts', detail: (sol: string) => `Empty, each holding a deposit: ${sol} SOL of deposits came back.` },
@@ -50,11 +61,13 @@ export const PROOF_TEXT = {
   sale: { kind: 'Sale', unit: 'BONK', detail: (arrived: string, minimum: string) => `${arrived} SOL arrived, above the ${minimum} minimum.` },
   change: 'Balance',
   open: 'See the transaction',
+  disclosure: (date: string, bought: number, minted: number) => `The project set up this test wallet for the demonstration on ${date} (UTC): it bought ${bought} tokens on Jupiter and minted ${minted} test tokens of its own to stand in for junk.`,
+  setup: 'See the first setup transaction',
   footnote: "Transactions of 10 Dec 2026, read from the chain on 14 Dec 2026, run through the app's own checks by a test script. Each balance change is after its network fee. The typed confirmation is from the project's run notes: the chain does not record it.",
 } as const;
 
 export const HOW_TEXT = {
-  heading: 'How it works',
+  heading: ['How it ', 'works', ''],
   today: {
     label: 'Your wallet today',
     cards: [
@@ -80,15 +93,15 @@ export const HOW_TEXT = {
 } as const;
 
 export const COINGECKO_TEXT = {
-  heading: 'What CoinGecko tells us',
+  heading: ['What ', 'CoinGecko', ' tells us'],
   body: 'The app reads these through the CoinGecko API. Each answers one question.',
   cards: [
-    { id: 'money', icon: 'pool', title: 'How much money is behind the price?', body: 'The SOL, USDC or USDT on the other side of the pool a price comes from.', figure: '$0.50', example: 'Of USDC, behind the price that put one holding at $21,216.17.', pill: 'include_composition=true' },
-    { id: 'name', icon: 'twins', title: 'Is it the token you think it is?', body: 'Whether CoinGecko lists a different token under the same name, by contract address.', example: 'It lists a different token as Orca.', pill: '/coins/list?include_platform=true' },
-    { id: 'trade', icon: 'clock', title: 'When did it last trade?', body: 'The price of a holding, and how old the trade behind it is.', example: "Orca's: 49 days before it was read.", pill: '/tokens/multi' },
-    { id: 'history', icon: 'bars', title: 'Has anyone traded it lately?', body: 'Before a burn is offered: whether a day of $10 or more has traded in the last 90.', example: null, pill: '/pools/{pool}/ohlcv/day' },
-    { id: 'authority', icon: 'key', title: 'Who can still mint or freeze it?', body: 'Holders, authorities and GT score. Risk facts, never a reason to burn.', example: null, pill: '/tokens/{mint}/info' },
-    { id: 'reference', icon: 'coin', title: 'What is a SOL worth?', body: 'The reference price of SOL, USDC and USDT, for the dollar figures.', example: null, pill: '/simple/price' },
+    { id: 'money', source: 'Pool reserves', icon: 'pool', title: 'How much money is behind the price?', body: 'The SOL, USDC or USDT on the other side of the pool a price comes from.', figure: '$0.50', example: 'Of USDC, behind the price that put one holding at $21,216.17.', pill: 'include_composition=true' },
+    { id: 'name', source: 'Coin list', icon: 'twins', title: 'Is it the token you think it is?', body: 'Whether CoinGecko lists a different token under the same name, by contract address.', example: 'It lists a different token as Orca.', pill: '/coins/list?include_platform=true' },
+    { id: 'trade', source: 'Token prices', icon: 'clock', title: 'When did it last trade?', body: 'The price of a holding, and how old the trade behind it is.', example: "Orca's: 49 days before it was read.", pill: '/tokens/multi' },
+    { id: 'history', source: 'Pool history', icon: 'bars', title: 'Has anyone traded it lately?', body: 'Before a burn is offered: whether a day of $10 or more has traded in the last 90.', example: null, pill: '/pools/{pool}/ohlcv/day' },
+    { id: 'authority', source: 'Token info', icon: 'key', title: 'Who can still mint or freeze it?', body: 'Holders, authorities and GT score. Risk facts, never a reason to burn.', example: null, pill: '/tokens/{mint}/info' },
+    { id: 'reference', source: 'Reference price', icon: 'coin', title: 'What is a SOL worth?', body: 'The reference price of SOL, USDC and USDT, for the dollar figures.', example: null, pill: '/simple/price' },
   ],
   independent: 'Net Worthless is an independent project: CoinGecko neither backs nor endorses it.',
 } as const;
@@ -119,10 +132,14 @@ export const BUILT_TEXT = {
 
 export const ENTER_TEXT = {
   heading: ['What would your wallet ', 'really', ' sell for?'],
+  enter: 'Enter the app',
+  or: 'or check any address',
   label: 'Solana address',
   placeholder: 'Paste a Solana address',
   button: 'Check',
   safety: 'Read-only. Never asks for your seed phrase.',
+  tag: { listed: "CoinGecko's onchain price", real: 'in the pool behind it' },
+  footnote: "The tag shows one holding of a real public wallet: balance read 6 Dec 2026; CoinGecko's onchain price and pool figure 7 Dec 2026.",
   refused: {
     empty: 'Paste an address first.',
     invalid: 'That is not a Solana address.',
@@ -132,8 +149,7 @@ export const ENTER_TEXT = {
 } as const;
 
 export const FAQ_TEXT = {
-  pill: 'FAQ',
-  heading: 'Go on, be suspicious.',
+  heading: ['Go on, be ', 'suspicious', '.'],
   sub: 'It is your wallet. Here is what the code can back up.',
   curious: { title: 'Still curious?', text: 'Every answer here can be checked in the source.', button: 'Read it on GitHub' },
   items: [
@@ -159,6 +175,5 @@ export const FOOTER_TEXT = {
     data: { heading: 'Data' },
   },
   status: 'Solana mainnet',
-  owner: '\u00a9 2026 Taylan Bal',
   lines: ['Built for the Long Tail hackathon', 'Not financial advice', 'Never asks for your seed phrase or private key'],
 } as const;

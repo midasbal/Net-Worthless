@@ -20,11 +20,11 @@ export function Landing() {
       <Header />
       <main className="lp">
         <Story />
+        <BuiltOn />
         <Proof />
         <How />
         <CoinGeckoSays />
         <Safety />
-        <BuiltOn />
         <Enter />
         <Faq />
       </main>

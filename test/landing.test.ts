@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 import { classify } from '@core/classify';
 import { ATTRIBUTION, CANONICAL_ADDRESS, CHECK_PATH, EXAMPLE_WALLETS, LICENSE_URL, REFERENCE_PRICE_IDS, REPOSITORY_URL, THRESHOLDS } from '@core/constants';
-import { BUILT_TEXT, COINGECKO_TEXT, ENTER_TEXT, FAQ_TEXT, FOOTER_TEXT, HERO_TEXT, HOW_TEXT, SAFETY_TEXT, STATEMENT_TEXT } from '@core/copy/landing';
+import { BUILT_TEXT, COINGECKO_TEXT, ENTER_TEXT, FAQ_TEXT, FOOTER_TEXT, HERO_TEXT, HOW_TEXT, PROOF_TEXT, SAFETY_TEXT, SECTION_TEXT, STATEMENT_TEXT } from '@core/copy/landing';
 import { evidenceFor } from '@core/evidence';
 import { linkTo } from '@core/links';
 import { formatUsd } from '@core/money';
@@ -22,7 +22,7 @@ import { createCoinIndex } from '@server/coin-index';
 import { createCoinGeckoClient } from '@server/clients/coingecko';
 import { contrast, PALETTES } from '@ui/design-lab/options';
 import { judgeAddress } from '@ui/landing/address-input';
-import { HELD, ORCA, ROWS, RUNS } from '@ui/landing/figures';
+import { HELD, ORCA, ROWS, RUNS, SEED } from '@ui/landing/figures';
 import { appAddressFor } from '@ui/landing/FragmentForward';
 import { Landing } from '@ui/landing/Landing';
 
@@ -137,6 +137,39 @@ describe('the proof chips are the recorded runs', () => {
   });
 });
 
+describe('the disclosure is what the chain shows of the test wallet\u2019s setting up', () => {
+  interface Ix { programId: string; parsed?: { type?: string; info?: { mint?: string } } }
+  interface Balance { owner?: string; mint: string; uiTokenAmount: { amount: string } }
+  interface Tx { blockTime: number; meta: { err: unknown; preTokenBalances: Balance[]; postTokenBalances: Balance[]; innerInstructions?: { instructions: Ix[] }[] }; transaction: { signatures: string[]; message: { accountKeys: { pubkey: string }[]; instructions: Ix[] } } }
+  const all = loadFixture<Tx[]>('solana-rpc', 'seed-transactions').response.body!;
+  const WSOL = 'So11111111111111111111111111111111111111112';
+
+  // The wallet of the three runs: the one the proof section is about.
+  const wallet = run('run-close', RUNS.close.signature).record.feePayer;
+
+  it('the day in UTC, the tokens bought on Jupiter and the test tokens minted, all by that wallet', () => {
+    expect(all.every((t) => t.meta.err === null && t.transaction.message.accountKeys[0]!.pubkey === wallet)).toBe(true);
+    const first = [...all].sort((a, b) => a.blockTime - b.blockTime)[0]!;
+    expect(first.transaction.signatures[0]).toBe(SEED.first);
+    const days = new Set(all.map((t) => new Date(t.blockTime * 1000).toISOString().slice(0, 10)));
+    expect([...days]).toEqual(['2026-12-10']);
+    expect(SEED.date).toBe('10 Dec 2026');
+    const instructions = (t: Tx) => [...t.transaction.message.instructions, ...(t.meta.innerInstructions ?? []).flatMap((g) => g.instructions)];
+    const minted = new Set(all.flatMap((t) => instructions(t).flatMap((i) => (i.parsed?.type?.startsWith('initializeMint') ? [i.parsed.info!.mint!] : []))));
+    const bought = new Set(
+      all
+        .filter((t) => t.transaction.message.instructions.some((i) => i.programId === 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4'))
+        .flatMap((t) => {
+          const held = (list: Balance[]) => new Map(list.filter((b) => b.owner === wallet).map((b) => [b.mint, BigInt(b.uiTokenAmount.amount)]));
+          const before = held(t.meta.preTokenBalances);
+          return [...held(t.meta.postTokenBalances)].filter(([mint, amount]) => mint !== WSOL && amount > (before.get(mint) ?? 0n)).map(([mint]) => mint);
+        }),
+    );
+    expect([bought.size, minted.size]).toEqual([SEED.bought, SEED.minted]);
+    expect([...bought].some((mint) => minted.has(mint))).toBe(false);
+  });
+});
+
 describe('what the copy says is what the code does', () => {
   it('a footnote names the dates of the recordings it rests on', () => {
     const day = (name: string, upstream: 'coingecko' | 'jupiter' | 'helius') => new Date(loadFixture(upstream, name).provenance.capturedAt).getUTCDate();
@@ -220,8 +253,8 @@ describe('the page as served, before any script', () => {
     for (const figure of [ORCA.value, ORCA.poolMoney, ...ROWS.flatMap((r) => [r.listed, r.real]), RUNS.solAdded, RUNS.close.sol, RUNS.sale.arrived, RUNS.sale.minimum]) expect(text, figure).toContain(figure);
     expect(html).not.toMatch(/\sstyle=/);
     for (const signature of [RUNS.close.signature, RUNS.burn.signature, RUNS.sale.signature]) expect(html).toContain(`href="${linkTo('tx', signature)!}"`);
-    // The header, the first screen, the footer's button and its Product column.
-    expect(html.split(`href="${CHECK_PATH}"`).length - 1).toBe(4);
+    // The header, the first screen, the closing section, the footer's button and its Product column.
+    expect(html.split(`href="${CHECK_PATH}"`).length - 1).toBe(5);
     expect(html).toContain(ATTRIBUTION.coingecko.text);
   });
 
@@ -232,14 +265,63 @@ describe('the page as served, before any script', () => {
     expect(private_.filter((address) => html.includes(address) || html.includes(address.slice(0, 12)))).toEqual([]);
   });
 
-  it('carries what the SPEC asks of every footer, and links only what exists', () => {
+  it('carries what the SPEC asks of every footer, three lines at its foot, and links only what exists', () => {
     const footer = /<footer[\s\S]*<\/footer>/.exec(html)![0];
-    for (const piece of [ATTRIBUTION.coingecko.text, ATTRIBUTION.jupiter.text, ATTRIBUTION.jupiter.apiLabel, CANONICAL_ADDRESS, ...FOOTER_TEXT.lines, '\u00a9 2026 Taylan Bal']) expect(footer, piece).toContain(piece);
+    for (const piece of [ATTRIBUTION.coingecko.text, ATTRIBUTION.jupiter.text, ATTRIBUTION.jupiter.apiLabel]) expect(footer, piece).toContain(piece);
+    expect(FOOTER_TEXT.lines).toEqual(['Built for the Long Tail hackathon', 'Not financial advice', 'Never asks for your seed phrase or private key']);
+    const base = /<div class="lp-footer-base">[\s\S]*?<\/ul>/.exec(footer)![0];
+    expect([...base.matchAll(/<li>([^<]*)<\/li>/g)].map((m) => m[1])).toEqual([...FOOTER_TEXT.lines]);
+    expect(footer).not.toContain('Taylan Bal');
+    expect(footer).not.toContain('vercel.app');
     for (const href of [REPOSITORY_URL, LICENSE_URL, ATTRIBUTION.coingecko.url.replaceAll('&', '&amp;')]) expect(footer).toContain(`href="${href}"`);
     for (const [, anchor] of footer.matchAll(/href="#([a-z-]+)"/g)) expect(html, anchor).toContain(`id="${anchor}"`);
     expect(footer).not.toMatch(/Docs|Feedback/);
     expect(existsSync(join(root, 'FEEDBACK.md'))).toBe(false);
     expect(read('LICENSE')).toContain('Copyright (c) 2026 Taylan Bal');
+  });
+
+  it('numbers its sections 01 to 07 in page order, with Built on as an unnumbered divider under the story', () => {
+    const labels = [...html.matchAll(/lp-label-n">(\d\d)<\/span><span class="lp-label-name">([^<]+)</g)].map((m) => [m[1], m[2]]);
+    expect(labels).toEqual(Object.values(SECTION_TEXT).map((name, i) => [String(i + 1).padStart(2, '0'), name]));
+    const at = (id: string) => html.indexOf(`id="${id}"`);
+    const order = ['lp-h1', 'lp-statement-h', 'lp-built-h', 'lp-proof-h', 'lp-how-h', 'lp-cg-h', 'lp-safety-h', 'lp-enter-h', 'lp-faq-h'].map(at);
+    expect(order.every((position, i) => position >= 0 && (i === 0 || position > order[i - 1]!))).toBe(true);
+    expect(/<section class="lp-section lp-built"[\s\S]*?<\/section>/.exec(html)![0]).not.toContain('lp-label');
+  });
+
+  it('highlights one word in every section heading, none in the hero, and gives each word its own box', () => {
+    const words = ['statement', 'proof', 'how', 'cg', 'safety', 'enter', 'faq'].map((name) => {
+      const heading = new RegExp(`<h2 id="lp-${name}-h"[^>]*>([\\s\\S]*?)</h2>`).exec(html)![1]!;
+      const marks = [...heading.matchAll(/data-word="([^"]+)"/g)].map((m) => m[1]!);
+      expect(marks, name).toHaveLength(1);
+      return marks[0]!;
+    });
+    expect(words).toEqual(['gap', 'yourself', 'works', 'CoinGecko', 'protects', 'really', 'suspicious']);
+    expect(/<h1[\s\S]*?<\/h1>/.exec(html)![0]).not.toContain('lp-mark');
+    const css = read('src/ui/landing/landing.css');
+    for (const word of words) expect(css, word).toContain(`.lp-mark[data-word='${word}'] { --mark-top:`);
+  });
+
+  it('states the test wallet\u2019s setting up once, under the proof, with a setup transaction to check it by', () => {
+    const proof = /<section class="lp-section lp-proof"[\s\S]*?<\/section>/.exec(html)![0];
+    expect(proof).toContain(PROOF_TEXT.disclosure(SEED.date, SEED.bought, SEED.minted));
+    expect(proof).toContain(`href="${linkTo('tx', SEED.first)!}"`);
+    expect(html.split('for the demonstration').length - 1).toBe(1);
+  });
+
+  it('names each CoinGecko source in plain words above its endpoint', () => {
+    expect(COINGECKO_TEXT.cards.map((c) => c.source)).toEqual(['Pool reserves', 'Coin list', 'Token prices', 'Pool history', 'Token info', 'Reference price']);
+    for (const card of COINGECKO_TEXT.cards) expect(html).toContain(`<span>${card.source}</span><code>`);
+  });
+
+  it('closes on two ways in, the app first, and a decorative tag whose figures the footnote states', () => {
+    const enter = /<section class="lp-section lp-enter"[\s\S]*?<\/section>/.exec(html)![0];
+    expect(enter).toContain(`<a class="btn btn-primary lp-enter-cta" href="${CHECK_PATH}">${ENTER_TEXT.enter}</a>`);
+    expect(enter).not.toContain('class="btn btn-primary">');
+    const tag = enter.slice(enter.indexOf('class="lp-hook" aria-hidden="true"'), enter.indexOf('class="lp-enter-way"'));
+    expect([tag.includes(ORCA.value), tag.includes(ORCA.poolMoney)]).toEqual([true, true]);
+    expect(ENTER_TEXT.footnote).toContain("balance read 6 Dec 2026; CoinGecko's onchain price and pool figure 7 Dec 2026");
+    expect(enter).toContain(ATTRIBUTION.coingecko.text);
   });
 
   it('shows every question with its answer, and the recorded deposit in the one that states it', () => {

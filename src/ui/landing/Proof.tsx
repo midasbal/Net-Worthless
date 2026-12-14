@@ -4,11 +4,15 @@ import { PROOF_TEXT } from '@core/copy/landing';
 import { linkTo } from '@core/links';
 
 import { Dots } from './Dots';
-import { RUNS } from './figures';
+import { RUNS, SEED } from './figures';
+import { Mark } from './Mark';
+import { SectionLabel } from './SectionLabel';
 
 const CLOSE_TX = linkTo('tx', RUNS.close.signature) ?? '';
 const BURN_TX = linkTo('tx', RUNS.burn.signature) ?? '';
 const SALE_TX = linkTo('tx', RUNS.sale.signature) ?? '';
+/** The first transaction that set the test wallet up: its page shows the day. */
+const SETUP_TX = linkTo('tx', SEED.first) ?? '';
 
 function Run({ kind, figure, unit, detail, change }: { readonly kind: string; readonly figure: string; readonly unit: string; readonly detail: string; readonly change: string }) {
   return (
@@ -35,7 +39,10 @@ export function Proof() {
     <section className="lp-section lp-proof" id="proof" aria-labelledby="lp-proof-h">
       <Dots id="lp-dots-proof" />
       <header className="lp-head" data-reveal>
-        <h2 id="lp-proof-h">{PROOF_TEXT.heading}</h2>
+        <SectionLabel id="proof" />
+        <h2 id="lp-proof-h">
+          <Mark heading={PROOF_TEXT.heading} />
+        </h2>
         <p className="lp-body">{PROOF_TEXT.body}</p>
       </header>
       <div className="lp-total" data-reveal>
@@ -61,6 +68,12 @@ export function Proof() {
           </a>
         </li>
       </ul>
+      <p className="lp-disclosure" data-reveal>
+        {PROOF_TEXT.disclosure(SEED.date, SEED.bought, SEED.minted)}{' '}
+        <a href={SETUP_TX} target="_blank" rel="noopener noreferrer">
+          {PROOF_TEXT.setup}
+        </a>
+      </p>
       <p className="lp-foot lp-foot-centre">{PROOF_TEXT.footnote}</p>
     </section>
   );
