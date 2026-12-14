@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest';
 
 import { createRpcCall } from '@client/account-reader';
 import { createEnrichment } from '@client/enrichment';
-import { UPSTREAM } from '@core/constants';
 import { authorityFact, renderFact } from '@core/evidence';
 import { fromBase64 } from '@core/solana';
 import { decodeMintData } from '@core/solana/token-data';
@@ -22,6 +21,7 @@ import { createHealthBoard } from '@server/health';
 import { createServerIo } from '@server/io';
 
 import { capture, pickHeaders, responseBlock, spend } from '../../scripts/lib/fixture-io.mjs';
+import { COINGECKO_API } from '@server/upstream-origins';
 
 const note = (line: string) => appendFileSync(new URL('../../.raw-capture/r26-notes.txt', import.meta.url), `${line}\n`);
 const clock = { now: () => Date.now() };
@@ -74,7 +74,7 @@ describe('R2.6 live: CRM authorities, CoinGecko against the chain', { timeout: 6
     note(`chain (slot ${answer.context.slot}) mint authority ${chain.mint ? 'set' : 'none'}, freeze authority ${chain.freeze ? 'set' : 'none'}`);
     note(renderFact(authorityFact('mint', chain.mint, reading.facts.mintAuthority)).text);
     note(renderFact(authorityFact('freeze', chain.freeze, reading.facts.freezeAuthority)).text);
-    writeFileSync(new URL('../../../ideation/probes/r26_crm_recheck.json', import.meta.url), `${JSON.stringify({ ...raw, origins: { coingecko: UPSTREAM.coingecko.origin } }, null, 1)}\n`);
+    writeFileSync(new URL('../../../ideation/probes/r26_crm_recheck.json', import.meta.url), `${JSON.stringify({ ...raw, origins: { coingecko: COINGECKO_API.origin } }, null, 1)}\n`);
     expect(reading.state).toBe('read');
   });
 });

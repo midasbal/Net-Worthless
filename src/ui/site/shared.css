@@ -1,0 +1,30 @@
+/* What the landing page and the app share: the address field, the highlight motif, the icon base and the text for readers only.
+   Imported at the top of each page's own style sheet, so that the page's rules come after and win. */
+.lp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lp-mark { position: relative; display: inline-block; line-height: 1.02; white-space: nowrap; }
+.lp-mark-clip { position: absolute; left: -0.07em; right: -0.07em; top: var(--mark-top, 0); bottom: var(--mark-bottom, 0); overflow: hidden; }
+.lp-mark-mover { display: block; position: relative; height: 100%; overflow: hidden; background: var(--accent); clip-path: polygon(0 0.07em, 100% 0, calc(100% - 0.03em) calc(100% - 0.07em), 0.04em 100%); }
+.lp-mark-ink { position: absolute; left: 0; right: 0; top: calc(-1 * var(--mark-top, 0em)); padding-left: 0.07em; color: var(--on-accent); text-align: left; white-space: nowrap; }
+.lp-mark-mover, .lp-mark-ink { transition: transform 0.8s cubic-bezier(0.76, 0, 0.16, 1) 0.35s; }
+.lp-icon { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.lp-address { width: min(100%, 540px); }
+.lp-field { display: flex; align-items: center; gap: 8px; box-sizing: border-box; padding: 8px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); box-shadow: var(--shadow); }
+.lp-field:focus-within { border-color: var(--accent); outline: 1px solid var(--accent); }
+.lp-field input { flex: 1; min-width: 0; height: 48px; padding: 0 8px 0 16px; border: 0; background: transparent; color: var(--text); font-family: var(--mono); font-size: 16px; letter-spacing: -0.02em; outline: none; text-overflow: ellipsis; }
+.lp-field input::placeholder { color: var(--text3); }
+.lp-field .btn { flex: none; min-height: 48px; min-width: 88px; background: var(--raised); font-family: inherit; cursor: pointer; }
+/* A refusal takes the safety line's place: one spot, sized for the longer of the two, so nothing moves when it arrives. */
+.lp-under { display: grid; min-height: 46px; margin-top: 14px; padding: 0 12px; line-height: 1.45; }
+.lp-under p { grid-area: 1 / 1; margin: 0; }
+.lp-refused { color: var(--warning); font-size: 14px; }
+.lp-enter-safety { color: var(--text3); font-size: 13.5px; }
+.lp-refused:not(:empty) + .lp-enter-safety { visibility: hidden; }
+@media (max-width: 479px) {
+  .lp-field input { padding-left: 10px; }
+  .lp-field .btn { min-width: 72px; padding: 0 14px; }
+  .lp-under { min-height: 66px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-mark-mover, .lp-mark-ink { transition: none; }
+}

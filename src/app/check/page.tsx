@@ -1,19 +1,18 @@
 import type { Metadata } from 'next';
 
-import { PRODUCT_NAME } from '@core/constants';
 import { SITE } from '@core/copy/site';
+import { CheckApp } from '@ui/check/CheckApp';
 import { Header } from '@ui/site/Header';
 
 export const metadata: Metadata = { title: SITE.checkTitle, alternates: { canonical: '/check' } };
 
-// The wallet app's address. TEMPORARY content: the screens are a later plan.
+// The wallet app's address. The page itself is the same for everyone: the address to check never reaches the server with it.
 export default function CheckPage() {
   return (
     <>
       <Header />
-      <main className="check-placeholder" id="main" tabIndex={-1}>
-        <h1>{PRODUCT_NAME}</h1>
-        <p>{SITE.notBuilt}</p>
+      <main id="main" tabIndex={-1}>
+        <CheckApp />
       </main>
     </>
   );

@@ -217,3 +217,14 @@ describe('the transport to our own API', () => {
     await expect(readWallet(WALLETS.tidy, { rpc: world.rpc, clock: world.clock })).rejects.toMatchObject({ code: 'api_error' });
   });
 });
+
+describe('progress while paging', () => {
+  it('says how many token accounts have arrived after each page, up to all of them', async () => {
+    const world = readerOver(recordedAnswers('many'));
+    const arrived: number[] = [];
+    const reading = await readWallet(WALLETS.many, { rpc: world.rpc, clock: world.clock, onPage: (n) => arrived.push(n) });
+    expect(arrived).toHaveLength(reading.pages.reduce((sum, page) => sum + page.pages, 0));
+    expect(arrived).toEqual([...arrived].sort((a, b) => a - b));
+    expect(arrived.at(-1)).toBe(423);
+  });
+});

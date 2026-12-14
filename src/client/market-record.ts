@@ -5,7 +5,7 @@ import * as z from 'zod/mini';
 
 import type { CoinGeckoStatus } from '@core/fallback';
 import { isMint } from '@core/address';
-import { API, MARKET_RECORD } from '@core/constants';
+import { API, MARKET_RECORD, THRESHOLDS } from '@core/constants';
 import type { Clock, Fetch, Random, Sleep } from '@core/io';
 import { marketFacts, pagingStep, poolsToCheck, type DayCandle, type MarketFacts, type PoolHistory, type PoolListing, type PoolRef, type RecordMode } from '@core/market-record';
 import { sum, tryParseDecimal, type Decimal } from '@core/money';
@@ -226,5 +226,23 @@ export function createMarketRecords(deps: MarketRecordDeps) {
     return running;
   }
 
-  return { record, spent: () => spent };
+  /**
+   * The days a record's chart draws, from what was already read (it asks for nothing): for each day, the close in the pool that
+   * traded most that day, over days with a meaningful trade. In fallback nothing is handed out.
+   */
+  function series(mint: string): readonly DayCandle[] {
+    if (deps.status?.state().unavailable) return [];
+    const days = new Map<number, DayCandle>();
+    for (const [key, history] of histories) {
+      if (!key.endsWith(`:${mint}`)) continue;
+      for (const candle of history.candles.values()) {
+        if (candle.volumeUsd.lt(THRESHOLDS.meaningfulDayUsd)) continue;
+        const known = days.get(candle.timestamp);
+        if (!known || candle.volumeUsd.gt(known.volumeUsd)) days.set(candle.timestamp, candle);
+      }
+    }
+    return [...days.values()].sort((a, b) => a.timestamp - b.timestamp);
+  }
+
+  return { record, series, spent: () => spent };
 }

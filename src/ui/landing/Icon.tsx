@@ -17,6 +17,7 @@ const PATHS = {
   empty: 'M5 6h14M7 6l1 14h8l1-14M9.500 3.500h5M4 20.500 20 3.500',
   code: 'M8.500 7 3.500 12l5 5M15.500 7l5 5-5 5M13.500 5l-3 14',
   up: 'M12 19.500v-15M5.500 11 12 4.500l6.500 6.500',
+  down: 'M6 9.5l6 6 6-6',
 } as const;
 
 export type IconName = keyof typeof PATHS;

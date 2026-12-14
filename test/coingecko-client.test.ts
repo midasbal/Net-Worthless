@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { BREAKER, HACKATHON_KEY_ENDS_AT_MS, UPSTREAM } from '@core/constants';
+import { BREAKER, HACKATHON_KEY_ENDS_AT_MS } from '@core/constants';
 import { createCoinGeckoClient } from '@server/clients/coingecko';
 
 import { loadFixture } from './support/fixtures';
 import { fixtureStep, START, testIo, timeoutError, type Step } from './support/upstream';
+import { COINGECKO_API } from '@server/upstream-origins';
 
 const KEY = 'test-cg-key-not-real';
 const GOFX = 'GFX1ZjR2P15tmrSwow6FjyDYcEkoFb4p4gJCpLBjaxHD';
@@ -35,7 +36,7 @@ describe('CoinGecko client: the recorded answers', () => {
     expect(gofx?.topPools.map((p) => p.money)).toEqual([null]);
     expect(tokens.find((x) => x.symbol === 'ORCA')?.priceUsd).toBeNull();
     const call = t.calls[0];
-    expect(call?.url).toBe(`${UPSTREAM.coingecko.origin}${UPSTREAM.coingecko.basePath}/onchain/networks/solana/tokens/multi/${mints.join(',')}?include=top_pools&include_composition=true`);
+    expect(call?.url).toBe(`${COINGECKO_API.origin}${COINGECKO_API.basePath}/onchain/networks/solana/tokens/multi/${mints.join(',')}?include=top_pools&include_composition=true`);
     expect(call?.headers['x-cg-pro-api-key']).toBe(KEY);
     expect(call?.url).not.toContain(KEY);
   });
@@ -159,7 +160,7 @@ describe('CoinGecko client: the circuit breaker (SPEC 11)', () => {
     const { t, cg } = make((call) => route(call));
     await three(cg, { code: 'unauthorized', counted: true });
     expect(probes(t.calls)).toBe(1);
-    expect(t.calls.find((c) => c.url.includes(PROBE))?.url).toBe(`${UPSTREAM.coingecko.origin}${UPSTREAM.coingecko.basePath}${PROBE}`);
+    expect(t.calls.find((c) => c.url.includes(PROBE))?.url).toBe(`${COINGECKO_API.origin}${COINGECKO_API.basePath}${PROBE}`);
     expect(cg.unavailable()).toBe(true);
     const sent = t.calls.length;
     await expect(cg.tokenInfo(GOFX)).rejects.toMatchObject({ code: 'breaker_open', keyEnded: false });

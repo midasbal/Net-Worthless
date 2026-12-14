@@ -14,6 +14,7 @@ import type { UpstreamIo } from '@core/io';
 import { UpstreamError } from '@core/upstream-error';
 
 import { parseJsonExact, retryAfterMs, sendOnce } from '@core/http';
+import { HELIUS_ORIGIN } from '../upstream-origins';
 
 const NAME = 'helius';
 const MAX_BYTES = 8_000_000;
@@ -113,7 +114,7 @@ export function createHeliusClient(options: HeliusOptions) {
         state.attempts += 1;
         options.onAttempt?.();
         // The only place the key is put into a URL. The URL is a local, handed to fetch and dropped.
-        const raw = await sendOnce(io, NAME, `${UPSTREAM.helius.origin}/?api-key=${apiKey}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body }, { timeoutMs: UPSTREAM.helius.timeoutMs, maxBytes: MAX_BYTES });
+        const raw = await sendOnce(io, NAME, `${HELIUS_ORIGIN}/?api-key=${apiKey}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body }, { timeoutMs: UPSTREAM.helius.timeoutMs, maxBytes: MAX_BYTES });
         io.log({ upstream: NAME, event: 'attempt', status: raw.status, attempt });
         if (raw.status === 429) throw new UpstreamError(NAME, 'rate_limited', { status: 429, ...optional(retryAfterMs(raw.headers, io.clock.now())) });
         if (raw.status === 401 || raw.status === 403) throw new UpstreamError(NAME, raw.status === 401 ? 'unauthorized' : 'forbidden', { status: raw.status });

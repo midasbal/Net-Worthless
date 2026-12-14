@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest';
 
 import { createRpcCall, readWallet } from '@client/account-reader';
 import { createEnrichment } from '@client/enrichment';
-import { UPSTREAM } from '@core/constants';
 import { holdingsOf, valueHolding, type ValuedHolding } from '@core/market';
 import { sum, type Decimal } from '@core/money';
 import { createLimiter } from '@server/api/framework';
@@ -22,6 +21,7 @@ import { createServerIo } from '@server/io';
 
 import { callCounts, capture, pickHeaders, responseBlock, spend } from '../../scripts/lib/fixture-io.mjs';
 import { readRecorded, WALLETS } from '../support/reader';
+import { COINGECKO_API } from '@server/upstream-origins';
 
 const NOTES = new URL('../../.raw-capture/r21-notes.txt', import.meta.url);
 const note = (line: string) => appendFileSync(NOTES, `${line}\n`);
@@ -94,6 +94,6 @@ describe('R2.1 live: three wallets priced', { timeout: 200_000 }, () => {
       expect(count((h) => h.marketData === 'unchecked')).toBe(0);
     }
     writeFileSync(new URL('../../.raw-capture/r21-valued.json', import.meta.url), JSON.stringify(all));
-    note(`calls: CoinGecko ${calls('coingecko:r21')} of 30, Helius ${calls('helius:r21')} of 10; origin ${UPSTREAM.coingecko.origin}`);
+    note(`calls: CoinGecko ${calls('coingecko:r21')} of 30, Helius ${calls('helius:r21')} of 10; origin ${COINGECKO_API.origin}`);
   });
 });

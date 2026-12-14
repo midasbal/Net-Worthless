@@ -103,7 +103,7 @@ const compareBytes = (a: Uint8Array, b: Uint8Array): number => {
   return 0;
 };
 
-async function readPages(owner: string, program: TokenProgramKind, rpc: RpcCall, pause: () => Promise<void>): Promise<{ accounts: { program: TokenProgramKind; pubkey: string; chain: RawChainAccount }[]; page: PageInfo }> {
+async function readPages(owner: string, program: TokenProgramKind, rpc: RpcCall, pause: () => Promise<void>, onPage: (arrived: number) => void): Promise<{ accounts: { program: TokenProgramKind; pubkey: string; chain: RawChainAccount }[]; page: PageInfo }> {
   const accounts: { program: TokenProgramKind; pubkey: string; chain: RawChainAccount }[] = [];
   const slots: number[] = [];
   let key: string | null = null;
@@ -126,6 +126,7 @@ async function readPages(owner: string, program: TokenProgramKind, rpc: RpcCall,
       if (highest === null || compareBytes(bytes, highest) > 0) highest = bytes;
       accounts.push({ program, pubkey: entry.pubkey, chain: toChain(entry.account, entry.pubkey) });
     }
+    onPage(answer.value.accounts.length);
     key = answer.value.paginationKey;
     if (key !== null && used.has(key)) throw new ReadError('bad_answer'); // a cursor that does not move would loop for ever
     if (key !== null) used.add(key);
@@ -151,6 +152,8 @@ export interface ReadDeps {
   readonly pause?: () => Promise<void>;
   /** Told the accounts read so far while paging, then how many are classified. */
   readonly onProgress?: (progress: ReadingProgress) => void;
+  /** Told how many token accounts have arrived, after each page of either program. */
+  readonly onPage?: (accountsSoFar: number) => void;
 }
 
 const noPause = (): Promise<void> => Promise.resolve();
@@ -160,7 +163,9 @@ export async function readWallet(owner: string, deps: ReadDeps): Promise<WalletR
   if (!isAddress(owner)) throw new ReadError('invalid_address');
   const { rpc } = deps;
   const pause = deps.pause ?? noPause;
-  const sets = await Promise.all((['token', 'token-2022'] as const).map((program) => readPages(owner, program, rpc, pause)));
+  let arrived = 0;
+  const onPage = (more: number) => deps.onPage?.((arrived += more));
+  const sets = await Promise.all((['token', 'token-2022'] as const).map((program) => readPages(owner, program, rpc, pause, onPage)));
   const tokenAccounts = sets.flatMap((s) => s.accounts);
   deps.onProgress?.({ done: 0, total: tokenAccounts.length });
 

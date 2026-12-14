@@ -19,6 +19,8 @@ import {
   VERIFIED_TRANSFER_HOOK_PROGRAMS,
 } from '@core/constants';
 
+import { COINGECKO_API, HELIUS_ORIGIN } from '@server/upstream-origins';
+
 import { loadFixture } from './support/fixtures';
 
 interface CoinGeckoError {
@@ -61,11 +63,14 @@ describe('constants', () => {
     expect(UPSTREAM).toEqual({
       callDeadlineMs: 8_000,
       jitter: 0.25,
-      coingecko: { origin: 'https://pro-api.coingecko.com', basePath: '/api/v3', timeoutMs: 10_000, perMinute: 450, burst: 30 },
-      helius: { origin: 'https://mainnet.helius-rpc.com', timeoutMs: 15_000, perSecond: 10, sendPerSecond: 1, maxAttempts: 5, baseMs: 1_000, capMs: 30_000 },
+      coingecko: { timeoutMs: 10_000, perMinute: 450, burst: 30 },
+      helius: { timeoutMs: 15_000, perSecond: 10, sendPerSecond: 1, maxAttempts: 5, baseMs: 1_000, capMs: 30_000 },
       jupiter: { origin: 'https://api.jup.ag', timeoutMs: 10_000, perSecond: 1, orderPacing: { documentedLimit: 30, documentedWindowMs: 60_000, resetMarginMs: 1_000, sentMarginMs: 250 }, orderMaxWaitMs: 70_000, priceIdsPerRequest: 50 },
       publicnode: { timeoutMs: 15_000, maxAccountsPerRead: 10 },
     });
+    // The keyed upstreams' hosts are in server code only.
+    expect(HELIUS_ORIGIN).toBe('https://mainnet.helius-rpc.com');
+    expect(COINGECKO_API).toEqual({ origin: 'https://pro-api.coingecko.com', basePath: '/api/v3' });
     expect(BREAKER.probeIntervalMs).toBe(30_000);
     expect(BREAKER.consecutiveFailures).toBe(3);
     expect(BREAKER.windowMs).toBe(60_000);

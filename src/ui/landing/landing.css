@@ -1,3 +1,4 @@
+@import '../site/shared.css';
 /* The landing page. Tokens: src/ui/theme/tokens.css. Flat colour, hairlines, one shadow, the dot grid; no gradient. What moves,
    moves by transform and opacity, and every base style here is the final state, so a page without motion shows every figure. */
 
@@ -5,7 +6,6 @@
 .lp h1, .lp h2, .lp h3, .lp p, .lp ul, .lp ol, .lp figure { margin: 0; }
 .lp ul, .lp ol { padding: 0; list-style: none; }
 .lp a:focus-visible, .lp button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.lp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lp-dots { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; }
 .lp-dots circle { fill: var(--line); opacity: 0.55; }
 .lp-foot { max-width: 62ch; color: var(--text3); font-size: 13px; line-height: 1.55; }
@@ -191,7 +191,6 @@
 /* The highlight: a flat, hand-cut block of the accent fitted to one word's letters, swept in from the left (Mark.tsx). Each box
    comes from the word's own extents in the display face at line-height 1.02: from its tallest letter (x-height, ascender or
    capital) to its lowest (baseline or descender), with a little air. The top and foot slope by about one degree. */
-.lp-mark { position: relative; display: inline-block; line-height: 1.02; white-space: nowrap; }
 .lp-mark[data-word='gap'] { --mark-top: 0.305em; --mark-bottom: -0.165em; }
 .lp-mark[data-word='yourself'] { --mark-top: 0.155em; --mark-bottom: -0.155em; }
 .lp-mark[data-word='works'] { --mark-top: 0.155em; --mark-bottom: 0.005em; }
@@ -199,10 +198,6 @@
 .lp-mark[data-word='protects'] { --mark-top: 0.195em; --mark-bottom: -0.155em; }
 .lp-mark[data-word='really'] { --mark-top: 0.155em; --mark-bottom: -0.155em; }
 .lp-mark[data-word='suspicious'] { --mark-top: 0.125em; --mark-bottom: -0.155em; }
-.lp-mark-clip { position: absolute; left: -0.07em; right: -0.07em; top: var(--mark-top, 0); bottom: var(--mark-bottom, 0); overflow: hidden; }
-.lp-mark-mover { display: block; position: relative; height: 100%; overflow: hidden; background: var(--accent); clip-path: polygon(0 0.07em, 100% 0, calc(100% - 0.03em) calc(100% - 0.07em), 0.04em 100%); }
-.lp-mark-ink { position: absolute; left: 0; right: 0; top: calc(-1 * var(--mark-top, 0em)); padding-left: 0.07em; color: var(--on-accent); text-align: left; white-space: nowrap; }
-.lp-mark-mover, .lp-mark-ink { transition: transform 0.8s cubic-bezier(0.76, 0, 0.16, 1) 0.35s; }
 [data-reveal='waiting'] .lp-mark-mover { transform: translateX(-101%); }
 [data-reveal='waiting'] .lp-mark-ink { transform: translateX(101%); }
 
@@ -212,7 +207,6 @@
 .lp-label-n { min-width: 34px; background: var(--accent); color: var(--on-accent); font-weight: 600; letter-spacing: 0.02em; }
 .lp-label-name { padding: 0 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text2); }
 
-.lp-icon { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---- proof: the whole, then its three parts ------------------------------------------------------------------------------------- */
 .lp-proof .lp-head { margin-left: auto; margin-right: auto; text-align: center; }
@@ -397,23 +391,6 @@
 .lp .lp-or { display: flex; align-items: center; gap: 14px; margin: 26px 0 14px; color: var(--text3); font-size: 13px; }
 .lp-or::before, .lp-or::after { content: ''; width: 34px; border-top: 1px solid var(--line); }
 .lp-enter-way > .lp-foot { margin-top: 22px; }
-.lp-address { width: min(100%, 540px); }
-.lp-field { display: flex; align-items: center; gap: 8px; box-sizing: border-box; padding: 8px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); box-shadow: var(--shadow); }
-.lp-field:focus-within { border-color: var(--accent); outline: 1px solid var(--accent); }
-.lp-field input { flex: 1; min-width: 0; height: 48px; padding: 0 8px 0 16px; border: 0; background: transparent; color: var(--text); font-family: var(--mono); font-size: 16px; letter-spacing: -0.02em; outline: none; text-overflow: ellipsis; }
-.lp-field input::placeholder { color: var(--text3); }
-.lp-field .btn { flex: none; min-height: 48px; min-width: 88px; background: var(--raised); font-family: inherit; cursor: pointer; }
-/* A refusal takes the safety line's place: one spot, sized for the longer of the two, so nothing moves when it arrives. */
-.lp-under { display: grid; min-height: 46px; margin-top: 14px; padding: 0 12px; line-height: 1.45; }
-.lp-under p { grid-area: 1 / 1; margin: 0; }
-.lp-refused { color: var(--warning); font-size: 14px; }
-.lp-enter-safety { color: var(--text3); font-size: 13.5px; }
-.lp-refused:not(:empty) + .lp-enter-safety { visibility: hidden; }
-@media (max-width: 479px) {
-  .lp-field input { padding-left: 10px; }
-  .lp-field .btn { min-width: 72px; padding: 0 14px; }
-  .lp-under { min-height: 66px; }
-}
 @media (min-width: 960px) {
   .lp-enter { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); column-gap: 56px; align-items: center; text-align: left; }
   .lp-enter-stage { --thread: 130px; --tag: 262px; height: calc(var(--thread) + 320px); align-self: start; }

@@ -3,8 +3,6 @@ export const SITE = {
   check: 'Check a wallet',
   skip: 'Skip to content',
   checkTitle: 'Check a wallet | Net Worthless',
-  /** TEMPORARY: /check holds no screens yet. */
-  notBuilt: 'The wallet screens are not built yet, so nothing on this page reads a wallet.',
 } as const;
 
 /** What a shared link says of the site: its description, and the words on its preview image. */

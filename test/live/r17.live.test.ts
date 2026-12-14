@@ -12,7 +12,7 @@ import { createRpcCall } from '@client/account-reader';
 import { createExecutor } from '@client/executor';
 import { planBatches, type PlannedTransaction } from '@core/batch-planner';
 import { observe, PENDING, type SignatureStatus } from '@core/confirmation';
-import { LIGHTHOUSE, PROGRAM_IDS, UPSTREAM, WALLET_GUARD_UNITS } from '@core/constants';
+import { LIGHTHOUSE, PROGRAM_IDS, WALLET_GUARD_UNITS } from '@core/constants';
 import { RECORD_KEY } from '@core/run-record';
 import { assembleV0, checkSignedAgainstPrepared, decodeTransaction, signatureOf, type InstructionSpec } from '@core/solana';
 import { createLimiter } from '@server/api/framework';
@@ -27,6 +27,7 @@ import { callCounts, spend } from '../../scripts/lib/fixture-io.mjs';
 import { readRecorded } from '../support/reader';
 import { signerAddress, signWith } from '../support/signing';
 import { BLOCKHASH, USER } from '../support/solana';
+import { HELIUS_ORIGIN } from '@server/upstream-origins';
 
 const NOTES = new URL('../../.raw-capture/r17-notes.txt', import.meta.url);
 const note = (line: string) => appendFileSync(NOTES, `${line}\n`);
@@ -54,7 +55,7 @@ const rpc = createRpcCall({ fetch: (_url, init) => routes.rpc(new Request('https
 async function publicSignatures(program: string): Promise<{ signature: string; err: unknown; confirmationStatus: string }[]> {
   spend('helius:r17');
   try {
-    const response = await fetch(`${UPSTREAM.helius.origin}/?api-key=${KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getSignaturesForAddress', params: [program, { limit: 200, commitment: 'confirmed' }] }) });
+    const response = await fetch(`${HELIUS_ORIGIN}/?api-key=${KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getSignaturesForAddress', params: [program, { limit: 200, commitment: 'confirmed' }] }) });
     return ((await response.json()) as { result: { signature: string; err: unknown; confirmationStatus: string }[] }).result;
   } catch {
     throw new Error('the discovery call failed');

@@ -9,9 +9,10 @@ import { ENTER_TEXT } from '@core/copy/landing';
 
 import { judgeAddress } from './address-input';
 
-export function AddressForm() {
+/** `refused`: why an address that arrived in the page's own address was not used. `label`: the placeholder, where it differs. */
+export function AddressForm({ refused, label }: { readonly refused?: keyof typeof ENTER_TEXT.refused; readonly label?: string } = {}) {
   const field = useRef<HTMLInputElement>(null);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<string>(refused ? ENTER_TEXT.refused[refused] : '');
   const warned = message === ENTER_TEXT.refused.phrase || message === ENTER_TEXT.refused.secret;
 
   const refuse = (kind: keyof typeof ENTER_TEXT.refused) => {
@@ -42,7 +43,7 @@ export function AddressForm() {
           ref={field}
           id="lp-address"
           type="text"
-          placeholder={ENTER_TEXT.placeholder}
+          placeholder={label ?? ENTER_TEXT.placeholder}
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="none"

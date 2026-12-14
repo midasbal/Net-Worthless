@@ -303,3 +303,15 @@ describe('cost and cache', () => {
     expect(await header(4_000_000_000)).toBe('public, s-maxage=300, stale-while-revalidate=600');
   });
 });
+
+describe('the days a record\'s chart draws', () => {
+  it('takes each day from the pool that traded most that day, skips days under $10, and asks for nothing', async () => {
+    const pages: Record<string, Row[]> = { [pool(1)]: [row(ago(3), 1, 100), row(ago(2), 2, 500), row(ago(1), 3, 9)], [pool(2)]: [row(ago(3), 4, 200), row(ago(2), 5, 50)] };
+    const w = world({ pools: [[pool(1), null], [pool(2), null]], page: (address, before) => (before === undefined ? pages[address]! : []) });
+    await w.records.record(MINT, 'full');
+    const asked = w.asked.length;
+    expect(w.records.series(MINT).map((c) => [c.timestamp, c.close.toString()])).toEqual([[ago(3), '4'], [ago(2), '2']]);
+    expect(w.records.series(addressFrom(2))).toEqual([]);
+    expect(w.asked).toHaveLength(asked);
+  });
+});

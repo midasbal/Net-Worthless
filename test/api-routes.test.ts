@@ -3,7 +3,7 @@
 // the real clients over a scripted network.
 import { describe, expect, it } from 'vitest';
 
-import { API, BATCH, PRIORITY_FEE_CAP_LAMPORTS, PROGRAM_IDS, UPSTREAM } from '@core/constants';
+import { API, BATCH, PRIORITY_FEE_CAP_LAMPORTS, PROGRAM_IDS } from '@core/constants';
 import { ADDRESS_LOOKUP_TABLE_PROGRAM, assembleV0, burnChecked, clientTerms, closeAccount, computeBudgetOf, decodeTransaction, fromBase64, type InstructionSpec, lookupTablesFromAccounts, minimumReceivedFor, setComputeUnitLimit, setComputeUnitPrice, toBase64, verifyForRelay } from '@core/solana';
 import { bucketOf, type RouteLogLine } from '@server/api/framework';
 import type { ApiDeps } from '@server/api/routes';
@@ -12,6 +12,7 @@ import { addressFrom, BLOCKHASH, encodeLookupTableAccount } from './support/sola
 
 import { CG_KEY, chainAnswers, HELIUS_KEY, JUP_KEY, jsonOf, makeApi, request, type Upstreams } from './support/api';
 import { fixtureStep, START, type Step } from './support/upstream';
+import { HELIUS_ORIGIN } from '@server/upstream-origins';
 
 const WALLET = '4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW';
 const MINT = 'GFX1ZjR2P15tmrSwow6FjyDYcEkoFb4p4gJCpLBjaxHD';
@@ -297,7 +298,7 @@ describe('logs', () => {
     expect(api.routeLogs.length).toBe(5);
     for (const line of api.routeLogs) expect(Object.keys(line).sort()).toEqual(expect.arrayContaining(['route', 'status', 'ms']));
     expect(START).toBeGreaterThan(0);
-    expect(UPSTREAM.helius.origin).toContain('helius');
+    expect(HELIUS_ORIGIN).toContain('helius');
   });
 });
 

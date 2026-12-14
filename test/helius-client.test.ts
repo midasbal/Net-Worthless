@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { UPSTREAM } from '@core/constants';
 import { createHeliusClient } from '@server/clients/helius';
 import { scrub } from '@server/redact';
 
 import { fixtureStep, testIo, timeoutError, type Step } from './support/upstream';
+import { HELIUS_ORIGIN } from '@server/upstream-origins';
 
 const KEY = 'test-helius-key-not-real-0123456789';
 const TIDY = 'GfE9RfiszsSiXiryNM4JsuncczLoCGHqCFod2gK1kwCk';
@@ -38,7 +38,7 @@ describe('Helius client: the recorded answers', () => {
     expect(typeof answer.value.accounts[0]?.account.lamports).toBe('bigint');
     const call = t.calls[0];
     expect(call?.method).toBe('POST');
-    expect(call?.url).toBe(`${UPSTREAM.helius.origin}/?api-key=${KEY}`);
+    expect(call?.url).toBe(`${HELIUS_ORIGIN}/?api-key=${KEY}`);
     expect(JSON.parse(call?.body ?? '{}')).toMatchObject({ jsonrpc: '2.0', method: 'getTokenAccountsByOwnerV2', params: [TIDY, { programId: TOKEN }, PAGE_OPTIONS] });
     expect(call?.body).not.toContain(KEY);
     for (const [name, count] of [['accounts-v2-many-spl', 386], ['accounts-v2-many-t22', 37], ['accounts-v2-t22-spl', 8], ['accounts-v2-tidy-t22', 5]] as const) {
@@ -170,7 +170,7 @@ describe('Helius client: retries and pacing', () => {
 });
 
 describe('Helius client: the key and the URL never leave', () => {
-  const leaky = new Error(`request to ${UPSTREAM.helius.origin}/?api-key=${KEY} failed: ${KEY}`);
+  const leaky = new Error(`request to ${HELIUS_ORIGIN}/?api-key=${KEY} failed: ${KEY}`);
 
   it('a fetch error that contains the URL becomes a fixed-word error: not in the message, not in the fields, not in the logs', async () => {
     const { t, helius } = make([leaky]);
@@ -187,7 +187,7 @@ describe('Helius client: the key and the URL never leave', () => {
   });
 
   it('an answer that echoes the URL is never copied into an error or a log', async () => {
-    const echo: Step = { status: 500, bodyText: `upstream failure at ${UPSTREAM.helius.origin}/?api-key=${KEY}` };
+    const echo: Step = { status: 500, bodyText: `upstream failure at ${HELIUS_ORIGIN}/?api-key=${KEY}` };
     const { t, helius } = make([echo]);
     const error = await helius.call('getBlockHeight', []).then(() => undefined, (e: unknown) => e);
     expect(JSON.stringify([(error as Error).message, t.logs])).not.toContain(KEY);

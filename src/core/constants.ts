@@ -213,8 +213,9 @@ export const HACKATHON_KEY_ENDS_AT_MS = Date.parse('2026-12-31T23:59:59Z');
 export const UPSTREAM = {
   callDeadlineMs: 8_000,
   jitter: 0.25,
-  coingecko: { origin: 'https://pro-api.coingecko.com', basePath: '/api/v3', timeoutMs: 10_000, perMinute: 450, burst: 30 },
-  helius: { origin: 'https://mainnet.helius-rpc.com', timeoutMs: 15_000, perSecond: 10, sendPerSecond: 1, maxAttempts: 5, baseMs: 1_000, capMs: 30_000 },
+  // The keyed upstreams' hosts are in src/server/upstream-origins.ts: client code imports this object, and never learns them.
+  coingecko: { timeoutMs: 10_000, perMinute: 450, burst: 30 },
+  helius: { timeoutMs: 15_000, perSecond: 10, sendPerSecond: 1, maxAttempts: 5, baseMs: 1_000, capMs: 30_000 },
   jupiter: {
     origin: 'https://api.jup.ag',
     timeoutMs: 10_000,

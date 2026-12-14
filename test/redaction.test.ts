@@ -9,19 +9,19 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createJupiterOrderClient } from '@client/jupiter-order';
 import { createPublicNodeClient } from '@client/publicnode';
-import { UPSTREAM } from '@core/constants';
 import { createCoinGeckoClient } from '@server/clients/coingecko';
 import { createHeliusClient } from '@server/clients/helius';
 import { createJupiterBuildClient } from '@server/clients/jupiter-build';
 import { createDirectFetch } from '@server/transport';
 
 import { testIo, type Step } from './support/upstream';
+import { HELIUS_ORIGIN } from '@server/upstream-origins';
 
 const KEY = 'test-helius-key-9f3a7c1e5b2d4a60';
 const WALLET = '4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW';
 const MINT = 'xorcaYqbXUNz3474ubUMJAdu2xgPsew3rUCe5ughT3N';
 const WSOL = 'So11111111111111111111111111111111111111112';
-const KEYED_URL = `${UPSTREAM.helius.origin}/?api-key=${KEY}`;
+const KEYED_URL = `${HELIUS_ORIGIN}/?api-key=${KEY}`;
 
 /** An error that holds the secret in its message, its stack, its own properties and a three-deep cause chain. */
 function leaky(make: (message: string) => Error, secret = KEYED_URL): Error {

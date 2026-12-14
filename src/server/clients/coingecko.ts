@@ -13,6 +13,7 @@ import { UpstreamError, type UpstreamErrorCode } from '@core/upstream-error';
 
 import { coinListSchema, ohlcvSchema, solPriceSchema, tokenInfoSchema, tokenPoolsSchema, tokensMultiSchemaFor } from './coingecko-schemas';
 import { parseJson, retryAfterMs, sendOnce } from '@core/http';
+import { COINGECKO_API } from '../upstream-origins';
 
 const UPSTREAM_NAME = 'coingecko';
 const MAX_BYTES = 6_000_000;
@@ -45,7 +46,7 @@ export function createCoinGeckoClient(options: CoinGeckoOptions) {
 
   /** One logical call: attempts with retries, no breaker logic. */
   async function fetchJson<T>(path: string, query: Record<string, string>, schema: Schema<T>, isProbe: boolean, maxBytes: number = MAX_BYTES): Promise<T> {
-    const url = `${UPSTREAM.coingecko.origin}${UPSTREAM.coingecko.basePath}${path}${Object.keys(query).length > 0 ? `?${new URLSearchParams(query)}` : ''}`;
+    const url = `${COINGECKO_API.origin}${COINGECKO_API.basePath}${path}${Object.keys(query).length > 0 ? `?${new URLSearchParams(query)}` : ''}`;
     const deadlineAt = io.clock.now() + UPSTREAM.callDeadlineMs;
     return withRetry(io, {
       deadlineAt,

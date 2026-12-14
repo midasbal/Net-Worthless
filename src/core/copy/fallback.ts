@@ -4,6 +4,8 @@
 export const FALLBACK_TEXT = {
   banner: (keyEnded: boolean) =>
     `CoinGecko insights are paused${keyEnded ? ' (the hackathon key ended 31 Dec)' : ''}. Prices below come from Jupiter. Closing empty accounts and selling still work; burning is off.`,
+  /** The banner where the app only reads (SPEC 11's first two sentences): there is nothing to sell or close on that screen. */
+  bannerReadOnly: (keyEnded: boolean) => `CoinGecko insights are paused${keyEnded ? ' (the hackathon key ended 31 Dec)' : ''}. Prices below come from Jupiter.`,
   burnOff: 'Burning is off while CoinGecko data is unavailable. A burn cannot be undone, and it needs what CoinGecko knows about a token as well as what Jupiter quotes.',
   total: (usd: string, priced: number, held: number) => `At Jupiter's prices: ${usd}, for ${priced} of ${held} ${held === 1 ? 'token' : 'tokens'}.`,
   price: (usd: string) => `Jupiter's price: ${usd}`,

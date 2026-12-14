@@ -52,16 +52,12 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
   .btn:hover { transform: none; }
 }
 
-/* TEMPORARY: /check before its screens. */
-.check-placeholder { max-width: 1240px; margin: 0 auto; padding: 12vh clamp(20px, 4vw, 40px); }
-.check-placeholder h1 { margin: 0 0 14px; font-size: clamp(34px, 5vw, 52px); letter-spacing: -0.03em; }
-.check-placeholder p { max-width: 46ch; margin: 0; color: var(--text2); line-height: 1.55; }
-
-/* The page that is not there. */
-.lost { display: flex; flex-direction: column; align-items: flex-start; box-sizing: border-box; max-width: 1240px; margin: 0 auto; padding: 14vh clamp(20px, 4vw, 40px) 0; }
-.lost-code { margin: 0; color: var(--accent); font-family: var(--mono); font-size: clamp(72px, 16vw, 168px); font-weight: 500; line-height: 0.95; letter-spacing: -0.06em; }
+/* The page that is not there: in the middle of what the header leaves, a little above centre, where the eye takes it as centred. */
+.lost { display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; max-width: 1240px; min-height: calc(100svh - 72px); margin: 0 auto; padding: 24px clamp(20px, 4vw, 40px) 9svh; text-align: center; }
+@media (max-width: 640px) { .lost { min-height: calc(100svh - 60px); } }
+.lost-code { margin: 0; padding-right: 0.06em; color: var(--accent); font-family: var(--mono); font-size: clamp(72px, 16vw, 168px); font-weight: 500; line-height: 0.95; letter-spacing: -0.06em; }
 .lost h1 { max-width: 22ch; margin: 18px 0 0; font-size: clamp(26px, 3.6vw, 44px); line-height: 1.1; letter-spacing: -0.03em; text-wrap: balance; }
-.lost-ways { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
+.lost-ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 30px; }
 
 /* Past the header, straight to the page: out of sight until the keyboard reaches it. */
 .skip { position: absolute; left: 12px; top: -200px; z-index: 30; padding: 10px 16px; border-radius: var(--radius-s); background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600; text-decoration: none; }
