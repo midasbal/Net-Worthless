@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- The Drop wordmark in one letter: an N whose right half has stepped down. Edges on even units, so 16 px is crisp. -->
+  <rect width="32" height="32" rx="7" fill="#0b0b0a"/>
+  <path fill="#43c6a0" d="M6 4h6l8 12v-6h6v18h-6l-8-12v6H6z"/>
+</svg>

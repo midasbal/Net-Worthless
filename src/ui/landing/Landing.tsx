@@ -1,5 +1,8 @@
 // The landing page.
+import { TOP_TEXT } from '@core/copy/landing';
 import { Header } from '@ui/site/Header';
+
+import { BackToTop, TOP_ID } from './BackToTop';
 
 import { BuiltOn } from './BuiltOn';
 import { CoinGeckoSays } from './CoinGeckoSays';
@@ -17,6 +20,11 @@ export function Landing() {
   return (
     <>
       <FragmentForward />
+      {/* Where the back-to-top button puts the keyboard: before everything, and outside the pinned story, whose own focus handling
+          would otherwise jump there at once. */}
+      <span className="lp-sr" id={TOP_ID} tabIndex={-1}>
+        {TOP_TEXT.target}
+      </span>
       <Header />
       <main className="lp">
         <Story />
@@ -25,8 +33,9 @@ export function Landing() {
         <How />
         <CoinGeckoSays />
         <Safety />
-        <Enter />
         <Faq />
+        <Enter />
+        <BackToTop />
       </main>
       <Footer />
       <Reveal />

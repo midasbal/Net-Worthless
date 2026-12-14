@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 import { classify } from '@core/classify';
 import { ATTRIBUTION, CANONICAL_ADDRESS, CHECK_PATH, EXAMPLE_WALLETS, LICENSE_URL, REFERENCE_PRICE_IDS, REPOSITORY_URL, THRESHOLDS } from '@core/constants';
-import { BUILT_TEXT, COINGECKO_TEXT, ENTER_TEXT, FAQ_TEXT, FOOTER_TEXT, HERO_TEXT, HOW_TEXT, PROOF_TEXT, SAFETY_TEXT, SECTION_TEXT, STATEMENT_TEXT } from '@core/copy/landing';
+import { BUILT_TEXT, COINGECKO_TEXT, ENTER_TEXT, FAQ_TEXT, FOOTER_TEXT, HERO_TEXT, HOW_TEXT, PROOF_TEXT, SAFETY_TEXT, SECTION_TEXT, STATEMENT_TEXT, TOP_TEXT } from '@core/copy/landing';
 import { evidenceFor } from '@core/evidence';
 import { linkTo } from '@core/links';
 import { formatUsd } from '@core/money';
@@ -280,23 +280,32 @@ describe('the page as served, before any script', () => {
     expect(read('LICENSE')).toContain('Copyright (c) 2026 Taylan Bal');
   });
 
+  it('has a back-to-top button with a name, a place at the top for the keyboard, and Enter last, above the footer', () => {
+    expect(html).toContain(`<button type="button" class="lp-top" aria-label="${TOP_TEXT.button}">`);
+    expect(html.indexOf('id="top"')).toBeLessThan(html.indexOf('<header'));
+    expect(html).toContain(`id="top" tabindex="-1">${TOP_TEXT.target}</span>`);
+    const main = /<main[\s\S]*<\/main>/.exec(html)![0];
+    expect(main.lastIndexOf('<section')).toBe(main.indexOf('<section class="lp-section lp-enter"'));
+    expect(main.indexOf('class="lp-dock"')).toBeGreaterThan(main.lastIndexOf('</section>'));
+  });
+
   it('numbers its sections 01 to 07 in page order, with Built on as an unnumbered divider under the story', () => {
     const labels = [...html.matchAll(/lp-label-n">(\d\d)<\/span><span class="lp-label-name">([^<]+)</g)].map((m) => [m[1], m[2]]);
     expect(labels).toEqual(Object.values(SECTION_TEXT).map((name, i) => [String(i + 1).padStart(2, '0'), name]));
     const at = (id: string) => html.indexOf(`id="${id}"`);
-    const order = ['lp-h1', 'lp-statement-h', 'lp-built-h', 'lp-proof-h', 'lp-how-h', 'lp-cg-h', 'lp-safety-h', 'lp-enter-h', 'lp-faq-h'].map(at);
+    const order = ['lp-h1', 'lp-statement-h', 'lp-built-h', 'lp-proof-h', 'lp-how-h', 'lp-cg-h', 'lp-safety-h', 'lp-faq-h', 'lp-enter-h'].map(at);
     expect(order.every((position, i) => position >= 0 && (i === 0 || position > order[i - 1]!))).toBe(true);
     expect(/<section class="lp-section lp-built"[\s\S]*?<\/section>/.exec(html)![0]).not.toContain('lp-label');
   });
 
   it('highlights one word in every section heading, none in the hero, and gives each word its own box', () => {
-    const words = ['statement', 'proof', 'how', 'cg', 'safety', 'enter', 'faq'].map((name) => {
+    const words = ['statement', 'proof', 'how', 'cg', 'safety', 'faq', 'enter'].map((name) => {
       const heading = new RegExp(`<h2 id="lp-${name}-h"[^>]*>([\\s\\S]*?)</h2>`).exec(html)![1]!;
       const marks = [...heading.matchAll(/data-word="([^"]+)"/g)].map((m) => m[1]!);
       expect(marks, name).toHaveLength(1);
       return marks[0]!;
     });
-    expect(words).toEqual(['gap', 'yourself', 'works', 'CoinGecko', 'protects', 'really', 'suspicious']);
+    expect(words).toEqual(['gap', 'yourself', 'works', 'CoinGecko', 'protects', 'suspicious', 'really']);
     expect(/<h1[\s\S]*?<\/h1>/.exec(html)![0]).not.toContain('lp-mark');
     const css = read('src/ui/landing/landing.css');
     for (const word of words) expect(css, word).toContain(`.lp-mark[data-word='${word}'] { --mark-top:`);
@@ -357,6 +366,23 @@ describe('tokens', () => {
     expect(contrast(token('on-accent'), token('accent'))).toBeGreaterThanOrEqual(4.5);
     // The flat blocks that take ink: the footer and the jade card, the paper card, the footer's ink button.
     for (const [colour, ground] of [['on-accent', 'accent'], ['accent-text2', 'accent'], ['bg', 'paper'], ['paper-text2', 'paper'], ['accent', 'on-accent']] as const) expect(contrast(token(colour), token(ground)), `${colour} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('the icon set', () => {
+  const bytes = (path: string) => readFileSync(join(root, path));
+  const svg = read('src/app/icon.svg');
+
+  it('is one flat mark in the tokens\u2019 jade and ink, with a 16 and 32 px fallback and a 180 px touch icon', () => {
+    const tokens = read('src/ui/theme/tokens.css');
+    const token = (name: string) => new RegExp(`--${name}: (#[0-9a-f]{6});`).exec(tokens)![1]!;
+    expect([...svg.matchAll(/fill="(#[0-9a-f]{6})"/g)].map((m) => m[1])).toEqual([token('bg'), token('accent')]);
+    expect(svg).not.toMatch(/Gradient|<script|<image|href=|style=/);
+    const ico = bytes('src/app/favicon.ico');
+    expect([ico.readUInt16LE(2), ico.readUInt16LE(4), ico.readUInt8(6), ico.readUInt8(22)]).toEqual([1, 2, 16, 32]);
+    const touch = bytes('src/app/apple-icon.png');
+    expect([touch.readUInt32BE(16), touch.readUInt32BE(20)]).toEqual([180, 180]);
+    expect(read('src/app/layout.tsx')).toContain(`themeColor: '${token('bg')}'`);
   });
 });
 

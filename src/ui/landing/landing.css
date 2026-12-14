@@ -363,7 +363,8 @@
 @media (min-width: 1024px) { .lp-built li, .lp-built li:last-child { flex: 0 0 calc((100% - 48px) / 5); } }
 
 /* ---- enter: a tag on a thread, and two ways in ---------------------------------------------------------------------------------- */
-.lp-enter { display: grid; justify-items: center; gap: 30px; text-align: center; }
+/* The space above the footer is this section's own, so that <main> ends where the footer begins and the button rests there. */
+.lp-enter { display: grid; justify-items: center; gap: 30px; padding-bottom: clamp(96px, 12vw, 168px); text-align: center; }
 .lp-enter-stage { --thread: 76px; --tag: 232px; position: relative; justify-self: stretch; height: calc(var(--thread) + 290px); }
 .lp-hook { position: absolute; left: 50%; top: 0; width: 0; height: 0; }
 .lp-nail { position: absolute; left: -6px; top: -6px; z-index: 2; width: 12px; height: 12px; box-sizing: border-box; border: 1.5px solid var(--text3); border-radius: 50%; background: var(--raised); }
@@ -439,7 +440,7 @@
 }
 
 /* ---- footer: one flat block of the accent --------------------------------------------------------------------------------------------- */
-.lp-footer { margin-top: clamp(96px, 12vw, 168px); overflow: hidden; background: var(--accent); color: var(--on-accent); }
+.lp-footer { overflow: hidden; background: var(--accent); color: var(--on-accent); }
 .lp-footer h2, .lp-footer p, .lp-footer ul { margin: 0; }
 .lp-footer ul { padding: 0; list-style: none; }
 .lp-footer a { color: var(--on-accent); text-underline-offset: 3px; }
@@ -467,6 +468,28 @@
 @media (min-width: 900px) {
   .lp-footer-top { grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr)); column-gap: 32px; }
   .lp-footer-lead, .lp-footer-data { grid-column: auto; }
+}
+
+/* ---- back to top ----------------------------------------------------------------------------------------------------------------------
+   The dock has no height, so it takes no room. It is the last thing in <main>: it sticks to the foot of the screen while <main> is
+   on it and rests at <main>'s end, above the footer, after that. */
+.lp-dock { position: sticky; bottom: calc(4px + env(safe-area-inset-bottom, 0px)); z-index: 20; height: 0; pointer-events: none; }
+.lp-top { position: absolute; right: max(8px, env(safe-area-inset-right, 0px)); bottom: 16px; isolation: isolate; display: grid; place-items: center; overflow: hidden; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--raised); box-shadow: var(--shadow); color: var(--accent); cursor: pointer; visibility: hidden; opacity: 0; transform: translateY(10px); transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s; }
+.lp-top .lp-icon { width: 20px; height: 20px; transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1); }
+/* The jade fill, faded in under the arrow. */
+.lp-top::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--accent); opacity: 0; transition: opacity 0.2s ease; }
+.lp-top:hover, .lp-top:focus-visible { border-color: var(--accent); color: var(--on-accent); }
+.lp-top:hover::before, .lp-top:focus-visible::before { opacity: 1; }
+.lp-top:hover .lp-icon, .lp-top:focus-visible .lp-icon { transform: translateY(-3px); }
+/* Past the hero it can be reached by the keyboard. It shows while scrolling up, or at all times where it has a margin of its own. */
+.lp-dock[data-past] .lp-top { visibility: visible; transition-delay: 0s; }
+.lp-dock[data-past][data-up] .lp-top, .lp-dock[data-past] .lp-top:focus-visible { opacity: 1; transform: none; pointer-events: auto; }
+@media (min-width: 1280px) {
+  .lp-dock[data-past] .lp-top { opacity: 1; transform: none; pointer-events: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-top, .lp-top .lp-icon, .lp-top::before { transition: none; }
+  .lp-top, .lp-top:hover .lp-icon, .lp-top:focus-visible .lp-icon { transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

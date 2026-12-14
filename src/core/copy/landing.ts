@@ -10,8 +10,14 @@ export const SECTION_TEXT = {
   how: 'Method',
   coingecko: 'Data',
   safety: 'Safety',
-  enter: 'Enter',
   faq: 'FAQ',
+  enter: 'Enter',
+} as const;
+
+export const TOP_TEXT = {
+  button: 'Back to top',
+  /** Read out where the keyboard lands after the button. */
+  target: 'Top of page',
 } as const;
 
 export const HERO_TEXT = {
