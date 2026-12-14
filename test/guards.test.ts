@@ -561,6 +561,21 @@ describe('check:bundle', () => {
     expect(findings).toEqual([]);
   });
 
+  it('counts the client code a page\u2019s manifest names through prefix variables, as Next writes it (p0+"name.js")', async () => {
+    const manifest = 'const p0 = "/_next/static/chunks/", p1 = "server/chunks/ssr/", p2 = "static/chunks/";\nconst s = [p0+"root.js",p1+"ssr.js",p0+"page.js",p2+"root.js",p2+"page.js",p2+"styles.css"];';
+    const files = build({ 'root.js': built(['hello']) }, { '.next/static/chunks/page.js': built([Array.from({ length: 4000 }, (_, i) => `v${i * 7919}`).join()]), '.next/server/app/page_client-reference-manifest.js': manifest });
+    const next = join(makeTree(files), '.next');
+    expect(bundle.pageChunks(next, '/page')).toEqual(['static/chunks/page.js', 'static/chunks/root.js']);
+    // Its size counts against the budget, which it did not while its name was missed.
+    const budget = join(makeTree({ 'b.json': JSON.stringify({ gzipBytesPerPage: 1000 }) }), 'b.json');
+    expect((await on(files, { budgetFile: budget })).findings.map((f) => f.rule)).toContain('budget');
+  });
+
+  it('says so when a manifest joins paths it cannot read, rather than counting short', async () => {
+    const { findings } = await on(build({ 'a.js': built(['hello']) }, { '.next/server/app/page_client-reference-manifest.js': 'const s = [q9+"page.js"];' }));
+    expect(findings.map((f) => f.rule)).toContain('manifest-unread');
+  });
+
   it('passes a clean client bundle and reports the size of each page', async () => {
     const { findings, notes } = await on(build({ 'a.js': built(['hello']) }));
     expect(findings).toEqual([]);

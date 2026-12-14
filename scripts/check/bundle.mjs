@@ -52,10 +52,35 @@ const walkFiles = (dir) =>
       return statSync(path).isDirectory() ? walkFiles(path) : [path];
     });
 
-/** The chunks one page loads: the root files, its own bootstrap chunks, and the client chunks its manifest lists. */
+/**
+ * A client-reference manifest writes most paths as a prefix variable and a name (`const p0 = "/_next/static/chunks/"` ... `p0+"x.js"`):
+ * those are joined here, as text (the file is never run), so that the paths can be read. `unresolved` counts concatenations whose
+ * variable was not found: then the list would be short, and the guard says so instead of counting too little.
+ */
+export function expandManifest(text) {
+  const prefixes = new Map();
+  for (const m of text.matchAll(/(?:\bconst\s+|,\s*)([A-Za-z_$][\w$]*)\s*=\s*"([^"\\]*\/)"/g)) prefixes.set(m[1], m[2]);
+  let unresolved = 0;
+  const out = text.replace(/(?<![\w$."])([A-Za-z_$][\w$]*)\+"((?:[^"\\]|\\.)*)"/g, (whole, name, rest) => {
+    const prefix = prefixes.get(name);
+    if (prefix === undefined) {
+      unresolved += 1;
+      return whole;
+    }
+    return `"${prefix}${rest}"`;
+  });
+  return { text: out, unresolved };
+}
+
+const manifestOf = (next, routeKey) => {
+  const dir = routeKey.replace(/^\//, '');
+  const file = join(next, `server/app/${dir.slice(0, -'page'.length)}page_client-reference-manifest.js`);
+  return expandManifest(existsSync(file) ? readFileSync(file, 'utf8') : '');
+};
+
+/** The chunks one page loads: the root files, its own bootstrap chunks, and the client chunks its manifest names. */
 export function pageChunks(next, routeKey) {
   const dir = routeKey.replace(/^\//, '');
-  const prefix = dir.slice(0, -'page'.length); // '' for /page, '_not-found/' for /_not-found/page
   const read = (rel) => (existsSync(join(next, rel)) ? readFileSync(join(next, rel), 'utf8') : '');
   const files = new Set();
   const build = read(`server/app/${dir}/build-manifest.json`);
@@ -64,7 +89,8 @@ export function pageChunks(next, routeKey) {
     for (const f of manifest.rootMainFiles ?? []) files.add(f);
     for (const entry of Object.values(manifest.pagesChunkGroupBootstrapParams ?? {})) for (const f of entry.otherChunks ?? []) files.add(f);
   }
-  for (const m of read(`server/app/${prefix}page_client-reference-manifest.js`).matchAll(/"\/_next\/(static\/[^"]+\.js)"/g)) files.add(m[1] ?? '');
+  // Both ways a path is written there: as the browser asks for it, and relative to the build.
+  for (const m of manifestOf(next, routeKey).text.matchAll(/"(?:\/_next\/)?(static\/[^"]+\.js)"/g)) files.add(m[1] ?? '');
   return [...files].filter((f) => f.endsWith('.js')).sort();
 }
 
@@ -108,6 +134,7 @@ export async function check(root, options = {}) {
     const sizes = pageChunks(next, key).map((f) => (existsSync(join(next, f)) ? gzipSync(readFileSync(join(next, f)), { level: 9 }).length : 0));
     const total = sizes.reduce((a, b) => a + b, 0);
     const page = key.replace(/\/page$/, '') || '/';
+    if (manifestOf(next, key).unresolved > 0) findings.push(finding(GUARD, 'manifest-unread', page, 'the page\'s client manifest joins paths in a way this guard does not read: its size would be counted short'));
     notes.push(`${page}  first-load JS ${(total / 1024).toFixed(1)} KB gzip in ${sizes.length} files (budget ${(budget / 1024).toFixed(0)} KB)`);
     if (total > budget) findings.push(finding(GUARD, 'budget', page, `first-load JavaScript is ${total} bytes gzip, over the budget of ${budget}`));
   }
