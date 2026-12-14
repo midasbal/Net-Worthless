@@ -1,0 +1,209 @@
+{
+ "provenance": {
+  "upstream": "solana-rpc",
+  "kind": "recorded",
+  "origin": "https://api.mainnet-beta.solana.com",
+  "method": "POST",
+  "path": "/",
+  "query": {},
+  "capturedAt": "2026-12-14T11:14:42.415Z",
+  "script": "scripts/capture/landing-runs.mjs",
+  "requestBody": {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "getTransaction",
+   "params": [
+    "31x91vzzqQn2nkhdYMTKtCxTfWtcQYLDPoMp6N647nVPPTMrPntmodwHGHdwMMfe65qAjEdpk24iajxcvqMCEV75",
+    {
+     "encoding": "jsonParsed",
+     "maxSupportedTransactionVersion": 0,
+     "commitment": "confirmed"
+    }
+   ]
+  },
+  "note": "a transaction of the project’s own test wallet, public on chain"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+   "jsonrpc": "2.0",
+   "result": {
+    "blockTime": 1796944806,
+    "meta": {
+     "computeUnitsConsumed": 6611,
+     "costUnits": 8583,
+     "err": null,
+     "fee": 5314,
+     "innerInstructions": [],
+     "logMessages": [
+      "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+      "Program ComputeBudget111111111111111111111111111111 success",
+      "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+      "Program ComputeBudget111111111111111111111111111111 success",
+      "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+      "Program ComputeBudget111111111111111111111111111111 success",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb invoke [1]",
+      "Program log: Instruction: BurnChecked",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb consumed 2673 of 30900 compute units",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb success",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb invoke [1]",
+      "Program log: TransferFeeInstruction: HarvestWithheldTokensToMint",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb consumed 1783 of 28227 compute units",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb success",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb invoke [1]",
+      "Program log: Instruction: CloseAccount",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb consumed 1705 of 26444 compute units",
+      "Program TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb success"
+     ],
+     "postBalances": [
+      82034750,
+      0,
+      1498650,
+      1,
+      75027702
+     ],
+     "postTokenBalances": [],
+     "preBalances": [
+      81241814,
+      798250,
+      1498650,
+      1,
+      75027702
+     ],
+     "preTokenBalances": [
+      {
+       "accountIndex": 1,
+       "mint": "BVhTCdbM49bkpy4xGA4vwDVaLpTWrcUZkSrRoZUF66ia",
+       "owner": "HFMsAo7e8euZUpPr2bRPYj1GRwictFXoQUzQHVSZqcvX",
+       "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+       "uiTokenAmount": {
+        "amount": "998010000",
+        "decimals": 6,
+        "uiAmount": 998.01,
+        "uiAmountString": "998.01"
+       }
+      }
+     ],
+     "rewards": [],
+     "status": {
+      "Ok": null
+     }
+    },
+    "slot": 479981864,
+    "transaction": {
+     "message": {
+      "accountKeys": [
+       {
+        "pubkey": "HFMsAo7e8euZUpPr2bRPYj1GRwictFXoQUzQHVSZqcvX",
+        "signer": true,
+        "source": "transaction",
+        "writable": true
+       },
+       {
+        "pubkey": "6MaVeDjDHuyARtDrkoi5opbDkQGqVRLRsBfpdFWFVzDc",
+        "signer": false,
+        "source": "transaction",
+        "writable": true
+       },
+       {
+        "pubkey": "BVhTCdbM49bkpy4xGA4vwDVaLpTWrcUZkSrRoZUF66ia",
+        "signer": false,
+        "source": "transaction",
+        "writable": true
+       },
+       {
+        "pubkey": "ComputeBudget111111111111111111111111111111",
+        "signer": false,
+        "source": "transaction",
+        "writable": false
+       },
+       {
+        "pubkey": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "signer": false,
+        "source": "transaction",
+        "writable": false
+       }
+      ],
+      "addressTableLookups": [],
+      "instructions": [
+       {
+        "accounts": [],
+        "data": "H7iBHq",
+        "programId": "ComputeBudget111111111111111111111111111111",
+        "stackHeight": 1
+       },
+       {
+        "accounts": [],
+        "data": "3GAG5eogvTjV",
+        "programId": "ComputeBudget111111111111111111111111111111",
+        "stackHeight": 1
+       },
+       {
+        "accounts": [],
+        "data": "TB8QSb",
+        "programId": "ComputeBudget111111111111111111111111111111",
+        "stackHeight": 1
+       },
+       {
+        "parsed": {
+         "info": {
+          "account": "6MaVeDjDHuyARtDrkoi5opbDkQGqVRLRsBfpdFWFVzDc",
+          "authority": "HFMsAo7e8euZUpPr2bRPYj1GRwictFXoQUzQHVSZqcvX",
+          "mint": "BVhTCdbM49bkpy4xGA4vwDVaLpTWrcUZkSrRoZUF66ia",
+          "tokenAmount": {
+           "amount": "998010000",
+           "decimals": 6,
+           "uiAmount": 998.01,
+           "uiAmountString": "998.01"
+          }
+         },
+         "type": "burnChecked"
+        },
+        "program": "spl-token",
+        "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "stackHeight": 1
+       },
+       {
+        "parsed": {
+         "info": {
+          "mint": "BVhTCdbM49bkpy4xGA4vwDVaLpTWrcUZkSrRoZUF66ia",
+          "sourceAccounts": [
+           "6MaVeDjDHuyARtDrkoi5opbDkQGqVRLRsBfpdFWFVzDc"
+          ]
+         },
+         "type": "harvestWithheldTokensToMint"
+        },
+        "program": "spl-token",
+        "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "stackHeight": 1
+       },
+       {
+        "parsed": {
+         "info": {
+          "account": "6MaVeDjDHuyARtDrkoi5opbDkQGqVRLRsBfpdFWFVzDc",
+          "destination": "HFMsAo7e8euZUpPr2bRPYj1GRwictFXoQUzQHVSZqcvX",
+          "owner": "HFMsAo7e8euZUpPr2bRPYj1GRwictFXoQUzQHVSZqcvX"
+         },
+         "type": "closeAccount"
+        },
+        "program": "spl-token",
+        "programId": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "stackHeight": 1
+       }
+      ],
+      "recentBlockhash": "3qFhxFHhDrGDkFfP1i7mSUZPzpyLTeszVLNVua3Ek8Rz"
+     },
+     "signatures": [
+      "31x91vzzqQn2nkhdYMTKtCxTfWtcQYLDPoMp6N647nVPPTMrPntmodwHGHdwMMfe65qAjEdpk24iajxcvqMCEV75"
+     ]
+    },
+    "transactionIndex": 65,
+    "version": 0
+   },
+   "id": 1
+  }
+ }
+}

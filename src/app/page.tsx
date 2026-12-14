@@ -1,5 +1,7 @@
-import { PRODUCT_NAME } from '@core/constants';
+import '@ui/landing/landing.css';
+
+import { Landing } from '@ui/landing/Landing';
 
 export default function Page() {
-  return <h1>{PRODUCT_NAME}</h1>;
+  return <Landing />;
 }

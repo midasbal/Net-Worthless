@@ -4,6 +4,10 @@ import type { ReactNode } from 'react';
 
 import { PRODUCT_NAME } from '@core/constants';
 
+import '@ui/theme/tokens.css';
+
+import { siteFonts } from './fonts';
+
 export const metadata: Metadata = { title: PRODUCT_NAME };
 
 // Every page renders per request: the Content-Security-Policy nonce (src/proxy.ts) exists only for a request, and a prerendered
@@ -11,7 +15,7 @@ export const metadata: Metadata = { title: PRODUCT_NAME };
 export default async function RootLayout({ children }: { children: ReactNode }) {
   await connection();
   return (
-    <html lang="en">
+    <html lang="en" className={siteFonts}>
       <body>{children}</body>
     </html>
   );

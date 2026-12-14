@@ -120,7 +120,7 @@ export const HERO_COPY = {
   statement: { name: 'The statement', reason: 'A scan passes down the wallet: each listed value is struck and the quote written beside it.' },
   strike: { name: 'The strike', reason: "One figure, very large: $21,216.17 struck through, and the fifty cents in its pool." },
   xray: { name: 'The x-ray', reason: 'A wallet card with price tags around it: point at one to see what is underneath.' },
-  evidence: { name: 'The evidence', reason: 'One holding at a time, its listed figure struck and CoinGecko’s own facts for why, line by line.' },
+  evidence: { name: 'The evidence', reason: "One holding at a time, its listed figure struck and CoinGecko's own facts for why, line by line." },
 } as const;
 
 export const PALETTE_COPY = {
@@ -130,7 +130,7 @@ export const PALETTE_COPY = {
   carbon: { name: 'Carbon copy', reason: 'Neutral black with a carbon-paper blue.' },
   oxblood: { name: 'Oxblood', reason: 'A bound account book at night, parchment accent.' },
   'ink-gecko': { name: 'Ink and Gecko green', reason: "The ink ground with CoinGecko's exact green. It can read as theirs." },
-  'ink-jade': { name: 'Ink and jade', reason: 'The ink ground with an assayer’s jade: one colour for what is real and verified, red for refused, amber for care.' },
+  'ink-jade': { name: 'Ink and jade', reason: "The ink ground with an assayer's jade: one colour for what is real and verified, red for refused, amber for care." },
 } as const;
 
 export const FONT_COPY = {

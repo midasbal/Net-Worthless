@@ -10,6 +10,9 @@ export const PRODUCT_NAME = 'Net Worthless';
 /** The app's one address (the builder's decision, 2026-12-08): on the share card, the footer and "How this works" (TM GAP-7). */
 export const CANONICAL_ADDRESS = 'https://networthless.vercel.app';
 
+/** Where the wallet app lives; `/` is the landing page. The viewed address stays in the fragment (`/check#<address>`, SPEC 4.1). */
+export const CHECK_PATH = '/check';
+
 /**
  * Words a share card never carries, in its wording or as a token's symbol (R5.2, the builder's decisions E and F): SPEC 8.1's own
  * list, the partnership words, and words that judge a token. `check:copy` holds the same list for the wording file.
