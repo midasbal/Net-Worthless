@@ -93,6 +93,8 @@ describe('a run', () => {
     expect(report.stage).toBe('partial');
     expect(report.explanation.endsWith(SIGN_AGAIN)).toBe(true);
     expect(outcomes(report)).toEqual([...Array<string>(8).fill('confirmed'), 'not-signed']);
+    // Eight transactions of this run did go out: the refusal of the second request must not say nothing was sent.
+    expect(report.explanation).toBe(`You declined in your wallet. Nothing more was sent. ${SIGN_AGAIN}`);
     expect(w.wallet.calls).toHaveLength(2);
     expect(w.storage.data.size).toBe(0);
   });
@@ -208,7 +210,8 @@ describe('an interrupted run', () => {
     });
     const report = await executor.run(viewed);
     expect([report.stage, outcomes(report)]).toEqual(['failed', ['unresolved']]);
-    expect(report.explanation.endsWith(SIGN_AGAIN)).toBe(true);
+    // It may still have landed: the run does not then invite another signature.
+    expect(report.explanation).toBe(OUTCOME_TEXT.unresolved);
     expect(w.sent.length).toBeLessThanOrEqual(2);
     expect(w.pending()).toHaveLength(1);
 
@@ -534,5 +537,33 @@ describe('the three rules, over any mix of answers', () => {
         expect(sentInTime(w)).toBe(true);
       }),
     );
+  });
+});
+
+// ---- after a reload during a sale: a sentence about the sale, never the closing of accounts --------------------------------
+
+describe('resume after a reload says what happened to what was signed', () => {
+  const swap = (signature: string) => ({ signature, purpose: 'swap', accounts: [account(0)], keys: [account(0)], lastValidBlockHeight: 1, expiredSeenAt: 0 });
+  const leave = async (signatures: readonly string[], landed: Readonly<Record<string, 'ok' | 'failed'>> = {}, planned: readonly string[] = []) => {
+    const w = await world({ 0: { amount: 9n } });
+    const pending = signatures.map(swap);
+    w.storage.setItem(RECORD_KEY, JSON.stringify({ version: 1, owners: { [OWNER]: { planned, sent: pending, pending } } }));
+    for (const [signature, how] of Object.entries(landed)) w.chainOf.set(signature, { lastValid: 1, status: () => ({ err: how === 'ok' ? null : { InstructionError: [0, 'Custom'] }, confirmationStatus: 'confirmed', confirmations: 1 }) });
+    return (await w.executor().resume(OWNER))!.explanation;
+  };
+  const [a, b, c] = ['1'.repeat(64), '2'.repeat(64), '3'.repeat(64)] as const;
+
+  it('one sale: went through, or did not', async () => {
+    expect(await leave([a], { [a]: 'ok' })).toBe('Your sale went through.');
+    expect(await leave([a])).toBe('Your sale did not go through; nothing was sold.');
+    expect(await leave([a], { [a]: 'failed' })).toBe('Your sale did not go through; nothing was sold.');
+  });
+
+  it('several: counted, in the singular and the plural', async () => {
+    expect(await leave([a, b, c], { [a]: 'ok', [b]: 'ok' })).toBe('2 sales went through. 1 sale did not go through.');
+  });
+
+  it('closing and a sale left together: both are said, and neither as the other', async () => {
+    expect(await leave([a], { [a]: 'ok' }, [account(5)])).toBe("You've already closed 1 account; 0 remain. Your sale went through.");
   });
 });

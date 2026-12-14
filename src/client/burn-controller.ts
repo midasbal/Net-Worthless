@@ -13,6 +13,7 @@ import { BURN_TEXT } from '@core/copy/burn';
 import { CHECKED_ROW, KEEP_REASON } from '@core/copy/gate';
 import { FALLBACK_TEXT } from '@core/copy/fallback';
 import { RUN_TEXT } from '@core/copy/run';
+import { afterSomeWasSent } from '@core/copy/wallet';
 import type { QuoteResult, TokenAccount } from '@core/domain';
 import type { CoinGeckoState } from '@core/fallback';
 import type { GateApproved } from '@core/gate';
@@ -359,9 +360,11 @@ export function createBurnController(deps: BurnControllerDeps) {
         record(report);
         waiting = ready.filter((i) => !gone(i) && !consent.refused.includes(i.mint));
         if (waiting.length === 0) break;
-        why = report.explanation;
+        // The closes done first (or an earlier attempt) went out: a refusal now must not say nothing was sent.
+        const sentBefore = runs.slice(0, -1).some((r) => r.transactions.some((t) => t.signature !== null));
+        why = sentBefore ? afterSomeWasSent(report.explanation) : report.explanation;
         if (!report.lapsed || attempt === ATTEMPTS) {
-          for (const item of waiting) kept.set(item.mint, report.leftOut.find((l) => item.accounts.has(l.account))?.reason ?? report.explanation);
+          for (const item of waiting) kept.set(item.mint, report.leftOut.find((l) => item.accounts.has(l.account))?.reason ?? why);
           break;
         }
       }

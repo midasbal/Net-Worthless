@@ -29,6 +29,7 @@ import type { UntrustedText } from '@core/untrusted-text';
 import { RENT, type Token } from './support/chain-model';
 import { OWNER, T0, world } from './support/execution-world';
 import { addressFrom } from './support/token-bytes';
+import { signedByOne } from './support/wallet-double';
 import type { DoubleOptions } from './support/wallet-double';
 
 const viewed = { address: OWNER, ownerKind: 'wallet' as const };
@@ -51,6 +52,8 @@ interface Setup {
   emptiesToo?: boolean;
   /** A blockhash arrives after an approval's minute is up, this many times (test-input: a slow network). */
   slowBlockhashes?: number;
+  /** Run once, as the executor takes over and before it reads the chain: where a balance can move under it. */
+  beforeRun?: (model: Awaited<ReturnType<typeof world>>['model']) => void;
 }
 
 async function setup(tokens: Record<number, Token>, options: Setup = {}) {
@@ -108,7 +111,17 @@ async function setup(tokens: Record<number, Token>, options: Setup = {}) {
     return new Map(mints.map((m) => [m, reading(m)]));
   };
   const status = createCoinGeckoStatus();
-  const controller = createBurnController({ wallet, market, quotes, records: async (m) => record(m), clock: w.deps.clock, executor: w.executor(), session: w.deps.session, coingecko: status.state });
+  const real = w.executor();
+  let once = options.beforeRun;
+  const executor: typeof real = {
+    ...real,
+    run: (...args) => {
+      once?.(w.model);
+      once = undefined;
+      return real.run(...args);
+    },
+  };
+  const controller = createBurnController({ wallet, market, quotes, records: async (m) => record(m), clock: w.deps.clock, executor, session: w.deps.session, coingecko: status.state });
 
   const screen = async () => {
     const read = await wallet(OWNER);
@@ -352,5 +365,26 @@ describe('burning', () => {
     expect([result.kind, result.explanation]).toEqual(['nothing-burned', `${BURN_TEXT.closesUnfinished} ${SIGN_REFUSED.declined} ${RUN_TEXT.signAgain}`]);
     expect([w.asked.length - before, w.wallet.calls.length, w.sent.length]).toEqual([0, 1, 0]);
     expect(await w.controller.confirm(review, typed(review))).toMatchObject({ explanation: BURN_TEXT.reviewAgain });
+  });
+
+  it('a declined signature ends the run, though another burn lapsed in the same attempt: the wallet is never asked again (SPEC 9)', async () => {
+    const w = await setup(held(1, 2), {
+      wallet: { sign: () => Promise.reject(Object.assign(new Error('User rejected the request.'), { code: 4001 })) },
+      // More of the second token arrives after it was gated (test-input): its burn is left out, the first goes to the wallet.
+      beforeRun: (model) => void model.state.set(2, { amount: 6_000_000n, mint: mint(2) }),
+    });
+    const review = await w.ticked(1, 2);
+    const result = await w.controller.confirm(review, typed(review));
+    expect([w.wallet.calls.length, w.sent.length, result.kind]).toEqual([1, 0, 'nothing-burned']);
+    expect(result.kept.map((k) => k.mint).sort()).toEqual([mint(1), mint(2)].sort());
+  });
+
+  it('declining the burns after the closes went through says nothing more was sent', async () => {
+    const w = await setup({ ...held(1), 7: {} }, { wallet: { sign: (inputs, call) => (call === 1 ? signedByOne(inputs) : Promise.reject(Object.assign(new Error('User rejected the request.'), { code: 4001 }))) } });
+    const review = await w.ticked(1);
+    const result = await w.controller.confirm(review, typed(review));
+    expect(result.explanation).toContain('You declined in your wallet. Nothing more was sent.');
+    expect(result.explanation).not.toContain('Nothing was sent.');
+    expect([w.wallet.calls.length, w.sent.length]).toEqual([2, 1]);
   });
 });

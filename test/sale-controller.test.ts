@@ -8,11 +8,12 @@ import type { TabLocks } from '@client/executor';
 import { SALE_NOT_HERE } from '@core/copy/accounts';
 import { RECEIPT_TEXT, RUN_TEXT } from '@core/copy/run';
 import { SALE_TEXT } from '@core/copy/sale';
+import { RECORD_KEY } from '@core/run-record';
 import { parseDecimal } from '@core/money';
 import { lostToImpact, needsImpactConfirmation, priceLoss } from '@core/price-impact';
 import { agreedMinimumFor, decodeTransaction, fromBase64, minimumReceivedFor, routeArgumentsOf } from '@core/solana';
 
-import { saleWorld } from './support/sale-world';
+import { MINT, saleWorld } from './support/sale-world';
 import { addressFrom, EXT, mintBytes, TOKEN_2022 } from './support/token-bytes';
 
 function reviewed(result: SaleReviewResult): SaleReview {
@@ -322,3 +323,22 @@ describe('selling', () => {
     expect([w.wallet.calls.length, w.sent.length]).toEqual([1, 0]);
   });
 });
+
+describe('one sale, once', () => {
+  it('a lock left by a sale that has since expired is released before the token is called held', async () => {
+    const w = await saleWorld();
+    const lock = { signature: '1'.repeat(64), purpose: 'swap', accounts: [w.account], keys: [w.account, `mint:${MINT}`], lastValidBlockHeight: 1, expiredSeenAt: 0 };
+    w.storage.setItem(RECORD_KEY, JSON.stringify({ version: 1, owners: { [w.viewed.address]: { planned: [], sent: [lock], pending: [lock] } } }));
+    expect(said(await w.review())).toBe('review');
+  });
+
+  it('a review confirmed twice at once is signed once; the second is told to review again', async () => {
+    const w = await saleWorld();
+    const review = reviewed(await w.review());
+    const [first, second] = await Promise.allSettled([w.controller.confirm(w.viewed, review), w.controller.confirm(w.viewed, review)]);
+    expect(first).toMatchObject({ status: 'fulfilled', value: { kind: 'sold' } });
+    expect(second).toMatchObject({ status: 'fulfilled', value: { kind: 'not-signed', explanation: SALE_TEXT.reviewAgain } });
+    expect([w.wallet.calls.length, w.sent.length]).toEqual([1, 1]);
+  });
+});
+

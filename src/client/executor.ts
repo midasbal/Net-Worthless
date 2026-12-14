@@ -20,6 +20,7 @@ import { readReceipt, type ReceiptDeps } from './receipt-reader';
 import { prepareNextWave, withRetries, type GateDeps, type LeftOut } from './simulation-gate';
 import type { ViewedWallet, WalletSession } from './wallet/session';
 import { OUTCOME_TEXT, RECEIPT_TEXT, RUN_TEXT } from '@core/copy/run';
+import { afterSomeWasSent } from '@core/copy/wallet';
 import { createReceiptJournal, journalKey } from '@core/receipt-journal';
 
 export type RunStage = 'idle' | 'planning' | 'simulating' | 'awaiting-signature' | 'sending' | 'confirming' | 'done' | 'partial' | 'failed';
@@ -475,8 +476,13 @@ export function createExecutor(deps: ExecutorDeps) {
     historyOf(owner).ranHere = true;
     remember(owner, [], leftOut.map((l) => l.account));
     set({ stage, request: null, transactions });
-    const lapsed = leftOut.some((l) => l.reason === RUN_TEXT.checkLapsed) || transactions.some((t) => t.outcome === 'not-signed' && t.explanation === RUN_TEXT.checkLapsed);
-    return { stage, transactions, leftOut, explanation: stage === 'done' ? why : `${why} ${RUN_TEXT.signAgain}`, lapsed };
+    // A lapse may be tried again only when nothing else went wrong: after a decline, a refusal, a failure or an unknown, the
+    // wallet is not asked again in this run (SPEC 9, no retry loops).
+    const lapsedOnly = (t: TransactionReport) => t.outcome === 'not-signed' && t.explanation === RUN_TEXT.checkLapsed;
+    const lapsed = transactions.every((t) => t.outcome === 'confirmed' || lapsedOnly(t)) && (leftOut.some((l) => l.reason === RUN_TEXT.checkLapsed) || transactions.some(lapsedOnly));
+    // What may still land is not to be signed again, so that is not suggested.
+    const mayStillLand = why === RUN_TEXT.waitingOnEarlier || transactions.some((t) => t.outcome === 'unresolved' || t.outcome === 'held');
+    return { stage, transactions, leftOut, explanation: stage === 'done' || mayStillLand ? why : `${why} ${RUN_TEXT.signAgain}`, lapsed };
   };
 
   async function run(viewed: ViewedWallet, burns: readonly ConsentedBurn[], only: ReadonlySet<string> | null): Promise<RunReport> {
@@ -529,7 +535,8 @@ export function createExecutor(deps: ExecutorDeps) {
         const trouble = reports.find((r) => r.outcome === 'unresolved') ?? reports.find((r) => r.outcome !== 'confirmed');
         if (trouble) {
           const own = trouble.outcome === 'not-signed' || trouble.outcome === 'unresolved' || trouble.outcome === 'held';
-          return stopAt(own ? trouble.explanation : RUN_TEXT.partial);
+          const sentBefore = done.some((t) => t.signature !== null);
+          return stopAt(own ? (sentBefore ? afterSomeWasSent(trouble.explanation) : trouble.explanation) : RUN_TEXT.partial);
         }
       }
     } catch (error) {
@@ -581,8 +588,16 @@ export function createExecutor(deps: ExecutorDeps) {
           const counts = resumeCounts(before.planned, new Set(reading.accounts.map((a) => a.address as string)));
           set({ transactions });
           ledger.tidy(owner);
-          const said = RUN_TEXT.alreadyClosed(counts.closed, counts.remaining);
-          return { ...counts, transactions, explanation: counts.remaining > 0 ? `${said} ${RUN_TEXT.signAgain}` : said };
+          // What was closing and what was selling are told apart: each has its own sentence.
+          const sales = transactions.filter((t) => t.purpose === 'swap');
+          const unknown = sales.filter((t) => t.outcome === 'unresolved').length;
+          const sold = sales.filter((t) => t.outcome === 'confirmed').length;
+          const said = [
+            ...(before.planned.length > 0 ? [RUN_TEXT.alreadyClosed(counts.closed, counts.remaining)] : []),
+            ...(sales.length > 0 ? [RUN_TEXT.salesResumed(sold, sales.length - sold - unknown, unknown)] : []),
+            ...(counts.remaining > 0 && !transactions.some((t) => t.outcome === 'unresolved') ? [RUN_TEXT.signAgain] : []),
+          ].join(' ');
+          return { ...counts, transactions, explanation: said };
         } finally {
           set({ stage: 'idle' });
         }

@@ -59,7 +59,7 @@ export interface SaleControllerDeps {
   readonly solPrice: () => Promise<SolPrice | null>;
   /** The whole wallet as the chain has it now (`readWallet`): read only when a sale is short of SOL. */
   readonly wallet: (owner: string) => Promise<WalletReading>;
-  readonly executor: Pick<Executor, 'submit' | 'maySell' | 'receipt'>;
+  readonly executor: Pick<Executor, 'submit' | 'maySell' | 'heldAccounts' | 'receipt'>;
   readonly session: Pick<WalletSession, 'mayAct'>;
   readonly clock: Clock;
 }
@@ -188,6 +188,8 @@ export function createSaleController(deps: SaleControllerDeps) {
     const owner = viewed.address;
     const mint = holding.mint;
     const refused = (kind: 'not-offered' | 'not-sold', explanation: string): SaleReviewResult => ({ kind, explanation });
+    // An earlier sale that has since settled or expired lets go of its lock first: only a live one holds the token.
+    await deps.executor.heldAccounts(owner);
     if (!deps.executor.maySell(owner, mint)) return refused('not-sold', RUN_TEXT.saleElsewhere);
 
     // ---- the holding, as the chain has it now -------------------------------------------------------------------------
@@ -334,6 +336,8 @@ export function createSaleController(deps: SaleControllerDeps) {
     if (!permission.allowed) return nothing(permission.explanation);
     if ((reviewed.confirmImpact !== null && accepted.impact !== true) || (reviewed.confirmMoved !== null && accepted.moved !== true)) return nothing(SALE_TEXT.confirmFirst);
 
+    // Once: the review is taken before anything is awaited, so a second call finds nothing to sign.
+    latest = null;
     let height: unknown;
     try {
       height = await deps.rpc({ method: 'getBlockHeight' });
@@ -341,7 +345,6 @@ export function createSaleController(deps: SaleControllerDeps) {
       if (error instanceof ReadError) return nothing(RUN_TEXT.noNetwork);
       throw error;
     }
-    latest = null; // once
     if (typeof height !== 'number' || deps.clock.now() - reviewed.quotedAt >= SALE.reviewMaxAgeMs || height + SALE.minBlocksLeft > prepared.lastValidBlockHeight) {
       // What the user saw last is now this review's figure, not the row's: the new one is measured against it.
       const again = await review(viewed, { ...prepared.request, rowQuote: { amount: reviewed.amount, outLamports: reviewed.expectedLamports } });

@@ -139,7 +139,7 @@ describe('confirming', () => {
     const w = await setup(empties(150), { wallet: { sign: (inputs, call) => (call === 1 ? signedByOne(inputs) : no()) } });
     const result = await w.controller.confirm(offered(await w.controller.prepare(viewed)));
     expect(result).toMatchObject({ kind: 'partial', receipt: { grossReturnedLamports: 136n * RENT, closedAccounts: 136 } });
-    expect(result.explanation).toContain(SIGN_REFUSED.declined);
+    expect(result.explanation).toContain('You declined in your wallet. Nothing more was sent.');
   }, 30_000);
 
   it('after a closed tab: settles what was sent, says how many remain, and offers only those', async () => {

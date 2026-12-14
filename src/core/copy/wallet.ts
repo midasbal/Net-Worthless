@@ -20,3 +20,6 @@ export const MAY_NOT_ACT = {
   notConnected: 'Connect the wallet you are looking at to act on it.',
   anotherAddress: 'The connected wallet is a different address from the one on screen. Switch accounts in your wallet, or view the connected address.',
 } as const;
+
+/** The same refusal, said when something of this run had already been sent: "nothing" would no longer be true. */
+export const afterSomeWasSent = (why: string): string => why.replace('Nothing was sent.', 'Nothing more was sent.');

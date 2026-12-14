@@ -25,7 +25,17 @@ export const RUN_TEXT = {
   partial: 'Part of it did not go through.',
   done: 'Done.',
   nothingToDo: 'There is nothing to take back here.',
-  alreadyClosed: (closed: number, remaining: number) => `You've already closed ${closed} accounts; ${remaining} remain.`,
+  alreadyClosed: (closed: number, remaining: number) => `You've already closed ${closed} ${closed === 1 ? 'account' : 'accounts'}; ${remaining} ${remaining === 1 ? 'remains' : 'remain'}.`,
+  /** After a reload, of the sales that had been signed: what the network says of them. Never the wording of a close. */
+  salesResumed: (sold: number, notSold: number, unknown: number): string => {
+    if (sold + notSold + unknown === 1) {
+      if (sold === 1) return 'Your sale went through.';
+      return notSold === 1 ? 'Your sale did not go through; nothing was sold.' : 'Your sale could not be checked and may still have landed. Look again before selling that token.';
+    }
+    const sales = (n: number) => `${n} ${n === 1 ? 'sale' : 'sales'}`;
+    const said = [sold > 0 ? `${sales(sold)} went through.` : null, notSold > 0 ? `${sales(notSold)} did not go through.` : null, unknown > 0 ? `${sales(unknown)} could not be checked and may still have landed. Look again before selling.` : null];
+    return said.filter((s) => s !== null).join(' ');
+  },
 } as const;
 
 /** Why nothing is offered for signing. */
