@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 
-/** Crawlers may read the site, not the temporary design preview. */
+/** Crawlers may read the whole site. */
 export default function robots(): MetadataRoute.Robots {
-  return { rules: { userAgent: '*', allow: '/', disallow: '/design-lab' } };
+  return { rules: { userAgent: '*', allow: '/' } };
 }

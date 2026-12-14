@@ -28,7 +28,7 @@ export function Faq() {
         {FAQ_TEXT.items.map((item) => (
           <details key={item.q}>
             <summary>
-              <span>{item.q}</span>
+              <h3>{item.q}</h3>
               <i aria-hidden="true" />
             </summary>
             <div className="lp-answer">

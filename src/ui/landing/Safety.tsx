@@ -1,4 +1,5 @@
-// One card for each protection the code has (planning/LANDING.md lists where). The cards warm under the pointer and on focus.
+// One card for each protection the code has (planning/LANDING.md lists where). The cards warm under the pointer; only the one with a
+// link takes the keyboard's focus, and warms with it.
 import { REPOSITORY_URL } from '@core/constants';
 import { SAFETY_TEXT } from '@core/copy/landing';
 
@@ -18,7 +19,7 @@ export function Safety() {
       </header>
       <ul>
         {SAFETY_TEXT.cards.map((card) => (
-          <li key={card.title} tabIndex={0} data-reveal>
+          <li key={card.title} data-reveal>
             <Icon name={card.icon} />
             <h3>{card.title}</h3>
             <p>{card.text}</p>

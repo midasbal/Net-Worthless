@@ -46,9 +46,12 @@ export function Proof() {
         <p className="lp-body">{PROOF_TEXT.body}</p>
       </header>
       <div className="lp-total" data-reveal>
-        <p className="lp-total-figure">
-          +{RUNS.solAdded} <small>SOL</small>
-        </p>
+        <div>
+          <p className="lp-total-figure">
+            +{RUNS.solAddedRounded} <small>SOL</small>
+          </p>
+          <p className="lp-total-exact">{PROOF_TEXT.exact(RUNS.solAdded)}</p>
+        </div>
         <p className="lp-total-note">{PROOF_TEXT.centre}</p>
       </div>
       <ul className="lp-txs">

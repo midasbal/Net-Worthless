@@ -26,7 +26,7 @@ export function Landing() {
         {TOP_TEXT.target}
       </span>
       <Header />
-      <main className="lp">
+      <main className="lp" id="main" tabIndex={-1}>
         <Story />
         <BuiltOn />
         <Proof />

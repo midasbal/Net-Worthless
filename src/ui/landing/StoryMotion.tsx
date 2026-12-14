@@ -1,6 +1,7 @@
 'use client';
 
-// The movement of the first two sections, and the statement's rows. The page is complete without it. On a large screen the stage is
+// The movement of the first two sections, and the statement's rows. The page is complete without it. On a large screen this script
+// marks the story ready, and the stage is then
 // pinned by CSS (position: sticky in a taller box) and this script only reads how far the page has scrolled and sets the time of
 // paused Web Animations: the page scrolls as it always does, and nothing listens to the wheel. On smaller screens the statement's
 // figures are struck once, when it comes into view. Under reduced motion nothing moves. Web Animations and class-free data
@@ -182,6 +183,13 @@ export function StoryMotion({ children }: { readonly children: ReactNode }) {
     let stop: () => void = () => {};
     let progress = 0;
 
+    // The pinned layout, which hides the statement until it is scrolled to, is taken only now that this script runs, and only
+    // while the visitor is still at the top: without it, or later, the statement simply stands below the first screen.
+    const takeStage = () => {
+      if (pinned.matches && !still.matches && window.scrollY < window.innerHeight * 0.5) root.dataset['ready'] = '';
+    };
+    takeStage();
+
     const distance = () => Math.max(1, root.offsetHeight - window.innerHeight);
     const top = () => root.getBoundingClientRect().top + window.scrollY;
 
@@ -192,7 +200,8 @@ export function StoryMotion({ children }: { readonly children: ReactNode }) {
         stop = () => {};
         return;
       }
-      if (!pinned.matches) {
+      takeStage();
+      if (!pinned.matches || root.dataset['ready'] === undefined) {
         const rowsOnce = once(root);
         const markOnce = sweepOnce(root);
         stop = () => {

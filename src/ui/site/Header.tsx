@@ -9,6 +9,9 @@ import { Wordmark } from './Wordmark';
 export function Header() {
   return (
     <header className="site-header">
+      <a className="skip" href="#main">
+        {SITE.skip}
+      </a>
       <Link className="wm-link" href="/">
         <Wordmark />
       </Link>

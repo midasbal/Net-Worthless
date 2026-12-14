@@ -12,6 +12,17 @@ import { SectionLabel } from './SectionLabel';
 import { HELD, ORCA, ROWS } from './figures';
 import { StoryMotion } from './StoryMotion';
 
+/** Where the first screen's figures come from. Written twice, shown once: beside the figure on a wide screen, after the safety
+    line on a narrow one, so that the order read is the order seen at every width. */
+function HeroSource() {
+  return (
+    <>
+      <p className="lp-foot">{HERO_TEXT.footnote}</p>
+      <Attribution />
+    </>
+  );
+}
+
 function Strike() {
   const f = HERO_TEXT.figure;
   return (
@@ -32,7 +43,7 @@ function Strike() {
           </span>
         </div>
         <p className="lp-old-note" data-fade>
-          {f.old}
+          {f.old}. <span>{f.excluded}</span>
         </p>
         <span className="lp-falls" data-fade>
           {[...ORCA.value].map((c, i) => (
@@ -48,8 +59,9 @@ function Strike() {
       </div>
       <figcaption data-fade>
         <p className="lp-strike-other">{f.other}</p>
-        <p className="lp-foot">{HERO_TEXT.footnote}</p>
-        <Attribution />
+        <div className="lp-source-beside">
+          <HeroSource />
+        </div>
       </figcaption>
     </figure>
   );
@@ -87,6 +99,9 @@ function Hero() {
       <p className="lp-safety" data-fade>
         {HERO_TEXT.safety}
       </p>
+      <div className="lp-source-below" data-fade>
+        <HeroSource />
+      </div>
     </section>
   );
 }

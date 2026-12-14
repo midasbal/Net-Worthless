@@ -66,6 +66,8 @@ export const SEED = { date: '10 Dec 2026', bought: 5, minted: 8, first: '49gpFAx
 export const RUNS = {
   /** Lamports in the test wallet: before the close and after the sale, with nothing between them but these three. */
   solAdded: '0.020978115',
+  /** The same, to three places, for the large figure. */
+  solAddedRounded: '0.021',
   close: { signature: 'u2Myj1b6UTCKU7gYpqHLWWKCEWq7uGu9MtGjZ8dC9tFjQM7jBkWk4b4YMnbLDqCziXH5M9jZu9zhsc7B4Z59rqA', accounts: 5, sol: '0.0038419', change: '0.00383656' },
   burn: { signature: '31x91vzzqQn2nkhdYMTKtCxTfWtcQYLDPoMp6N647nVPPTMrPntmodwHGHdwMMfe65qAjEdpk24iajxcvqMCEV75', amount: '998.01', typed: '66ia', change: '0.000792936' },
   sale: { signature: '2Yq3fdc82XKtWpdbYLL8XX4rZruGCVNayyj3LButxhy7EcWpmWky4bXCeu48SfsADvx8sUMeYU5ouxgX53WJbdXe', amount: '510,492.91668', arrived: '0.016355703', minimum: '0.016200243', change: '0.016348619' },

@@ -9,7 +9,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
+import { aggregate } from '@core/aggregate';
 import { classify } from '@core/classify';
+import { PREVIEW_TEXT, SITE } from '@core/copy/site';
 import { ATTRIBUTION, CANONICAL_ADDRESS, CHECK_PATH, EXAMPLE_WALLETS, LICENSE_URL, REFERENCE_PRICE_IDS, REPOSITORY_URL, THRESHOLDS } from '@core/constants';
 import { BUILT_TEXT, COINGECKO_TEXT, ENTER_TEXT, FAQ_TEXT, FOOTER_TEXT, HERO_TEXT, HOW_TEXT, PROOF_TEXT, SAFETY_TEXT, SECTION_TEXT, STATEMENT_TEXT, TOP_TEXT } from '@core/copy/landing';
 import { evidenceFor } from '@core/evidence';
@@ -20,8 +22,9 @@ import { lamportsUsd } from '@core/sellable';
 import { minimumReceivedFor } from '@core/solana';
 import { createCoinIndex } from '@server/coin-index';
 import { createCoinGeckoClient } from '@server/clients/coingecko';
-import { contrast, PALETTES } from '@ui/design-lab/options';
 import { judgeAddress } from '@ui/landing/address-input';
+import * as preview from '../src/app/opengraph-image';
+import NotFound from '../src/app/not-found';
 import { HELD, ORCA, ROWS, RUNS, SEED } from '@ui/landing/figures';
 import { appAddressFor } from '@ui/landing/FragmentForward';
 import { Landing } from '@ui/landing/Landing';
@@ -355,9 +358,18 @@ describe('tokens', () => {
   const css = read('src/ui/theme/tokens.css');
   const token = (name: string) => new RegExp(`--${name}: (#[0-9a-f]{6});`).exec(css)![1]!;
 
-  it('are the lab’s ink and jade', () => {
-    const p = PALETTES.find((palette) => palette.id === 'ink-jade')!;
-    expect(['bg', 'surface', 'raised', 'line', 'text', 'text2', 'text3', 'accent', 'on-accent', 'refused', 'warning'].map(token)).toEqual([p.bg, p.surface, p.raised, p.line, p.text, p.text2, p.text3, p.accent, p.onAccent, p.refused, p.warning]);
+  /** WCAG 2.x contrast of two hex colours. */
+  const contrast = (a: string, b: string) => {
+    const luminance = (hex: string) => {
+      const [r, g, bl] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
+    };
+    const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (high! + 0.05) / (low! + 0.05);
+  };
+
+  it('are ink and jade, as chosen', () => {
+    expect(['bg', 'surface', 'text', 'accent', 'refused', 'warning'].map(token)).toEqual(['#0b0b0a', '#141412', '#ede9e1', '#43c6a0', '#e4573d', '#eda63a']);
   });
 
   it('every text level passes AA on the grounds it sits on', () => {
@@ -386,8 +398,77 @@ describe('the icon set', () => {
   });
 });
 
+describe('what was fixed after the audit', () => {
+  const html = renderToStaticMarkup(createElement(Landing));
+  const css = read('src/ui/landing/landing.css');
+
+  it('the Orca figure is left out of the listed total as an old price, and the first screen says so', async () => {
+    const { wallets } = await pricedWallets();
+    const { quotes, solUsd } = finishedQuotes(wallets.many, 'many', Date.parse('2026-12-07T11:00:00Z'));
+    const valuation = aggregate({ reading: wallets.many.reading, readings: new Map(wallets.many.valued.map((h) => [h.mint, h.reading])), quotes, solUsd, coingeckoUnavailable: false, nowMs: Date.parse('2026-12-07T11:00:00Z') });
+    expect(valuation.oldPrices.ranked).toContain(ORCA.mint);
+    expect(valuation.gap?.rows.map((r) => r.mint) ?? []).not.toContain(ORCA.mint);
+    expect(html).toContain('leaves it out of your listed total');
+  });
+
+  it('the proof leads with the figure rounded and states it exactly', () => {
+    expect(Number(RUNS.solAdded).toFixed(3)).toBe(RUNS.solAddedRounded);
+    expect(html).toContain(`+${RUNS.solAddedRounded} <small>SOL</small>`);
+    expect(html).toContain(PROOF_TEXT.exact(RUNS.solAdded));
+  });
+
+  it('hides the statement only once the script has said it is ready, and only near the top', () => {
+    const hiding = css.split('\n').filter((line) => line.includes('[data-statement] { opacity: 0'));
+    expect(hiding).toHaveLength(1);
+    expect(hiding[0]).toContain('.lp-story[data-ready]');
+    expect(css).not.toMatch(/scripting: enabled/);
+    expect(read('src/ui/landing/StoryMotion.tsx')).toContain("window.scrollY < window.innerHeight * 0.5) root.dataset['ready'] = ''");
+  });
+
+  it('the keyboard can skip to the page, meets no empty stop, and finds every question by heading', () => {
+    expect(html).toContain(`<a class="skip" href="#main">${SITE.skip}</a>`);
+    expect(html).toContain('id="main" tabindex="-1"');
+    expect(/<section class="lp-section lp-safety-section"[\s\S]*?<\/section>/.exec(html)![0]).not.toContain('tabindex');
+    expect(html.match(/<summary><h3>/g)).toHaveLength(FAQ_TEXT.items.length);
+  });
+
+  it('sets no type under 12 px, and gives footer and attribution links 24 px to be tapped', () => {
+    for (const file of ['src/ui/landing/landing.css', 'src/ui/theme/tokens.css']) {
+      const small = [...read(file).matchAll(/font-size: ([0-9.]+)px/g)].map((m) => Number(m[1])).filter((n) => n < 12);
+      expect(small, file).toEqual([]);
+    }
+    expect(css).toContain('.lp-footer-top li a { display: inline-block; min-height: 24px; }');
+    expect(css).toContain('.lp-attribution a { display: inline-block; min-height: 24px;');
+  });
+
+  it('on a narrow screen the first screen\u2019s source follows the safety line', () => {
+    const hero = /<section class="lp-hero"[\s\S]*?<\/section>/.exec(html)![0];
+    expect(hero.indexOf('class="lp-source-below"')).toBeGreaterThan(hero.indexOf('class="lp-safety"'));
+    expect(hero.split(HERO_TEXT.footnote.slice(0, 20)).length - 1).toBe(2);
+  });
+});
+
+describe('a shared link, and a page that is not there', () => {
+  it('renders the preview at 1200 by 630 from the recorded figures', async () => {
+    expect([preview.size.width, preview.size.height]).toEqual([1200, 630]);
+    expect(preview.alt).toContain(ORCA.value);
+    expect(preview.alt).toContain(ORCA.poolMoney);
+    expect(PREVIEW_TEXT.footnote).toContain('6 Dec 2026');
+    expect(PREVIEW_TEXT.footnote).toContain('7 Dec 2026');
+    const png = Buffer.from(await preview.default().arrayBuffer());
+    expect([png.subarray(1, 4).toString(), png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual(['PNG', 1200, 630]);
+  }, 30_000);
+
+  it('the 404 page is ours: no inline style, and two ways on', () => {
+    const html = renderToStaticMarkup(createElement(NotFound));
+    expect(html).not.toMatch(/\sstyle=/);
+    expect(html).toContain(`href="${CHECK_PATH}"`);
+    expect(html).toContain('href="/"');
+  });
+});
+
 describe('one apostrophe', () => {
   it('product copy uses the straight one only', () => {
-    for (const file of ['app', 'landing', 'site', 'design-lab', 'evidence', 'run', 'gate', 'record', 'accounts', 'fallback', 'share-card']) expect(read(`src/core/copy/${file}.ts`), file).not.toMatch(/’|\\u2019/);
+    for (const file of ['app', 'landing', 'site', 'evidence', 'run', 'gate', 'record', 'accounts', 'fallback', 'share-card']) expect(read(`src/core/copy/${file}.ts`), file).not.toMatch(/’|\\u2019/);
   });
 });
