@@ -4,14 +4,14 @@
 // named exactly; a change re-renders in place (history.replaceState, no navigation). Nothing about a wallet is read or written.
 import { useEffect, useState } from 'react';
 
-import { FONT_COPY, PALETTE_COPY, PANEL, WORDMARK_COPY } from '@core/copy/design-lab';
+import { FONT_COPY, HERO_COPY, PALETTE_COPY, PANEL, WORDMARK_COPY } from '@core/copy/design-lab';
 
-import { codeOf, FONTS, PALETTES, queryOf, ratio, RECOMMENDED, WORDMARKS, type Selection } from './options';
+import { CHOSEN, codeOf, FONTS, HEROES, PALETTES, queryOf, ratio, RECOMMENDED, WORDMARKS, type Selection } from './options';
 import { Preview } from './Preview';
 import { Wordmark } from './Wordmark';
 
-function Recommended({ show }: { readonly show: boolean }) {
-  return show ? <span className="dl-rec">{PANEL.recommended}</span> : null;
+function Badge({ show, label }: { readonly show: boolean; readonly label: string }) {
+  return show ? <span className="dl-rec">{label}</span> : null;
 }
 
 export function DesignLab({ initial }: { readonly initial: Selection }) {
@@ -30,7 +30,7 @@ export function DesignLab({ initial }: { readonly initial: Selection }) {
         <button type="button" className="dl-panel-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           <span>{open ? PANEL.close : PANEL.open}</span>
           <code>
-            p={code.p} f={code.f} w={code.w} m={code.m}
+            h={code.h} p={code.p} f={code.f} w={code.w} m={code.m}
           </code>
         </button>
         <div className="dl-panel-body">
@@ -41,13 +41,27 @@ export function DesignLab({ initial }: { readonly initial: Selection }) {
           </p>
 
           <fieldset>
+            <legend>{PANEL.hero}</legend>
+            {HEROES.map((h, i) => (
+              <button key={h} type="button" className="dl-option" aria-pressed={selection.hero === h} onClick={() => change({ hero: h })}>
+                <span className="dl-option-head">
+                  <span className="dl-option-key">{i + 1}</span>
+                  <span>{HERO_COPY[h].name}</span>
+                  <Badge show={h === RECOMMENDED.hero} label={PANEL.recommended} />
+                </span>
+                <span className="dl-option-reason">{HERO_COPY[h].reason}</span>
+              </button>
+            ))}
+          </fieldset>
+
+          <fieldset>
             <legend>{PANEL.palette}</legend>
             {PALETTES.map((p, i) => (
               <button key={p.id} type="button" className="dl-option" aria-pressed={selection.palette === p.id} onClick={() => change({ palette: p.id })}>
                 <span className="dl-option-head">
                   <span className="dl-option-key">{i + 1}</span>
                   <span>{PALETTE_COPY[p.id].name}</span>
-                  <Recommended show={p.id === RECOMMENDED.palette} />
+                  <Badge show={p.id === RECOMMENDED.palette} label={PANEL.recommended} />
                 </span>
                 <span className="dl-swatches" data-palette={p.id} aria-hidden="true">
                   <i className="dl-sw-bg" />
@@ -78,7 +92,7 @@ export function DesignLab({ initial }: { readonly initial: Selection }) {
                   <span className="dl-font-name" data-font={f}>
                     {FONT_COPY[f].name}
                   </span>
-                  <Recommended show={f === RECOMMENDED.font} />
+                  <Badge show={f === CHOSEN.font} label={PANEL.chosen} />
                 </span>
                 <span className="dl-option-reason">{FONT_COPY[f].reason}</span>
               </button>
@@ -92,7 +106,7 @@ export function DesignLab({ initial }: { readonly initial: Selection }) {
                 <span className="dl-option-head">
                   <span className="dl-option-key">{i + 1}</span>
                   <span>{WORDMARK_COPY[w].name}</span>
-                  <Recommended show={w === RECOMMENDED.wordmark} />
+                  <Badge show={w === CHOSEN.wordmark} label={PANEL.chosen} />
                 </span>
                 <span className="dl-option-mark" data-palette={selection.palette} data-font={selection.font}>
                   <Wordmark id={w} />

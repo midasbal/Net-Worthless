@@ -1,6 +1,7 @@
-// Figures of one real public wallet (4mAeCB), from the recordings the app's tests use: balances read on 6 Dec, CoinGecko prices and
-// Jupiter quotes read on 7 Dec 2026 (fixtures r21-* and r22-quoted-wallets). Nothing here is invented; test/design-lab.test.ts
-// computes them again from the recordings and fails if one differs.
+// Figures of one real public wallet (4mAeCB), from the recordings the app's tests use: balances read on 6 Dec (accounts-spam-heavy-*),
+// CoinGecko prices and pool money (r21-*, r33-composition*) and Jupiter quotes (r22-quoted-wallets) read on 7 Dec 2026, and
+// CoinGecko's coin list read on 10 Dec (coins-list-solana). Nothing here is invented; test/design-lab.test.ts computes them again.
+// No total: the wallet holds USDC and USDT, which the recordings price with a reference read on 10 Dec.
 import { ROW_NOTES } from '@core/copy/design-lab';
 
 export interface LedgerRow {
@@ -23,8 +24,6 @@ export const LEDGER: readonly LedgerRow[] = [
   { mint: 'CRMaDAzKCWYbhUfsKYA8448vaA1qUzCETd7gNBDzQ1ks', name: 'Crema', listed: '$2.57', real: '$0.12', note: ROW_NOTES.thinOld },
 ];
 
-export const LEDGER_TOTAL = { listed: '$6,087.55', real: '$5,981.13' } as const;
-
 export const HOLDING = {
   mint: 'CvB1ztJvpYQPvdPBePtRzjL4aQidjydtUz61NWgcgQtP',
   name: 'Epics Token',
@@ -35,3 +34,25 @@ export const HOLDING = {
   /** The pool CoinGecko's price comes from. */
   pool: '4mMDm6bhYJ6CsZtFRiYnStmkEjwsR3VtKoNgQumwW9mr',
 } as const;
+
+/**
+ * The strike's story: a token called Orca whose price is 49 days old and comes from a pool with fifty cents on its other side.
+ * CoinGecko lists another mint as Orca. Jupiter was not asked about it in the recording, so no quote is claimed.
+ */
+export const ORCA_STORY = {
+  mint: 'BBHxdVbZTKUWTBqQErdv1tSDdUnYcQX5uoH7KvnDto5x',
+  oldValue: '$21,216.17',
+  poolMoney: '$0.50',
+  pool: 'D1w2XuG1hSFTAAgkBmph7GyQzxan7ygURP5PuASbg1DG',
+  otherMint: 'orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE',
+  otherId: 'orca',
+} as const;
+
+/** The x-ray's holdings: what CoinGecko's price puts each at, and what is underneath. */
+export const XRAY_ITEMS = [
+  { key: 'orca', name: 'Orca', listed: ORCA_STORY.oldValue, listedNote: ROW_NOTES.oldPrice, real: ORCA_STORY.poolMoney, realNote: ROW_NOTES.inPool },
+  { key: 'crema', name: 'Crema', listed: '$2.57', listedNote: '', real: '$0.12', realNote: ROW_NOTES.thinOld },
+  { key: 'epics', name: 'Epics Token', listed: '$69.76', listedNote: '', real: '$13.76', realNote: ROW_NOTES.part },
+  { key: 'bern', name: 'BonkEarn', listed: '$13.61', listedNote: '', real: '$12.11', realNote: ROW_NOTES.fee },
+  { key: 'ust', name: 'UST (Wormhole)', listed: '$60.13', listedNote: '', real: '$57.22', realNote: '' },
+] as const;
