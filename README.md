@@ -290,7 +290,6 @@ The only address of this app is **https://networthless.vercel.app**. A copy of t
 
 All four were captured from the production build with live data on 15 Dec 2026, read-only. Only the project's own test wallet is shown.
 
-<!-- Screenshots of the real-wallet runs (close, burn, sell, receipt, share card) are added here after the builder's runs: see planning/README_HEADER.md. -->
 
 ---
 
@@ -355,15 +354,33 @@ The counts of files, recordings and guards are read at build time ([`next.config
 
 ## The mainnet proof
 
-Three transactions from the project's own test wallet, 10 Dec 2026. The three changes to its balance add up to the figure on the landing page.
+Two sets of transactions from the project's own test wallet, both read back from the chain.
+
+### Through the deployed app, 15 Dec 2026
+
+Run by the builder on the deployed site with a real wallet. Every row below was read from the chain on 16 Dec 2026 (read-only RPC): each is confirmed and finalized, and the wallet's history shows no other transaction between the first close and the last sale. "Net" is the wallet's SOL change over that transaction, fee included. "Paid" is what a sale paid, with the fee put back: the receipt's definition.
+
+| Action | Wallet | What happened | Transaction |
+|---|---|---|---|
+| **Close** | Phantom | 15 empty accounts closed; net +0.011471146 SOL | [`3wG6wnSV…6zpm`](https://explorer.solana.com/tx/3wG6wnSVDCo8wsrRDw6FTwLVb4bXvYYnYuej4HZNQgah9NQEpuDrpv2hbjYThbTRpND7Z14jEQqtS3sjk4L66zpm) |
+| **Close** | Phantom | 6 more closed in the second transaction of the same run; net +0.004521663 SOL | [`327Fsojy…KcT`](https://explorer.solana.com/tx/327FsojyhfD4rj8M7mNJ5MEpK8fKe96pviLexr96nYn9L6A6uhX77VgxVaqFwfFAsxrEpq852bL1xgXfNSncVKcT) |
+| **Burn** | Phantom | 998.01 of one test token and 1,000,000 of another burned, their two accounts closed in the same transaction; net +0.001547261 SOL | [`2SfkN5Ez…cpZ7`](https://explorer.solana.com/tx/2SfkN5EzSpXKPr9iXLJunmHnJEL6S95dKdd8P51YJbez9K8LaAHjbfASxp9VvpMp1e8pyywwCn8zZCDE4fTgcpZ7) |
+| **Sale** | Backpack | 4,542.934818 GRAPE sold; paid 0.006734687 SOL (quote 0.006735299, minimum 0.006667946) | [`3eshMQSf…fGHJ`](https://explorer.solana.com/tx/3eshMQSfxj3Hmn1e2qCChVwAUpZgeFMfDRKYUYk8TpTBDd4JiC5SUamFcobDS4jpB5HXGEn6CyAf94GCR3CpfGHJ) |
+| **Sale** | Backpack | 8.229348 $WIF sold; paid 0.014770022 SOL | [`3A82sJA2…XoZ`](https://explorer.solana.com/tx/3A82sJA2ThYKScqmVQB958KtA2HHveRVXwQvqd3h5z1PYnzX6YnQdrcJ52gKQr5mvzQuQwjJ7hnCYdevP77tYXoZ) |
+
+The two closes took 21 accounts back in all; the burn's two accounts make 23 in the session's receipt. Along the way, as the builder saw them and as the app's own screens said: a close request declined in the wallet ended with "Nothing was sent" and no second prompt; a first burn attempt expired before it landed, so nothing happened and no fee was charged (the chain shows no transaction for it); and Phantom changed the swap transaction after approval twice, which the app refused ([see the wallet warnings below](#disclosures)). The quote and minimum of the first sale are the builder's receipt figures; the chain confirms what it paid. The amounts of tokens and SOL above are from the chain; the burn also ended an old approval on one of the two accounts, which Phantom showed (not checked here).
+
+### The engine's runs, 10 Dec 2026
+
+Three transactions from the same wallet, made with the project's own test scripts before the screens existed. Their balance changes add up to the figure on the landing page.
 
 | Action | What happened | Transaction |
 |---|---|---|
 | **Close** | 5 empty accounts closed; 0.0038419 SOL of deposits came back | [`u2Myj1b6…rqA`](https://explorer.solana.com/tx/u2Myj1b6UTCKU7gYpqHLWWKCEWq7uGu9MtGjZ8dC9tFjQM7jBkWk4b4YMnbLDqCziXH5M9jZu9zhsc7B4Z59rqA) |
-| **Burn** | 998.01 tokens burned, confirmed by typing the last four characters (`66ia`); the empty account closed with it | [`31x91vzz…CEV75`](https://explorer.solana.com/tx/31x91vzzqQn2nkhdYMTKtCxTfWtcQYLDPoMp6N647nVPPTMrPntmodwHGHdwMMfe65qAjEdpk24iajxcvqMCEV75) |
+| **Burn** | 998.01 tokens burned, confirmed by typing the last four characters (`66ia`); the empty account closed with it | [`31x91vzz…EV75`](https://explorer.solana.com/tx/31x91vzzqQn2nkhdYMTKtCxTfWtcQYLDPoMp6N647nVPPTMrPntmodwHGHdwMMfe65qAjEdpk24iajxcvqMCEV75) |
 | **Sale** | 510,492.91668 BONK sold; 0.016355703 SOL arrived, above the 0.016200243 minimum | [`2Yq3fdc8…bdXe`](https://explorer.solana.com/tx/2Yq3fdc82XKtWpdbYLL8XX4rZruGCVNayyj3LButxhy7EcWpmWky4bXCeu48SfsADvx8sUMeYU5ouxgX53WJbdXe) |
 
-Together: **+0.020978115 SOL** in the test wallet, network fees paid. The record is in [`test/fixtures/solana-rpc/`](test/fixtures/solana-rpc) (`run-close.json`, `run-burn.json`, `run-sale.json`). These runs came from the engine's live test files, not from the screens. The same three actions through the deployed app with a real wallet are being run by the builder; their screenshots and what each wallet showed will be added here and under [Disclosures](#disclosures).
+Together: **+0.020978115 SOL** in the test wallet, network fees paid. The record is in [`test/fixtures/solana-rpc/`](test/fixtures/solana-rpc) (`run-close.json`, `run-burn.json`, `run-sale.json`).
 
 ---
 
@@ -395,11 +412,17 @@ Judging evidence was captured while the key is active, because the degraded mode
 
 The last two are public wallets of other people, read with their addresses alone; nothing is written to them.
 
-**Warnings seen in wallets.**
+**Warnings seen in wallets.** The three wallets the builder tried all raised a warning about this site. They are each wallet's own decision, shown here word for word and without comment on them:
 
-<!-- To be filled after the builder's real-wallet runs: what each wallet (Phantom, Solflare, Backpack) showed before signing, word for word, per action; see planning/README_HEADER.md. -->
+| Wallet | What it showed |
+|---|---|
+| **Phantom** | "This dApp may be malicious" (the request was blocked, with a "proceed anyway" option). Later, "This domain is new. Only continue if you trust this site." Closing and burning then worked. |
+| **Solflare** | "[…] site detected. We blocked the transaction to protect your assets. Your funds are safe." The first word, which labels the site as a fraud, is left out here because this project's own wording rules keep it out of the repository. There was no option to continue, so the flows were not run with Solflare. |
+| **Backpack** | "Backpack has blocked this origin from wallet connections due to malicious or suspicious activity." with an "Ignore and Proceed" option. Both sales were made through Backpack. |
 
-*This section will list what each wallet actually showed on the first run of each action, once those runs are done. Until then it states only this: a new domain may be flagged by a wallet's own warning; read the transaction your wallet shows, and stop if it differs from the review.*
+What this is: the domain is new, and the wallets' threat lists flag new or unknown domains. The project will file a review request with each wallet's security team. Until a wallet clears it, **check the address bar: the only address of this app is https://networthless.vercel.app**, and read the transaction your wallet shows before you approve it.
+
+**Why the app refuses a transaction a wallet changed.** The app signs and sends only what it checked. After your wallet signs, it compares the signed transaction with the one it prepared, and allows only a short list of differences: a wallet's read-only Lighthouse guard instructions, a higher compute-unit limit, another price within the cap, and a newer blockhash ([`src/core/solana/signed.ts`](src/core/solana/signed.ts), [Transaction safety](https://networthless.vercel.app/docs/transaction-safety)). Anything else is refused and nothing is sent. Twice Phantom changed the swap transaction after approval in a way outside that list; the app refused both with "Your wallet changed the transaction in a way this app does not accept. Nothing was sent." So **selling works with Backpack today; closing and burning worked with Phantom.** This write-up does not say what Phantom changed, and the app will not loosen its check to make it pass.
 
 **Not advice.** This is not tax, legal or investment advice. Quotes move; a quote is a reading, not a promise. A burn cannot be undone, and "no market" does not mean "worth nothing".
 

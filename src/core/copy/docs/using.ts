@@ -299,6 +299,7 @@ export const usingPages = (recorded: Recorded): readonly DocPage[] => [
       { kind: 'p', text: 'While a run is unfinished, your browser keeps the addresses and signatures needed to resume it after a reload. The receipt is kept for the tab. Nothing of this is sent to us.' },
       { kind: 'h', id: 'real-site', text: 'Know the real site' },
       { kind: 'address', label: 'The only address', address: CANONICAL_ADDRESS, text: 'A copy of this site can look exactly the same. Check the address bar before you connect, and read what your wallet shows before you sign.' },
+      { kind: 'p', text: "Wallets warn about sites that are new or unknown to their lists, and this one is new. A warning is the wallet's decision to make. Check that the address above is the one in your address bar, read the transaction your wallet shows, and stop if it differs from the review." },
     ],
   },
   {
