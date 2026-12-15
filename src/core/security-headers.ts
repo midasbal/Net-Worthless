@@ -31,7 +31,7 @@ export function pageCsp(nonce: string, options: { readonly development: boolean;
 export const API_CSP = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 const PERMISSIONS = [
-  'accelerometer', 'autoplay', 'bluetooth', 'browsing-topics', 'camera', 'clipboard-read', 'display-capture', 'geolocation', 'gyroscope', 'hid', 'idle-detection',
+  'accelerometer', 'autoplay', 'camera', 'clipboard-read', 'display-capture', 'geolocation', 'gyroscope', 'hid', 'idle-detection',
   'magnetometer', 'microphone', 'midi', 'payment', 'publickey-credentials-get', 'screen-wake-lock', 'serial', 'usb', 'xr-spatial-tracking',
 ].map((feature) => `${feature}=()`);
 // Copying an address or a share text is the one feature the app uses.

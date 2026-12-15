@@ -16,6 +16,7 @@ export const CHECK_PATH = '/check';
 /** The project's source, public at submission, under the MIT licence (the LICENSE file at its root). */
 export const REPOSITORY_URL = 'https://github.com/midasbal/Net-Worthless';
 export const LICENSE_URL = 'https://github.com/midasbal/Net-Worthless/blob/main/LICENSE';
+export const FEEDBACK_URL = 'https://github.com/midasbal/Net-Worthless/blob/main/FEEDBACK.md';
 
 /**
  * Words a share card never carries, in its wording or as a token's symbol (R5.2, the builder's decisions E and F): SPEC 8.1's own

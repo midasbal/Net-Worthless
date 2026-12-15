@@ -39,20 +39,59 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
 .btn-primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .btn:focus-visible, .wm-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
-/* TEMPORARY header (the builder will give its design). */
-.site-header { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; height: 72px; max-width: 1240px; margin: 0 auto; padding: 0 clamp(20px, 4vw, 40px); }
-.site-header .wm-link { color: var(--text); font-size: 25px; text-decoration: none; }
-.site-header .btn { min-height: 40px; padding: 0 16px; font-size: 14px; }
-.site-end { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.site-docs { display: inline-flex; align-items: center; min-height: 40px; padding: 0 10px; color: var(--text2); font-size: 14px; text-decoration: none; }
-.site-docs:hover { color: var(--text); }
-.site-docs:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-@media (max-width: 640px) {
-  .site-header { height: 60px; }
-  .site-header .wm-link { font-size: 22px; }
-  .site-header .wm b { top: 0.11em; }
+/* The header: a floating pill, a hairline running out to the page edges on either side. Fixed, with a space of its own height in the flow,
+   so that nothing on the page ever moves with it. Whole at the top of the page, compact (the mark and the way in) once scrolled; a phone
+   is compact from the start. The pill never changes its layout: its shape is clipped in from both sides, the mark and the way in slide
+   to meet it, and the rest fades. Clip, transform and opacity only, each in under 300 ms, so the layout shift is nil. */
+.nb { --nb-full: 960px; --nb-compact: 240px; --nb-w: min(var(--nb-full), calc(100vw - 32px)); --nb-fold: calc((var(--nb-w) - var(--nb-compact)) / 2); --nb-ease: cubic-bezier(0.32, 0.72, 0, 1); position: fixed; inset: 0 0 auto 0; z-index: 20; height: 72px; pointer-events: none; }
+.nb[data-action='custom'] { --nb-compact: 330px; }
+.nb-space { height: 72px; }
+.nb-rule { position: absolute; left: 0; right: 0; top: 36px; height: 1px; background: var(--line); transition: opacity 0.2s ease; }
+.nb[data-state='compact'] .nb-rule { opacity: 0; }
+.nb-pill { position: absolute; top: 10px; left: 50%; display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: var(--nb-w); height: 52px; padding: 0 6px 0 8px; transform: translateX(-50%); }
+/* The pill's own body: a hairline-coloured shape with the surface laid in it, both clipped from the sides together. */
+.nb-shape { position: absolute; inset: 0; z-index: -1; filter: drop-shadow(0 14px 16px rgb(0 0 0 / 0.5)); }
+.nb-shape::before, .nb-shape::after { content: ''; position: absolute; inset: 0; transition: clip-path 0.26s var(--nb-ease); }
+.nb-shape::before { background: var(--line); clip-path: inset(0 0 0 0 round 26px); }
+.nb-shape::after { background: var(--surface); clip-path: inset(1px 1px 1px 1px round 25px); }
+.nb[data-state='compact'] .nb-shape::before { clip-path: inset(0 var(--nb-fold) 0 var(--nb-fold) round 26px); }
+.nb[data-state='compact'] .nb-shape::after { clip-path: inset(1px calc(var(--nb-fold) + 1px) 1px calc(var(--nb-fold) + 1px) round 25px); }
+.nb-logo, .nb-links a, .nb-act { pointer-events: auto; }
+.nb-logo { display: flex; flex: none; align-items: center; color: var(--text); font-size: 23px; text-decoration: none; transition: transform 0.26s var(--nb-ease); }
+.nb-logo:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 12px; }
+.nb-mark { display: block; width: 36px; height: 36px; border-radius: 10px; }
+.nb-word { display: block; opacity: 1; transition: opacity 0.16s ease, visibility 0s; }
+.nb-word .wm { padding: 0 6px 0 10px; }
+.nb-links { display: flex; flex: 1; justify-content: center; gap: 2px; min-width: 0; margin: 0; padding: 0; list-style: none; opacity: 1; transition: opacity 0.16s ease, visibility 0s; }
+.nb-links a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 13px; border-radius: 99px; color: var(--text2); font-size: 14.5px; white-space: nowrap; text-decoration: none; transition: color 0.15s ease; }
+.nb-links a:hover { color: var(--text); }
+.nb-links a:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; color: var(--text); }
+.nb-act { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; transition: transform 0.26s var(--nb-ease); }
+.nb .btn { min-height: 40px; padding: 0 16px; font-size: 14px; }
+.nb .nb-enter { gap: 6px; padding: 0 12px 0 18px; font-size: 14.5px; white-space: nowrap; }
+.nb-enter .lp-icon { width: 18px; height: 18px; transition: transform 0.2s var(--nb-ease); }
+.nb-enter:hover .lp-icon { transform: translateX(2px); }
+.nb-docs-m { display: none; align-items: center; min-height: 40px; padding: 0 12px; color: var(--text2); font-size: 14px; text-decoration: none; }
+.nb-docs-m:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 99px; }
+/* Compact: the mark and the way in come to the middle; what is left fades, and then leaves the tab order. */
+.nb[data-state='compact'] .nb-logo { transform: translateX(var(--nb-fold)); }
+.nb[data-state='compact'] .nb-act { transform: translateX(calc(-1 * var(--nb-fold))); }
+.nb[data-state='compact'] .nb-word { opacity: 0; visibility: hidden; transition: opacity 0.12s ease, visibility 0s 0.12s; }
+.nb[data-state='compact'] .nb-links { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.12s ease, visibility 0s 0.12s; }
+/* With the name folded away, the ring goes round the mark alone. */
+.nb[data-state='compact'] .nb-logo:focus-visible { outline: none; }
+.nb[data-state='compact'] .nb-logo:focus-visible .nb-mark { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 700px) {
+  .nb { --nb-full: 224px; --nb-compact: 224px; }
+  .nb[data-action='custom'] { --nb-full: 170px; --nb-compact: 170px; }
+  .nb-word { display: none; }
+  .nb-links { display: none; }
+  .nb[data-action='custom'] .nb-docs-m { display: inline-flex; }
 }
-
+@media (prefers-reduced-motion: reduce) {
+  .nb-shape::before, .nb-shape::after, .nb-logo, .nb-act, .nb-word, .nb-links, .nb-rule, .nb-enter .lp-icon, .nb-links a { transition: none; }
+  .nb-enter:hover .lp-icon { transform: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .btn { transition: none; }
   .btn:hover { transform: none; }

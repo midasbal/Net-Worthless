@@ -10,9 +10,9 @@ Net Worthless reads a Solana wallet, sets CoinGecko's price for each holding bes
 
 CoinGecko's Pro API is the evidence layer. Through our server we call:
 
-- `/onchain/networks/solana/tokens/multi/{mints}`: price, reserve, volume, top pools, last trade.
+- `/onchain/networks/solana/tokens/multi/{mints}` with `include=top_pools&include_composition=true`: price, reserve, volume, top pools, last trade, and the money on each side of the price pool.
 - `/onchain/networks/solana/tokens/{mint}/info`: holders, authorities, GT score.
-- `/onchain/networks/solana/tokens/{mint}/pools` and `/onchain/networks/solana/pools/multi/{pools}?include_composition=true`: the pools of a token and the money on each side.
+- `/onchain/networks/solana/tokens/{mint}/pools`: the pools of a token.
 - `/onchain/networks/solana/pools/{pool}/ohlcv/day`: the 90-day record that decides whether a burn is offered, paged backwards to a pool's first day for the market record.
 - `/simple/price`: reference prices for SOL, USDC and USDT, and the SOL rate behind every dollar figure.
 - `/coins/list`: which coins CoinGecko lists on Solana.
@@ -27,7 +27,7 @@ We keep to 450 calls a minute. The key ends on 31 December, so the app has a doc
 - **Suggestion.** State how each figure is computed, and consider reporting the quote side separately by default.
 
 ### 2. The onchain price of wrapped SOL has been several percent off `/simple/price`, intermittently
-- **What we saw.** On 8 December 2026, five reads of `/tokens/multi` for wrapped SOL over 25 minutes returned the same figure to nine digits, about 3% under `/simple/price` and under Jupiter's price. On 15 December the same request agreed with `/simple/price` to within 0.04% (56.34 against 56.36) in a single read. So the gap is not constant, and we do not know how often it happens or why. We have not found the cause. *(8 Dec observed; 15 Dec checked, did not reproduce in one read.)*
+- **What we saw.** On 8 December 2026, five reads of `/tokens/multi` for wrapped SOL over 25 minutes returned the same figure to nine digits, about 3% under `/simple/price` and under Jupiter's price. On 15 December the same request agreed with `/simple/price` to within 0.04% (56.34 against 56.36) in a single read. So the gap is not constant. We do not describe the cause here. *(8 Dec observed; 15 Dec checked, did not reproduce in one read.)*
 - **Why it matters.** It is the chain's own coin: every SOL amount and every wrapped SOL balance is converted with it. A 3% error on the base asset moves every figure.
 - **What we did.** Every SOL amount is turned into dollars with `/simple/price`, and SOL, wrapped SOL, USDC and USDT are listed at CoinGecko's reference price from `/simple/price`, labelled as such. If no reference price can be read, they have no listed value, and no pool figure stands in.
 - **Suggestion.** Price a chain's native coin from the same source as `/simple/price`, or document which pool sets the onchain figure and how it is chosen.

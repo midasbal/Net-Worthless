@@ -2,7 +2,7 @@
 // CoinGecko's attribution, "Powered by Jupiter" with the API's name, and the never-asks line.
 import Link from 'next/link';
 
-import { ATTRIBUTION, CHECK_PATH, LICENSE_URL, PRODUCT_NAME, REPOSITORY_URL } from '@core/constants';
+import { ATTRIBUTION, CHECK_PATH, FEEDBACK_URL, LICENSE_URL, PRODUCT_NAME, REPOSITORY_URL } from '@core/constants';
 import { FOOTER_TEXT } from '@core/copy/landing';
 
 export function Footer() {
@@ -48,6 +48,11 @@ export function Footer() {
             <li>
               <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">
                 {source.licence}
+              </a>
+            </li>
+            <li>
+              <a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">
+                {source.feedback}
               </a>
             </li>
           </ul>

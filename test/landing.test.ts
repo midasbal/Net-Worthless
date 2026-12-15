@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { aggregate } from '@core/aggregate';
 import { classify } from '@core/classify';
 import { PREVIEW_TEXT, SITE } from '@core/copy/site';
-import { ATTRIBUTION, CANONICAL_ADDRESS, CHECK_PATH, EXAMPLE_WALLETS, LICENSE_URL, REFERENCE_PRICE_IDS, REPOSITORY_URL, THRESHOLDS } from '@core/constants';
+import { ATTRIBUTION, CANONICAL_ADDRESS, CHECK_PATH, EXAMPLE_WALLETS, FEEDBACK_URL, LICENSE_URL, REFERENCE_PRICE_IDS, REPOSITORY_URL, THRESHOLDS } from '@core/constants';
 import { BUILT_TEXT, COINGECKO_TEXT, ENTER_TEXT, FAQ_TEXT, FOOTER_TEXT, HERO_TEXT, HOW_TEXT, PROOF_TEXT, SAFETY_TEXT, SECTION_TEXT, STATEMENT_TEXT, TOP_TEXT } from '@core/copy/landing';
 import { evidenceFor } from '@core/evidence';
 import { linkTo } from '@core/links';
@@ -278,10 +278,10 @@ describe('the page as served, before any script', () => {
     expect(footer).not.toContain('vercel.app');
     for (const href of [REPOSITORY_URL, LICENSE_URL, ATTRIBUTION.coingecko.url.replaceAll('&', '&amp;')]) expect(footer).toContain(`href="${href}"`);
     for (const [, anchor] of footer.matchAll(/href="#([a-z-]+)"/g)) expect(html, anchor).toContain(`id="${anchor}"`);
-    // The docs exist now, so the footer leads to them. FEEDBACK.md exists too (R6.5); the footer does not link it.
+    // The docs exist now, so the footer leads to them. FEEDBACK.md exists too (R6.5), and the footer links it.
     expect(footer).toContain('href="/docs/introduction"');
     expect(existsSync(join(root, 'src/app/docs/[slug]/page.tsx'))).toBe(true);
-    expect(footer).not.toMatch(/Feedback/);
+    expect(footer).toContain(`href="${FEEDBACK_URL}"`);
     expect(existsSync(join(root, 'FEEDBACK.md'))).toBe(true);
     expect(read('LICENSE')).toContain('Copyright (c) 2026 Taylan Bal');
   });

@@ -179,7 +179,7 @@ export const FOOTER_TEXT = {
   about: 'See what your Solana wallet would really sell for, take back the SOL in empty accounts, and clear out the rest safely.',
   columns: {
     product: { heading: 'Product', check: 'Check a wallet', how: 'How it works', proof: 'Proof', faq: 'FAQ', docs: 'Docs' },
-    source: { heading: 'Source', repository: 'GitHub repository', licence: 'MIT licence' },
+    source: { heading: 'Source', repository: 'GitHub repository', licence: 'MIT licence', feedback: 'Feedback for CoinGecko' },
     data: { heading: 'Data' },
   },
   status: 'Solana mainnet',

@@ -25,7 +25,7 @@ export function Landing() {
       <span className="lp-sr" id={TOP_ID} tabIndex={-1}>
         {TOP_TEXT.target}
       </span>
-      <Header />
+      <Header home />
       <main className="lp" id="main" tabIndex={-1}>
         <Story />
         <BuiltOn />
