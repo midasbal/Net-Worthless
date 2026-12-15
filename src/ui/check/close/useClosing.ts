@@ -5,9 +5,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { CloseFlow } from '@client/close-flow';
-import { burnNoticesOf, noticesOf, type Notice } from '@client/close-notices';
+import { burnNoticesOf, noticesOf, saleNoticesOf, type Notice } from '@client/close-notices';
 import type { BurnController, BurnScreen } from '@client/burn-controller';
 import type { BurnFlow } from '@client/burn-flow';
+import type { SaleFlow } from '@client/sale-flow';
 import type { CoinGeckoState } from '@core/fallback';
 import { CLOSE_SCREEN } from '@core/copy/close-screen';
 import type { Receipt } from '@core/receipt';
@@ -15,6 +16,7 @@ import type { Receipt } from '@core/receipt';
 import { loadSession } from '../connect/store';
 
 import type { BurnSheet } from '../burn/BurnSheet';
+import type { SaleSheet, SaleTarget } from '../sell/SaleSheet';
 import type { CloseSheet } from './CloseSheet';
 import type { Toast } from './Toasts';
 
@@ -23,6 +25,15 @@ export interface Closing {
   readonly flow: CloseFlow;
   /** A receipt to show instead of a review. */
   readonly receipt: Receipt | null;
+  /** Only these accounts (the one a sale emptied, or those that would pay for one); every empty account when null. */
+  readonly only: readonly string[] | null;
+}
+
+export interface Selling {
+  readonly Sheet: typeof SaleSheet;
+  readonly sale: SaleFlow;
+  readonly flow: CloseFlow;
+  readonly target: SaleTarget;
 }
 
 export interface Burning {
@@ -102,8 +113,23 @@ export function useClosing(owner: string | null) {
   }, [tell]);
   useEffect(() => () => unwatch.current?.(), []);
 
+  const [selling, setSelling] = useState<Selling | null>(null);
+  const unwatchSale = useRef<(() => void) | null>(null);
+  const watchSale = useCallback(
+    (sale: SaleFlow) => {
+      unwatchSale.current ??= sale.screen.subscribe(({ phase, result }) => {
+        if (phase !== 'finished' || !result || told.has(result)) return;
+        told.add(result);
+        if (result.receipt) setReceipt(result.receipt);
+        tell(saleNoticesOf(result));
+      });
+    },
+    [tell],
+  );
+  useEffect(() => () => unwatchSale.current?.(), []);
+
   const open = useCallback(
-    (kept: Receipt | null = null) => {
+    (kept: Receipt | null = null, only: readonly string[] | null = null) => {
       if (owner) looked.add(owner);
       setOpening(true);
       setFailed(false);
@@ -112,7 +138,7 @@ export function useClosing(owner: string | null) {
           ({ entry, flow }) => {
             shown.current = entry.CloseSheet;
             watch(flow);
-            setSheet({ Sheet: entry.CloseSheet, flow, receipt: kept });
+            setSheet({ Sheet: entry.CloseSheet, flow, receipt: kept, only });
           },
           () => setFailed(true),
         )
@@ -141,6 +167,27 @@ export function useClosing(owner: string | null) {
     [watch, watchBurn, owner],
   );
 
+  const openSale = useCallback(
+    (target: SaleTarget, coingecko: () => CoinGeckoState) => {
+      if (owner) looked.add(owner);
+      setOpening(true);
+      setFailed(false);
+      void load()
+        .then(async ({ flow }) => {
+          const session = await loadSession();
+          const entry = await import('../sell/entry');
+          const sale = entry.startSaleFlow(session, flow, coingecko);
+          watch(flow);
+          watchSale(sale);
+          // A sale already under way keeps its own sheet: another row does not start a second one.
+          setSelling((before) => (before && sale.screen.getState().phase !== 'idle' && ['running', 'preparing'].includes(sale.screen.getState().phase) ? before : { Sheet: entry.SaleSheet, sale, flow, target }));
+        })
+        .catch(() => setFailed(true))
+        .finally(() => setOpening(false));
+    },
+    [watch, watchSale, owner],
+  );
+
   // After a reload: what was sent is settled, nothing is sent, and what is left is said.
   useEffect(() => {
     if (!owner || looked.has(owner)) return;
@@ -162,5 +209,5 @@ export function useClosing(owner: string | null) {
       });
   }, [owner, watch]);
 
-  return { sheet, close: () => setSheet(null), open, burning, openBurn, closeBurn: () => setBurning(null), opening, failed, toasts, dismiss, receipt, resumed };
+  return { sheet, close: () => setSheet(null), open, burning, openBurn, closeBurn: () => setBurning(null), selling, openSale, closeSale: () => setSelling(null), opening, failed, toasts, dismiss, receipt, resumed };
 }

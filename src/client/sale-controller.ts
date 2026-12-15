@@ -8,7 +8,7 @@ import type { Mint } from '@core/address';
 import { planBatches } from '@core/batch-planner';
 import { classify } from '@core/classify';
 import { analyzeAccount } from '@core/closability';
-import { RENT_SYSVAR, SALE, SLIPPAGE_BPS, WRAPPED_SOL_MINT } from '@core/constants';
+import { PRIORITY_FEE_CAP_LAMPORTS, RENT_SYSVAR, SALE, SLIPPAGE_BPS, WRAPPED_SOL_MINT } from '@core/constants';
 import { RUN_TEXT } from '@core/copy/run';
 import { SALE_TEXT } from '@core/copy/sale';
 import { closingCovers, covers, walletRentMinimum } from '@core/funding';
@@ -39,7 +39,7 @@ import { classifyTokenAccount, type MintRead, type WalletReading } from '@core/w
 
 import { ReadError, type RpcCall } from './account-reader';
 import type { SolPrice } from './enrichment';
-import type { Executor, Job } from './executor';
+import type { Executor, Job, Outcome } from './executor';
 import type { JupiterOrderClient, OrderOutcome } from './jupiter-order';
 import { readRows, type Rows } from './plan-check';
 import type { PublicNodeClient } from './publicnode';
@@ -77,6 +77,15 @@ export interface SaleRequest {
   readonly offeredPart?: boolean;
 }
 
+/** Where a review is, as it is made: what it is waiting for now, and which try of the independent check it is. */
+export interface SaleStage {
+  readonly step: 'account' | 'quote' | 'build' | 'check';
+  readonly attempt: 1 | 2;
+}
+
+/** When a review stops being signable (SPEC 4.6): it is not signed after this, and a new one is made and shown. */
+export const reviewExpiresAt = (review: Pick<SaleReview, 'quotedAt'>): number => review.quotedAt + SALE.reviewMaxAgeMs;
+
 export interface SaleReview {
   readonly owner: string;
   readonly mint: Mint;
@@ -89,6 +98,8 @@ export interface SaleReview {
   /** From the route instruction of the checked transaction. */
   readonly expectedLamports: bigint;
   readonly minimumLamports: bigint;
+  /** What the expected SOL is worth at the SOL price read, rounded down; null when that price could not be read. */
+  readonly expectedUsd: string | null;
   readonly slippageBps: number;
   readonly feeLamports: bigint;
   /** The share lost to price impact; null when it could not be measured. */
@@ -99,7 +110,12 @@ export interface SaleReview {
   readonly confirmMoved: string | null;
   readonly quotedAt: number;
   readonly permission: Permission;
+  /** Every sentence of the review, in order: what a screen that draws structured figures too still has in full. */
   readonly lines: readonly string[];
+  /** The review's other sentences: CoinGecko's listing of the amount, the impact, the fee, the wrapped SOL, the route and the time. */
+  readonly facts: readonly string[];
+  /** When the sale is of part of the account: its share and what stays unsold; null for the whole. */
+  readonly partNote: string | null;
 }
 
 export type SaleReviewResult =
@@ -108,8 +124,12 @@ export type SaleReviewResult =
   | {
       readonly kind: 'not-offered' | 'not-sold';
       readonly explanation: string;
+      /** The wallet is short of SOL for the fee and the temporary account: the title says so. */
+      readonly lowSol?: true;
       /** Why each attempt failed, as codes (ours, or a violation's): for a log or a support message, never shown as wording. */
       readonly causes?: readonly string[];
+      /** The independent check was tried twice and failed both times: what each try found (SPEC 4.6). Present only then. */
+      readonly attempts?: readonly { readonly reason: 'violation' | 'error'; readonly codes: readonly string[] }[];
       /** Short of SOL, and closing these empty accounts first would cover it. Offered, never done by itself. */
       readonly closeFirst?: { readonly accounts: readonly string[]; readonly rentLamports: bigint };
     };
@@ -119,6 +139,8 @@ export type SaleResult =
   | {
       /** `unknown`: sent, and not known to have landed. */
       readonly kind: 'sold' | 'failed' | 'unknown' | 'not-signed';
+      /** What became of the transaction itself: the title is chosen from this, never from `kind` (`unknown` covers several). Null when nothing was sent. */
+      readonly outcome: Outcome | null;
       readonly explanation: string;
       /** SOL the route paid and tokens that left, from the chain's record; null until it can be read. */
       readonly receivedLamports: bigint | null;
@@ -182,19 +204,21 @@ function shareText(amount: bigint, held: bigint): string {
 export function createSaleController(deps: SaleControllerDeps) {
   let latest: Prepared | null = null;
 
-  async function prepare(viewed: ViewedWallet, request: SaleRequest): Promise<SaleReviewResult> {
+  async function prepare(viewed: ViewedWallet, request: SaleRequest, onStage: (stage: SaleStage) => void): Promise<SaleReviewResult> {
     latest = null;
+    onStage({ step: 'account', attempt: 1 });
     const { holding } = request;
     const owner = viewed.address;
     const mint = holding.mint;
     const refused = (kind: 'not-offered' | 'not-sold', explanation: string): SaleReviewResult => ({ kind, explanation });
     // An earlier sale that has since settled or expired lets go of its lock first: only a live one holds the token.
-    await deps.executor.heldAccounts(owner);
-    if (!deps.executor.maySell(owner, mint)) return refused('not-sold', RUN_TEXT.saleElsewhere);
-
-    // ---- the holding, as the chain has it now -------------------------------------------------------------------------
+    const earlier = await deps.executor.heldAccounts(owner);
     const program = holding.accounts[0].program;
     const account = await associatedTokenAddress(owner, mint, program);
+    // An earlier sale that may still land is said as that: "another tab" is only for a sale that this browser's other tab is making.
+    if (!deps.executor.maySell(owner, mint)) return refused('not-sold', earlier.includes(account) ? SALE_TEXT.heldEarlier : RUN_TEXT.saleElsewhere);
+
+    // ---- the holding, as the chain has it now -------------------------------------------------------------------------
     const wrapped = await associatedTokenAddress(owner, WRAPPED_SOL_MINT, 'token');
     const rows = await readRows(deps.rpc, [account, mint, owner, wrapped, RENT_SYSVAR]);
     const held = freshAccount(account, program, mint, owner, rows, deps.clock.now());
@@ -225,8 +249,8 @@ export function createSaleController(deps: SaleControllerDeps) {
       });
       const empty = new Set(reading ? classify(reading.accounts, NOTHING, NOTHING).empty.filter((a) => analyzeAccount(a).closability.kind === 'close').map((a) => a.address as string) : []);
       const closeFirst = reading ? closingCovers(planBatches({ reading, only: empty, priorityEstimate: null }).closes, balance, needed, walletMinimum) : null;
-      if (!closeFirst) return refused('not-offered', SALE_TEXT.needsSol(shortfall));
-      return { kind: 'not-offered', explanation: SALE_TEXT.needsSolOrClose(shortfall, closeFirst.accounts.length, sol(closeFirst.rentLamports)), closeFirst };
+      if (!closeFirst) return { kind: 'not-offered', explanation: SALE_TEXT.needsSol(shortfall), lowSol: true };
+      return { kind: 'not-offered', explanation: SALE_TEXT.needsSolOrClose(shortfall, closeFirst.accounts.length, sol(closeFirst.rentLamports)), closeFirst, lowSol: true };
     };
     const early = await shortOfSol(BASE_FEE_LAMPORTS_PER_SIGNATURE);
     if (early) return early;
@@ -239,8 +263,12 @@ export function createSaleController(deps: SaleControllerDeps) {
     const attempts: { passed?: Passed; short: number } = { short: 0 };
     let quoteDown = false;
     let check: Awaited<ReturnType<typeof checkSaleTwice>>;
+    let tries = 0;
     try {
       check = await checkSaleTwice(async (): Promise<Verdict> => {
+        tries += 1;
+        const attempt = tries === 1 ? 1 : 2;
+        onStage({ step: 'quote', attempt });
         quoteDown = true;
         const own = await deps.order({ inputMint: mint, outputMint: WRAPPED_SOL_MINT, amount });
         quoteDown = false;
@@ -248,6 +276,7 @@ export function createSaleController(deps: SaleControllerDeps) {
         // The least this client will accept: its own quote, less the one point a route may fall short, less the slippage setting.
         const terms: SaleTerms = { user: owner, inputAccount: account, inputMint, requestedAmount: amount, minimumReceived: agreedMinimumFor(own.outAmount, BigInt(slippageBps)) };
         let build: z.infer<typeof builtAnswer>;
+        onStage({ step: 'build', attempt });
         try {
           const answer = z.safeParse(builtAnswer, await deps.build({ inputMint: mint, outputMint: WRAPPED_SOL_MINT, amount: amount.toString(), taker: owner, slippageBps }));
           if (!answer.success) throw new ReadError('bad_answer');
@@ -256,6 +285,7 @@ export function createSaleController(deps: SaleControllerDeps) {
           if (error instanceof ReadError && (error.apiCode === 'no_quote' || error.apiCode === 'not_all_at_once')) throw new SaleRefused(error.apiCode === 'no_quote' ? 'no-quote' : 'not-all-at-once');
           throw error;
         }
+        onStage({ step: 'check', attempt });
         const inspected = await inspectSale(build, clientTerms(terms), deps.node);
         const route = routeArgumentsOf(inspected.tx);
         if (route && route.slippageBps !== slippageBps) return { ok: false, violations: [{ code: 'route_slippage_mismatch', message: 'the route does not carry the slippage setting' }] };
@@ -275,7 +305,7 @@ export function createSaleController(deps: SaleControllerDeps) {
     }
     if (check.kind === 'blocked') {
       const explanation = quoteDown ? SALE_TEXT.quoteFailed : attempts.short === check.attempts.length ? SALE_TEXT.routeShort : check.message;
-      return { kind: 'not-sold', explanation, causes: check.attempts.flatMap((a) => a.codes) };
+      return { kind: 'not-sold', explanation, causes: check.attempts.flatMap((a) => a.codes), attempts: check.attempts };
     }
 
     // ---- what the checked transaction says -----------------------------------------------------------------------------
@@ -296,31 +326,35 @@ export function createSaleController(deps: SaleControllerDeps) {
     const solUsd = (await deps.solPrice())?.usd ?? null;
     const share = (value: Decimal) => formatUsd(div(mul(value, fromInteger(amount)), fromInteger(holding.raw)), 'down');
     const token = holding.reading.marketData === 'read' ? holding.reading.token : null;
-    const lines = [
-      SALE_TEXT.selling(fromBaseUnits(amount, held.decimals).toFixed(), tokenLabel(mint, token?.symbol)),
-      ...(amount < held.amount ? [SALE_TEXT.partOnly(shareText(amount, held.amount), fromBaseUnits(held.amount - amount, held.decimals).toFixed(), tokenLabel(mint, token?.symbol))] : []),
-      ...(holding.listedValueUsd ? [SALE_TEXT.listed(share(holding.listedValueUsd))] : holding.oldValueUsd ? [SALE_TEXT.oldListed(share(holding.oldValueUsd))] : []),
-      SALE_TEXT.expected(sol(expected), solUsd ? formatUsd(mul(fromBaseUnits(expected, 9), solUsd), 'down') : null),
-      SALE_TEXT.atLeast(sol(minimum), percentText(div(fromInteger(BigInt(route.slippageBps)), fromInteger(100n)))),
+    const name = tokenLabel(mint, token?.symbol);
+    const selling = SALE_TEXT.selling(fromBaseUnits(amount, held.decimals).toFixed(), name);
+    const partNote = amount < held.amount ? SALE_TEXT.partOnly(shareText(amount, held.amount), fromBaseUnits(held.amount - amount, held.decimals).toFixed(), name) : null;
+    const listed = holding.listedValueUsd ? [SALE_TEXT.listed(share(holding.listedValueUsd))] : holding.oldValueUsd ? [SALE_TEXT.oldListed(share(holding.oldValueUsd))] : [];
+    const expectedUsd = solUsd ? formatUsd(mul(fromBaseUnits(expected, 9), solUsd), 'down') : null;
+    const expectedLine = SALE_TEXT.expected(sol(expected), expectedUsd);
+    const atLeastLine = SALE_TEXT.atLeast(sol(minimum), percentText(div(fromInteger(BigInt(route.slippageBps)), fromInteger(100n))));
+    const rest = [
       percent === null ? SALE_TEXT.impactUnknown : SALE_TEXT.impact(percent),
-      SALE_TEXT.fee(sol(feeLamports)),
+      SALE_TEXT.fee(sol(feeLamports), sol(BASE_FEE_LAMPORTS_PER_SIGNATURE + BigInt(PRIORITY_FEE_CAP_LAMPORTS.swap))),
       ...(wrappedHeld > 0n ? [SALE_TEXT.wrapped(sol(wrappedHeld))] : []),
       SALE_TEXT.route(route.steps),
       SALE_TEXT.quotedAt(new Date(own.quotedAt).toISOString().slice(11, 19)),
     ];
+    const facts = [...listed, ...rest];
+    const lines = [selling, ...(partNote ? [partNote] : []), ...listed, expectedLine, atLeastLine, ...rest];
     const review: SaleReview = Object.freeze({
       ...{ owner, mint, account, amount, emptiesAccount: amount === held.amount, remainder: held.amount - amount },
-      ...{ expectedLamports: expected, minimumLamports: minimum, slippageBps: route.slippageBps, feeLamports },
-      ...{ priceLoss: loss, confirmImpact, confirmMoved, quotedAt: own.quotedAt, permission: deps.session.mayAct(viewed), lines },
+      ...{ expectedLamports: expected, minimumLamports: minimum, expectedUsd, slippageBps: route.slippageBps, feeLamports },
+      ...{ priceLoss: loss, confirmImpact, confirmMoved, quotedAt: own.quotedAt, permission: deps.session.mayAct(viewed), lines, facts, partNote },
     });
     latest = { review, request, inspected, terms, lastValidBlockHeight: parseInt(build.lastValidBlockHeight, 10), accountRent: held.lamports ?? 0n };
     return { kind: 'review', review };
   }
 
   /** A review from new answers. Reads and builds; signs nothing. */
-  async function review(viewed: ViewedWallet, request: SaleRequest): Promise<SaleReviewResult> {
+  async function review(viewed: ViewedWallet, request: SaleRequest, onStage: (stage: SaleStage) => void = () => {}): Promise<SaleReviewResult> {
     try {
-      return await prepare(viewed, request);
+      return await prepare(viewed, request, onStage);
     } catch (error) {
       if (error instanceof ReadError || isUpstreamError(error)) return { kind: 'not-sold', explanation: RUN_TEXT.noNetwork };
       throw error;
@@ -328,8 +362,8 @@ export function createSaleController(deps: SaleControllerDeps) {
   }
 
   /** Signs exactly what was reviewed, if the second confirmations it calls for are given and it is still young enough. */
-  async function confirm(viewed: ViewedWallet, reviewed: SaleReview, accepted: { readonly impact?: boolean; readonly moved?: boolean } = {}): Promise<SaleResult> {
-    const nothing = (explanation: string): SaleResult => ({ kind: 'not-signed', explanation, receivedLamports: null, soldAmount: null, lines: [], receipt: null, closeOffer: null });
+  async function confirm(viewed: ViewedWallet, reviewed: SaleReview, accepted: { readonly impact?: boolean; readonly moved?: boolean } = {}, onStage: (stage: SaleStage) => void = () => {}): Promise<SaleResult> {
+    const nothing = (explanation: string): SaleResult => ({ kind: 'not-signed', outcome: null, explanation, receivedLamports: null, soldAmount: null, lines: [], receipt: null, closeOffer: null });
     if (!latest || latest.review !== reviewed || viewed.address !== reviewed.owner) return nothing(SALE_TEXT.reviewAgain);
     const prepared = latest;
     const permission = deps.session.mayAct(viewed);
@@ -347,7 +381,7 @@ export function createSaleController(deps: SaleControllerDeps) {
     }
     if (typeof height !== 'number' || deps.clock.now() - reviewed.quotedAt >= SALE.reviewMaxAgeMs || height + SALE.minBlocksLeft > prepared.lastValidBlockHeight) {
       // What the user saw last is now this review's figure, not the row's: the new one is measured against it.
-      const again = await review(viewed, { ...prepared.request, rowQuote: { amount: reviewed.amount, outLamports: reviewed.expectedLamports } });
+      const again = await review(viewed, { ...prepared.request, rowQuote: { amount: reviewed.amount, outLamports: reviewed.expectedLamports } }, onStage);
       return again.kind === 'review' ? { kind: 'review-again', explanation: SALE_TEXT.outOfDate, review: again.review } : nothing(again.explanation);
     }
 
@@ -362,7 +396,10 @@ export function createSaleController(deps: SaleControllerDeps) {
       tables: inspected.tables,
     };
     const [report] = await deps.executor.submit(viewed, [job]);
-    if (!report || report.signature === null) return nothing(report?.explanation ?? RUN_TEXT.noNetwork);
+    if (!report || report.signature === null) {
+      const unsent = nothing(report?.explanation ?? RUN_TEXT.noNetwork);
+      return unsent.kind === 'not-signed' ? { ...unsent, outcome: report?.outcome ?? null } : unsent;
+    }
 
     const receipt = await deps.executor.receipt(viewed.address);
     const entry = receipt.transactions.find((t) => t.signature === report.signature);
@@ -373,7 +410,7 @@ export function createSaleController(deps: SaleControllerDeps) {
     const closeOffer = kind === 'sold' && reviewed.emptiesAccount ? { account: reviewed.account, rentLamports: prepared.accountRent } : null;
     const lines = [...(received?.note ? [received.note] : []), ...(closeOffer ? [SALE_TEXT.emptied(sol(closeOffer.rentLamports))] : [])];
     const explanation = kind !== 'sold' ? (entry?.explanation ?? report.explanation) : received ? SALE_TEXT.sold(sol(received.lamports)) : SALE_TEXT.soldUnread;
-    return { kind, explanation, receivedLamports: received?.lamports ?? null, soldAmount: sold, lines, receipt, closeOffer };
+    return { kind, outcome, explanation, receivedLamports: received?.lamports ?? null, soldAmount: sold, lines, receipt, closeOffer };
   }
 
   return { review, confirm };

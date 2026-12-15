@@ -54,7 +54,7 @@ describe('what is reviewed', () => {
       SALE_TEXT.expected('0.001', '$0.10'),
       SALE_TEXT.atLeast('0.00099', '1'),
       SALE_TEXT.impact('0.5'),
-      expect.stringMatching(/^Network fee: [\d.]+ SOL\.$/),
+      expect.stringMatching(/^Network fee: about [\d.]+ SOL, and never more than 0\.000505 SOL\.$/),
       // From the attribution constants (src/core/constants.ts).
       'Route: 1 step. Swap routing by Metis \u00b7 Powered by Jupiter.',
       expect.stringMatching(/^Quoted at \d\d:\d\d:\d\d UTC\. Quotes move\./),
@@ -206,7 +206,7 @@ describe('not offered here, and never built', () => {
     ['too little SOL for the temporary account', { balance: 2_000_000n }, expect.stringMatching(/^Add at least [\d.]+ SOL/)],
   ] as const)('%s', async (_, options, reason) => {
     const w = await saleWorld(options);
-    expect(await w.review()).toEqual({ kind: 'not-offered', explanation: reason });
+    expect(await w.review()).toMatchObject({ kind: 'not-offered', explanation: reason });
     expect([w.asked.order, w.asked.build]).toEqual([0, 0]);
   });
 
@@ -330,6 +330,14 @@ describe('one sale, once', () => {
     const lock = { signature: '1'.repeat(64), purpose: 'swap', accounts: [w.account], keys: [w.account, `mint:${MINT}`], lastValidBlockHeight: 1, expiredSeenAt: 0 };
     w.storage.setItem(RECORD_KEY, JSON.stringify({ version: 1, owners: { [w.viewed.address]: { planned: [], sent: [lock], pending: [lock] } } }));
     expect(said(await w.review())).toBe('review');
+  });
+
+  it('a sale that may still land holds the token, and says that and not "another tab"', async () => {
+    const w = await saleWorld();
+    const lock = { signature: '1'.repeat(64), purpose: 'swap', accounts: [w.account], keys: [w.account, `mint:${MINT}`], lastValidBlockHeight: 99_999_999, expiredSeenAt: null };
+    w.storage.setItem(RECORD_KEY, JSON.stringify({ version: 1, owners: { [w.viewed.address]: { planned: [], sent: [lock], pending: [lock] } } }));
+    expect(said(await w.review())).toBe(`not-sold: ${SALE_TEXT.heldEarlier}`);
+    expect([w.asked.order, w.asked.build, w.wallet.calls.length]).toEqual([0, 0, 0]);
   });
 
   it('a review confirmed twice at once is signed once; the second is told to review again', async () => {

@@ -113,7 +113,7 @@ describe('every sale check still applies to a part', () => {
     ['too little SOL for the temporary account', { balance: 2_000_000n }, expect.stringMatching(/^Add at least [\d.]+ SOL/)],
   ] as const)('%s: not offered, nothing asked of Jupiter', async (_, options, reason) => {
     const w = await saleWorld(options);
-    expect(await w.review(part)).toEqual({ kind: 'not-offered', explanation: reason });
+    expect(await w.review(part)).toMatchObject({ kind: 'not-offered', explanation: reason });
     expect([w.asked.order, w.asked.build]).toEqual([0, 0]);
   });
 

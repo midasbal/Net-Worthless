@@ -14,7 +14,7 @@ export interface Recorded {
 }
 
 /** Selling has its engine and its tests, and no screen yet. The pages about it say so while this is false. */
-export const SELLING_SCREEN = false;
+export const SELLING_SCREEN = true;
 
 const quiet = THRESHOLDS.gateQuietDays;
 const day = `$${THRESHOLDS.meaningfulDayUsd}`;
@@ -50,10 +50,10 @@ export const usingPages = (recorded: Recorded): readonly DocPage[] => [
           { title: 'Look up a wallet', text: 'Paste an address, or connect your own. Looking needs no signature.' },
           { title: 'Read the two figures', text: 'What CoinGecko lists, what you could sell about, and the gap between them.' },
           { title: 'Read why', text: 'Each holding shows its facts: the money in its pool, the last trade, what Jupiter answered.' },
-          { title: 'Take back deposits and clear the junk', text: 'Close empty accounts to get their SOL back, and burn tokens with no market, one tick at a time.' },
+          { title: 'Take back deposits, clear the junk, sell one token', text: 'Close empty accounts to get their SOL back, burn tokens with no market one tick at a time, or sell one token into SOL.' },
         ],
       },
-      { kind: 'note', tone: 'plain', title: 'Selling', text: SELLING_SCREEN ? 'You can also sell one token at a time into SOL.' : 'Selling one token into SOL is built and tested underneath, and its screen is not in the app yet.' },
+      { kind: 'note', tone: 'plain', title: 'Selling', text: 'Selling is one token at a time, from its row, with a fresh quote and a second check before your wallet is asked.' },
     ],
   },
   {
@@ -87,7 +87,7 @@ export const usingPages = (recorded: Recorded): readonly DocPage[] => [
       },
       { kind: 'p', text: "Jupiter limits requests made without a key, so a wallet with many tokens fills in over a while. The figures say when they are not complete yet." },
       { kind: 'h', id: 'phones', text: 'On a phone' },
-      { kind: 'p', text: 'A phone can check any wallet. It cannot sign: signing needs a desktop wallet extension, so the panels that close or burn are for the desktop.' },
+      { kind: 'p', text: 'A phone can check any wallet. It cannot sign: signing needs a desktop wallet extension, so the panels that close, burn or sell are for the desktop.' },
     ],
   },
   {
@@ -236,9 +236,9 @@ export const usingPages = (recorded: Recorded): readonly DocPage[] => [
     icon: 'swap',
     related: ['reading-the-numbers', 'transaction-safety', 'safety-and-privacy'],
     blocks: [
-      ...(SELLING_SCREEN ? [] : [{ kind: 'note', tone: 'warning', title: 'Not in the app yet', text: 'This page describes how a sale works in the code that is built and tested. There is no Sell button yet: the screen comes next.' } as const]),
       { kind: 'h', id: 'what', text: 'What a sale is' },
-      { kind: 'p', text: "A sale takes one token from your main account for it and turns it into SOL through Jupiter's routing. Nothing else is in the transaction. There is no batch selling." },
+      { kind: 'p', text: "A sale takes one token from your main account for it and turns it into SOL through Jupiter's routing. Each sale starts from one row, with its Sell button, and there is no batch selling." },
+      { kind: 'p', text: 'The transaction holds the sale and the small steps it needs: a temporary wrapped-SOL account that is opened and closed again, and the fee settings. Nothing else is allowed in it.' },
       {
         kind: 'flow',
         caption: 'From asking to sell to the receipt.',
@@ -250,7 +250,7 @@ export const usingPages = (recorded: Recorded): readonly DocPage[] => [
         ],
       },
       { kind: 'h', id: 'minimum', text: 'The least you will get' },
-      { kind: 'p', text: `The review states an amount of SOL: at least that, or nothing is sold. It comes from your slippage setting: ${SLIPPAGE_BPS.options.map(percent).join(' percent, ')} percent, and ${percent(SLIPPAGE_BPS.default)} percent unless you choose. If the route built would pay more than one point under Jupiter's own quote, it is not offered.` },
+      { kind: 'p', text: `The review states an amount of SOL: at least that, or nothing is sold. You choose the slippage in the review itself: ${SLIPPAGE_BPS.options.map(percent).join(' percent, ')} percent, and ${percent(SLIPPAGE_BPS.default)} percent unless you choose. Another choice asks Jupiter again, and gives a new review. If the route built would pay more than one point under Jupiter's own quote, it is not offered.` },
       { kind: 'h', id: 'second', text: 'When it asks a second time' },
       {
         kind: 'tiles',
@@ -268,10 +268,10 @@ export const usingPages = (recorded: Recorded): readonly DocPage[] => [
           'The independent check fails: it is tried once more with a fresh build, and after a second failure the sale is blocked. There is no weaker fallback.',
           'The wallet has too little SOL for the fee and a temporary account. If closing empty accounts would cover it, that is offered first, and nothing is closed unless you choose to.',
           'Jupiter has no quote for the amount now.',
-          `A review older than ${SALE.reviewMaxAgeMs / 1000} seconds is not signed. A new one is made and shown.`,
+          `A review older than ${SALE.reviewMaxAgeMs / 1000} seconds is not signed. The review says when to press Sell by. A new one is made and shown, and anything you had ticked on the old one starts again.`,
         ],
       },
-      { kind: 'p', text: `After a sale, the emptied account can be closed as a transaction of its own to get its deposit back. The priority fee of a sale is capped at ${lamports(PRIORITY_FEE_CAP_LAMPORTS.swap)} SOL.` },
+      { kind: 'p', text: `After a sale, the emptied account can be closed as a transaction of its own to get its deposit back. The review shows the network fee and the most it can be: the priority fee of a sale is capped at ${lamports(PRIORITY_FEE_CAP_LAMPORTS.swap)} SOL.` },
     ],
   },
   {
@@ -313,7 +313,7 @@ export const usingPages = (recorded: Recorded): readonly DocPage[] => [
       {
         kind: 'tiles',
         items: [
-          { icon: 'wallet', title: 'Mobile Wallet Adapter', text: 'Let a phone close and burn through its own wallet app, with the same checks as the desktop. It is not supported today.', tag: 'Planned' },
+          { icon: 'wallet', title: 'Mobile Wallet Adapter', text: 'Let a phone close, burn and sell through its own wallet app, with the same checks as the desktop. It is not supported today.', tag: 'Planned' },
         ],
       },
       { kind: 'h', id: 'approvals', text: 'Approvals you forgot about' },

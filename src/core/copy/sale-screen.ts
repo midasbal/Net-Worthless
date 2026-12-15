@@ -1,0 +1,107 @@
+// The words of the sale screen (SPEC 4.6, APP_PLAN.md step 5): the labels around the engine's own sentences (what a review says,
+// why a sale is refused, what became of it), which come from `sale` and `run`. check:copy reads this folder.
+import { SALE, SLIPPAGE_BPS } from '../constants';
+
+const seconds = SALE.reviewMaxAgeMs / 1000;
+const percent = (bps: number) => `${bps / 100}%`;
+
+export const SALE_SCREEN = {
+  row: {
+    sell: 'Sell',
+    part: 'Sell part',
+    label: (name: string) => `Sell ${name}`,
+    labelPart: (name: string) => `Sell part of ${name}`,
+  },
+  title: (name: string) => `Sell ${name}`,
+  close: 'Close',
+  cancel: 'Cancel',
+  done: 'Done',
+  steps: {
+    account: 'Reading your account',
+    quote: 'Asking Jupiter for a quote',
+    build: 'Building the transaction',
+    check: 'Checking it with a second provider',
+  },
+  preparing: 'Making a fresh review',
+  preparingNote: 'Nothing is signed or sent while this is checked.',
+  secondTry: 'The first check did not pass. This is the second and last try, from a new quote.',
+  you: { sell: 'You sell', get: 'You get about', least: 'At least' },
+  leastNote: 'or nothing is sold',
+  usd: (usd: string) => `about ${usd}`,
+  part: {
+    title: 'Only part of it',
+    note: 'Jupiter will not take the whole amount at once. This is the part it quoted. Neither you nor this app chose its size.',
+  },
+  slippage: {
+    label: 'Slippage',
+    options: SLIPPAGE_BPS.options.map((bps) => ({ bps, label: percent(bps) })),
+    note: 'How far the price may fall before the network refuses the sale. A wider setting sells more often and may pay less. Changing it asks Jupiter again.',
+  },
+  check: {
+    title: 'Checked a second time',
+    line: (amount: string, symbol: string, least: string) =>
+      `This page decoded the transaction itself, then had PublicNode, a second provider, simulate it. In that simulation your ${symbol} balance falls by no more than ${amount}, the sale pays you at least ${least} SOL, and none of your other token accounts changes.`,
+    sees: 'PublicNode sees your address and this transaction while it checks.',
+  },
+  expiry: {
+    until: (time: string) => `Press sell before ${time} UTC. A quote older than ${seconds} seconds is never signed: a new one is made and shown first.`,
+    title: 'This quote has expired',
+    line: `Quotes move, so one older than ${seconds} seconds is not signed. Nothing was sent.`,
+    renew: 'Get a new quote',
+  },
+  confirmHeading: 'Needs your second confirmation',
+  confirmFirst: 'Tick the confirmation above to sell.',
+  sell: (amount: string, name: string) => `Sell ${amount} ${name}`,
+  will: 'What happens',
+  willLines: (amount: string, symbol: string, least: string) => [
+    `${amount} ${symbol} leave your wallet.`,
+    `At least ${least} SOL arrives in it.`,
+    'Your wallet shows the transaction and asks you to sign once.',
+  ],
+  willNot: 'What does not happen',
+  willNotLines: ['Nothing else is sold, burned or moved.', 'No approval is given to anyone.', 'Nothing is paid to this app.'],
+  newReview: (why: string) => `${why} Read it again before you sell.`,
+  refused: {
+    notOffered: 'Not offered here',
+    needsSol: 'This wallet needs more SOL',
+    notSold: 'Nothing was built',
+    blocked: 'The sale was blocked',
+    tryAgain: 'Ask again',
+    evidence: 'What the checks found',
+    attempt: (n: number) => `Try ${n}`,
+    violation: 'The transaction did not match what was agreed',
+    error: 'The check could not be completed',
+    codes: 'Codes, for a bug report',
+    noFallback: 'There is no weaker check to fall back on, so nothing can be signed for this sale now.',
+    closeFirst: (n: number) => `Review closing ${n === 1 ? 'the empty account' : `${n} empty accounts`}`,
+    closeFirstNote: 'Closing is its own step with its own review. Nothing is closed unless you choose to.',
+  },
+  failed: {
+    title: 'The sale did not finish',
+    line: 'This page could not say why. If your wallet asked you to sign, look at its activity before you try again. Nothing is offered again for this token while an earlier sale may still land.',
+    again: 'Start again',
+  },
+  run: {
+    title: 'Selling',
+    asking: (amount: string, name: string) => `Your wallet is asking you to sign the sale of ${amount} ${name}.`,
+  },
+  result: {
+    sold: 'Sold',
+    failed: 'The sale failed',
+    expired: 'The sale expired',
+    unresolved: 'Not known yet',
+    refused: 'The sale was refused',
+    held: 'Held',
+    declined: 'Not signed',
+    again: 'Review it again',
+    paid: 'The sale paid',
+    quoted: 'Quoted',
+    atQuote: (paid: string) => `The sale paid ${paid} SOL, what was quoted.`,
+    belowQuote: (paid: string, quoted: string, least: string) => `The sale paid ${paid} SOL: less than the ${quoted} SOL quoted, and not under the ${least} SOL minimum.`,
+    belowLeast: (paid: string, quoted: string) => `The sale paid ${paid} SOL. ${quoted} SOL was quoted.`,
+    aboveQuote: (paid: string, quoted: string) => `The sale paid ${paid} SOL, more than the ${quoted} SOL quoted.`,
+    closeTitle: 'The account is empty',
+    closeButton: (sol: string) => `Review closing it for ${sol} SOL`,
+    closeNote: 'A separate transaction, with its own review. Nothing is closed unless you choose to.',
+  },
+} as const;

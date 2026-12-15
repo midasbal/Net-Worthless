@@ -19,7 +19,7 @@ export function Notices({ view }: { readonly view: WalletView }) {
   const delegated = rows.filter((row) => row.delegated).length;
   return (
     <>
-      {view.coingecko.unavailable && <Notice icon="unplug">{FALLBACK_TEXT.bannerClose(view.coingecko.keyEnded)}</Notice>}
+      {view.coingecko.unavailable && <Notice icon="unplug">{FALLBACK_TEXT.banner(view.coingecko.keyEnded)}</Notice>}
       {reading?.notices.map((notice) => (
         <Notice key={notice} icon={reading.ownerKind === 'program-owned' ? 'eye' : 'alert'}>
           {notice}

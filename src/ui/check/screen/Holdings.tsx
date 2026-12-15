@@ -48,9 +48,11 @@ interface Props {
   readonly view: WalletView;
   readonly onRecord: (mint: string) => void;
   readonly onRefresh: () => void;
+  /** Present only when the connected wallet is the one on screen. */
+  readonly onSell?: ((mint: string) => void) | undefined;
 }
 
-export function Holdings({ view, onRecord, onRefresh }: Props) {
+export function Holdings({ view, onRecord, onRefresh, onSell }: Props) {
   const [filter, setFilter] = useState<Filter>('all');
   const refresh = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -127,6 +129,7 @@ export function Holdings({ view, onRecord, onRefresh }: Props) {
             unavailable={fallback}
             onToggle={toggle}
             onRecord={onRecord}
+            onSell={onSell}
           />
         ))}
       </ul>

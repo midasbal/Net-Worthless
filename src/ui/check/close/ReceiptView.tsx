@@ -7,6 +7,7 @@ import { useState } from 'react';
 import type { CloseFlow } from '@client/close-flow';
 import { shortAddress } from '@core/address';
 import { CLOSE_SCREEN } from '@core/copy/close-screen';
+import { SALE_SCREEN } from '@core/copy/sale-screen';
 import { LINK_LABEL } from '@core/copy/evidence';
 import { linkTo } from '@core/links';
 import { fromBaseUnits } from '@core/money';
@@ -18,13 +19,35 @@ import { StateCard } from '../StateCard';
 const words = CLOSE_SCREEN.receipt;
 const signed = (lamports: bigint) => `${lamports < 0n ? '-' : '+'}${formatSol(lamports < 0n ? -lamports : lamports, 9)}`;
 
-export function ReceiptView({ flow, receipt, onShare }: { readonly flow: CloseFlow; readonly receipt: Receipt; readonly onShare: () => void }) {
+/** What a landed sale paid against what it was quoted and what it could not go under: said as it was, never smoothed. */
+function paidLine(paid: bigint, quoted: bigint, least: bigint): string {
+  const [p, q, l] = [formatSol(paid, 9), formatSol(quoted, 9), formatSol(least, 9)];
+  if (paid > quoted) return SALE_SCREEN.result.aboveQuote(p, q);
+  if (paid === quoted) return SALE_SCREEN.result.atQuote(p);
+  return paid >= least ? SALE_SCREEN.result.belowQuote(p, q, l) : SALE_SCREEN.result.belowLeast(p, q);
+}
+
+/** `names`: a token's own name where the receipt has none (a sale knows what it sold). */
+export function ReceiptView({ flow, receipt, onShare, names }: { readonly flow: CloseFlow; readonly receipt: Receipt; readonly onShare: () => void; readonly names?: ReadonlyMap<string, string> }) {
   const [forgotten, setForgotten] = useState<'kept' | 'forgotten' | 'blocked'>('kept');
   const complete = receipt.status === 'complete';
   const burned = receipt.transactions.filter((t) => t.outcome === 'confirmed').flatMap((t) => t.burned);
+  const sales = receipt.transactions.filter((t) => t.outcome === 'confirmed' && t.sold.length > 0);
+  const paid = sales.reduce((n, t) => n + (t.received?.lamports ?? 0n), 0n);
+  const anySale = receipt.transactions.some((t) => t.purpose === 'swap');
+  const read = sales.length > 0 && sales.every((t) => t.received !== null);
   return (
     <div className="sh-receipt">
       <StateCard id="ck-receipt" tone={complete ? 'calm' : receipt.status === 'nothing' ? 'refused' : 'care'} icon={complete ? 'tick' : receipt.status === 'unknown' ? 'clock' : 'alert'} title={receipt.headline}>
+        {read && (
+          <div className="st-hero">
+            <p className="st-label">{SALE_SCREEN.result.paid}</p>
+            <p className="st-figure">
+              {formatSol(paid, 9)} <small>SOL</small>
+            </p>
+            {sales.length === 1 && sales[0]!.quoted !== null && sales[0]!.received !== null && <p className="st-meta">{paidLine(sales[0]!.received.lamports, sales[0]!.quoted.lamports, sales[0]!.quoted.minimumLamports)}</p>}
+          </div>
+        )}
         {receipt.closedAccounts > 0 && (
           <div className="st-hero">
             <p className="st-label">{words.gross}</p>
@@ -37,16 +60,24 @@ export function ReceiptView({ flow, receipt, onShare }: { readonly flow: CloseFl
       </StateCard>
       {!receipt.figuresComplete && <p className="ck-banner">{words.incomplete}</p>}
       <dl className="sh-totals">
-        <div>
-          <dt>{words.gross}</dt>
-          <dd>{CLOSE_SCREEN.sol(formatSol(receipt.grossReturnedLamports, 9))}</dd>
-        </div>
+        {receipt.closedAccounts > 0 || !anySale ? (
+          <div>
+            <dt>{words.gross}</dt>
+            <dd>{CLOSE_SCREEN.sol(formatSol(receipt.grossReturnedLamports, 9))}</dd>
+          </div>
+        ) : null}
+
         <div>
           <dt>{words.net}</dt>
           <dd>{CLOSE_SCREEN.sol(signed(receipt.netChangeLamports))}</dd>
         </div>
       </dl>
-      <p className="ck-note">{receipt.definitions.gross}</p>
+      {(receipt.closedAccounts > 0 || !anySale) && <p className="ck-note">{receipt.definitions.gross}</p>}
+      {sales.flatMap((t) => (t.received?.note ? [t.received.note] : [])).map((note) => (
+        <p key={note} className="ck-note">
+          {note}
+        </p>
+      ))}
       <p className="ck-note">{receipt.definitions.net}</p>
       {burned.length > 0 && (
         <>
@@ -56,6 +87,22 @@ export function ReceiptView({ flow, receipt, onShare }: { readonly flow: CloseFl
               <li key={token.account}>
                 <span>
                   <b>{token.symbol ?? CLOSE_SCREEN.token(shortAddress(token.mint))}</b>
+                  <small>{CLOSE_SCREEN.account(shortAddress(token.account))}</small>
+                </span>
+                <span className="sh-amount">{tokenAmount(fromBaseUnits(token.rawAmount, token.decimals))}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {sales.length > 0 && (
+        <>
+          <h3 className="sh-h">{SALE_SCREEN.result.sold}</h3>
+          <ul className="sh-accounts">
+            {sales.flatMap((t) => t.sold).map((token) => (
+              <li key={token.account}>
+                <span>
+                  <b>{token.symbol ?? names?.get(token.mint) ?? CLOSE_SCREEN.token(shortAddress(token.mint))}</b>
                   <small>{CLOSE_SCREEN.account(shortAddress(token.account))}</small>
                 </span>
                 <span className="sh-amount">{tokenAmount(fromBaseUnits(token.rawAmount, token.decimals))}</span>

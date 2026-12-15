@@ -31,13 +31,15 @@ interface Props {
   readonly rows: readonly ViewRow[];
   /** A receipt to show instead of a review: what was found after a reload. */
   readonly receipt?: Receipt | null;
+  /** Only these accounts: the one a sale emptied, or those that would pay for one. */
+  readonly only?: readonly string[] | null;
   readonly onClose: () => void;
   /** The reader is done with a run: the wallet on screen is out of date. */
   readonly onDone: () => void;
   readonly onShare: (receipt: Receipt) => void;
 }
 
-export function CloseSheet({ flow, viewed, reading, rows, receipt, onClose, onDone, onShare }: Props) {
+export function CloseSheet({ flow, viewed, reading, rows, receipt, only = null, onClose, onDone, onShare }: Props) {
   const { controller } = flow;
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
   const [prepared, setPrepared] = useState<ReviewResult | 'failed' | null>(null);
@@ -48,11 +50,11 @@ export function CloseSheet({ flow, viewed, reading, rows, receipt, onClose, onDo
     confirmed.current = false;
     setPrepared(null);
     try {
-      setPrepared(await controller.prepare(viewed));
+      setPrepared(await controller.prepare(viewed, only ? { only } : {}));
     } catch {
       setPrepared('failed');
     }
-  }, [controller, viewed]);
+  }, [controller, viewed, only]);
 
   const asked = useRef(false);
   useEffect(() => {

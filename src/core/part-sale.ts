@@ -25,3 +25,23 @@ export function partSaleOffer(holding: ClassifiedHolding): PartSaleOffer | null 
   if (amount <= 0n || amount >= movable || out <= 0n) return null;
   return { amount, rowQuote: { amount, outLamports: out } };
 }
+
+/** What a row may offer to sell, and the figure the row showed for it: the whole of what can move, or the part Jupiter named. */
+export type SaleOffer =
+  | { readonly kind: 'whole'; readonly rowQuote: { readonly amount: bigint; readonly outLamports: bigint } }
+  | { readonly kind: 'part'; readonly amount: bigint; readonly rowQuote: { readonly amount: bigint; readonly outLamports: bigint } };
+
+/**
+ * The way into selling one token (SPEC 4.6), for a row: only a holding Jupiter quoted whole, or one it quoted a part of, and never
+ * wrapped SOL or a token this app does not sell from here. Null otherwise. It chooses nothing: a part is the one Jupiter named.
+ */
+export function saleOffer(holding: ClassifiedHolding): SaleOffer | null {
+  if (holding.flags.wrappedSol || holding.flags.saleNotHere !== null || holding.status === 'Blocked') return null;
+  const { quote } = holding;
+  if (quote.kind === 'ok') {
+    const amount = movableAccounts(holding).reduce((total, a) => total + (a.amount ?? 0n), 0n);
+    return amount > 0n && quote.quotedOut > 0n ? { kind: 'whole', rowQuote: { amount, outLamports: quote.quotedOut } } : null;
+  }
+  const part = partSaleOffer(holding);
+  return part ? { kind: 'part', amount: part.amount, rowQuote: part.rowQuote } : null;
+}

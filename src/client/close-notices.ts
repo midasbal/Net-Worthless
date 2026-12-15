@@ -4,6 +4,7 @@ import { RUN_TEXT } from '@core/copy/run';
 
 import type { ActionResult } from './action-controller';
 import type { BurnResult } from './burn-controller';
+import type { SaleEnd } from './sale-screen';
 import type { Outcome, TransactionReport } from './executor';
 
 export interface Notice {
@@ -40,4 +41,11 @@ export function burnNoticesOf(result: BurnResult, burned: (tokens: number) => st
   }
   if (told.length === 0 && result.kind !== 'done') told.push({ tone: 'care', outcome: 'stopped', text: result.explanation });
   return told;
+}
+
+/** The same for a sale: what it came to, titled by what happened to the transaction. Only a sale that landed is good news. */
+export function saleNoticesOf(result: SaleEnd): readonly Notice[] {
+  if (result.kind === 'sold') return [{ tone: 'good', outcome: 'confirmed', text: result.explanation }];
+  const outcome = result.outcome ?? 'stopped';
+  return [{ tone: outcome === 'refused' ? 'refused' : 'care', outcome, text: result.explanation }];
 }

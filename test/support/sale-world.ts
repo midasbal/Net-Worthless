@@ -67,6 +67,8 @@ export interface SaleWorldOptions {
   readonly buildImpact?: string;
   readonly wallet?: DoubleOptions;
   readonly tabLocks?: TabLocks;
+  /** The relay takes the transaction and the network never shows it: a sale whose fate cannot be learned. */
+  readonly dropped?: boolean;
 }
 
 const meta = (pubkey: string, isSigner: boolean, isWritable: boolean) => ({ pubkey, isSigner, isWritable });
@@ -109,6 +111,8 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
     alter: null as null | ((body: BuildBody) => BuildBody),
     /** What the independent RPC says a lookup table holds, instead of what it holds. */
     table: null as null | ((addresses: string[]) => string[]),
+    /** SOL the route really pays when the sale lands, if not what it quoted (a price that moved within the slippage). */
+    paid: null as null | bigint,
     /** What the independent RPC says the input mint is, instead of what our own server says (R6.1). */
     nodeMint: null as null | { owner: string; lamports: bigint; data: Uint8Array },
   };
@@ -186,30 +190,25 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
     },
   });
 
+  const orderFetch = async (input: unknown): Promise<Response> => {
+    asked.order += 1;
+    if (knobs.order === 'down') return new Response('{}', { status: 500 });
+    if (knobs.order) return Response.json({ error: knobs.order }, { status: 400 });
+    const amount = new URL(String(input), 'https://jup.test').searchParams.get('amount')!;
+    return Response.json({ inAmount: amount, outAmount: knobs.outOrder.toString(), priceImpact: knobs.orderImpact, router: 'metis' });
+  };
   const order = createJupiterOrderClient({
     io: {
       clock: { now: () => now },
       sleep: async (ms) => void (now += ms),
       random: () => 0.5,
       log: () => undefined,
-      fetch: async (input) => {
-        asked.order += 1;
-        if (knobs.order === 'down') return new Response('{}', { status: 500 });
-        if (knobs.order) return Response.json({ error: knobs.order }, { status: 400 });
-        const amount = new URL(String(input)).searchParams.get('amount')!;
-        return Response.json({ inAmount: amount, outAmount: knobs.outOrder.toString(), priceImpact: knobs.orderImpact, router: 'metis' });
-      },
+      fetch: (input) => orderFetch(input),
     },
   }).order;
 
   /** The independent RPC: reads the model, and simulates by applying what the route and the cleanup say. */
-  const node = createPublicNodeClient({
-    io: {
-      clock: { now: () => now },
-      sleep: async () => {},
-      random: () => 0.5,
-      log: () => undefined,
-      fetch: async (_url, init) => {
+  const nodeFetch = async (_url: unknown, init?: { body?: unknown }): Promise<Response> => {
         asked.node += 1;
         const { method, params } = JSON.parse(String(init?.body)) as { method: string; params: unknown[] };
         const wire = (r: ReturnType<typeof row>) => (r ? { lamports: parseInt(r.lamports.toString(), 10), owner: r.owner, data: [toBase64(r.data), 'base64'] } : null);
@@ -229,9 +228,8 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
           return wire(before);
         };
         return Response.json({ jsonrpc: '2.0', id: 1, result: { value: { err: null, unitsConsumed: 80_000, accounts: config.accounts.addresses.map(after) } } });
-      },
-    },
-  });
+  };
+  const node = createPublicNodeClient({ io: { clock: { now: () => now }, sleep: async () => {}, random: () => 0.5, log: () => undefined, fetch: (url, init) => nodeFetch(url, init) } });
 
   const sent: { body: Record<string, unknown>; signature: string }[] = [];
   const records = new Map<string, unknown>();
@@ -247,7 +245,7 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
       keys.flatMap((k, accountIndex) => (k === account ? [{ accountIndex, mint: MINT, uiTokenAmount: { amount: held.toString(), decimals: 6 } }] : k === wrappedAta && wrapped !== undefined ? [{ accountIndex, mint: WRAPPED_SOL_MINT, uiTokenAmount: { amount: wrapped.toString(), decimals: 9 } }] : []));
     const preBalances = lamports();
     const preTokenBalances = tokens();
-    balance += route.quotedOutAmount - fee + (wrapped === undefined ? 0n : TOKEN_ACCOUNT_RENT + wrapped);
+    balance += (knobs.paid ?? route.quotedOutAmount) - fee + (wrapped === undefined ? 0n : TOKEN_ACCOUNT_RENT + wrapped);
     held -= route.inAmount;
     wrapped = undefined;
     // As `getTransaction` writes instructions it does not parse: the program, base58 data and the account addresses.
@@ -285,7 +283,7 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
       const transaction = String(body['transaction']);
       const signature = signatureOf(fromBase64(transaction));
       sent.push({ body: body as Record<string, unknown>, signature });
-      land(transaction, signature);
+      if (options.dropped !== true) land(transaction, signature);
       return { signature };
     },
     storage,
@@ -297,7 +295,8 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
     ...(options.tabLocks ? { tabLocks: options.tabLocks } : {}),
   };
   const executor = createExecutor(deps);
-  const build = createRpcCall({ fetch: (_url, init) => api.routes.build(new Request('https://app.test/api/jup/build', { ...init, headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' } })), path: '/api/jup/build' });
+  const buildFetch = (_url: unknown, init?: RequestInit): Promise<Response> => api.routes.build(new Request('https://app.test/api/jup/build', { ...init, headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' } }));
+  const build = createRpcCall({ fetch: buildFetch as never, path: '/api/jup/build' });
   // The whole wallet, read only when a sale is short of SOL: these empty accounts and the holding (test-input).
   const empties = chain(Object.fromEntries(Array.from({ length: options.empties ?? 0 }, (_, i) => [i, {}])), { owner: OWNER, balance });
   const whole = (owner: string) => readWallet(owner, { rpc: empties.rpc, clock: deps.clock });
@@ -314,5 +313,5 @@ export async function saleWorld(options: SaleWorldOptions = {}) {
   /** The relay's own judgement of what was sent: the real `/api/send` route. */
   const relayed = async (body: Record<string, unknown>) => jsonOf(await api.routes.send(apiRequest('POST', '/api/send', body)));
 
-  return { controller, executor, viewed, review, holding, knobs, asked, wallet, sent, account, wrappedAta, relayed, storage, deps, ext: EXT, pass: (ms: number) => void (now += ms) };
+  return { controller, executor, viewed, review, holding, knobs, asked, wallet, sent, account, wrappedAta, relayed, storage, deps, ext: EXT, pass: (ms: number) => void (now += ms), served: { rpc, build: buildFetch, node: nodeFetch, order: orderFetch, row, empties, held: () => held, balance: () => balance } };
 }

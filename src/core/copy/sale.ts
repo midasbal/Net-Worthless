@@ -5,6 +5,7 @@ const onePoint = `${THRESHOLDS.priceMovedBps / 100}%`;
 
 export const SALE_TEXT = {
   notMainAccount: 'Not offered here: Jupiter sells from your main account for this token, and this balance is in another account.',
+  heldEarlier: 'An earlier sale of this token may still land, so it is not offered again yet. Look again in a few minutes.',
   nothingToSell: 'There is nothing of this token to sell.',
   lessHeld: 'The wallet holds less of this token than that.',
   needsSol: (sol: string) => `Add at least ${sol} SOL to this wallet first: the sale needs it for the network fee and for a temporary account that is returned at once.`,
@@ -26,7 +27,7 @@ export const SALE_TEXT = {
   confirmImpact: (percent: string, sol: string) => `Jupiter puts the price impact at ${percent}%: about ${sol} SOL less than the same amount at the mid price. Confirm to sell anyway.`,
   confirmImpactUnknown: 'The price impact of this sale could not be measured. Confirm to sell anyway.',
   priceMoved: (was: string, now: string) => `Price moved: you were shown ${was} SOL and Jupiter now offers ${now} SOL. Confirm to sell at the new price.`,
-  fee: (sol: string) => `Network fee: ${sol} SOL.`,
+  fee: (about: string, most: string) => `Network fee: about ${about} SOL, and never more than ${most} SOL.`,
   route: (steps: number) => `Route: ${steps} ${steps === 1 ? 'step' : 'steps'}. Swap routing by ${ATTRIBUTION.jupiter.apiLabel} · ${ATTRIBUTION.jupiter.text}.`,
   wrapped: (sol: string) => `This sale also closes your wrapped SOL account: its ${sol} SOL comes back as plain SOL.`,
   quotedAt: (time: string) => `Quoted at ${time} UTC. Quotes move. You'll see a fresh quote before you sign.`,

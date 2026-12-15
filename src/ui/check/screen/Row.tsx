@@ -5,6 +5,8 @@ import { memo, useState } from 'react';
 import type { RecordView, ViewRow } from '@client/wallet-view';
 import { shortAddress } from '@core/address';
 import { ordinaryGap, shownGapPercent } from '@core/aggregate';
+import { saleOffer } from '@core/part-sale';
+import { SALE_SCREEN } from '@core/copy/sale-screen';
 import { LINK_LABEL, RISK_LABEL } from '@core/copy/evidence';
 import { VIEW_TEXT } from '@core/copy/wallet-screen';
 import type { Fact } from '@core/evidence';
@@ -130,6 +132,8 @@ interface Props {
   readonly unavailable: boolean;
   readonly onToggle: (mint: string) => void;
   readonly onRecord: (mint: string) => void;
+  /** The connected owner's way into selling this row; absent for anyone else. */
+  readonly onSell?: ((mint: string) => void) | undefined;
 }
 
 /**
@@ -150,9 +154,10 @@ const unchanged = (before: Props, after: Props): boolean =>
   before.unavailable === after.unavailable &&
   before.onToggle === after.onToggle &&
   before.onRecord === after.onRecord &&
+  before.onSell === after.onSell &&
   drawn(before.row) === drawn(after.row);
 
-export const Row = memo(function Row({ row, open, record, jupiterPrice, unavailable, onToggle, onRecord }: Props) {
+export const Row = memo(function Row({ row, open, record, jupiterPrice, unavailable, onToggle, onRecord, onSell }: Props) {
   const { holding, evidence, delegated } = row;
   const name = rowName(row);
   const symbol = holding.reading.marketData === 'read' ? plainSymbol(holding.reading.token.symbol, holding.mint) : null;
@@ -166,6 +171,8 @@ export const Row = memo(function Row({ row, open, record, jupiterPrice, unavaila
   const pool = holding.reading.marketData === 'read' ? holding.reading.token.topPools[0]?.address : undefined;
   const linked = new Set(evidence.line.flatMap((f) => (f.link ? [f.link.kind] : [])));
   const poolTarget = { kind: 'pool', target: pool ?? '' };
+  // Only a holding Jupiter quoted, whole or in part, and only for the wallet that is connected.
+  const offer = onSell ? saleOffer(holding) : null;
   return (
     <li
       className="ck-row"
@@ -201,13 +208,20 @@ export const Row = memo(function Row({ row, open, record, jupiterPrice, unavaila
         </span>
       </button>
       {/* Every row has its line, so that a quote arriving changes words and not the list's shape. */}
-      <p className="ck-evidence">
-        {jupiterPrice !== undefined && <span>{jupiterPrice}</span>}
-        {evidence.line.map((fact) => (
-          <span key={fact.id}>{fact.text}</span>
-        ))}
-        {evidence.line.length === 0 && jupiterPrice === undefined && <span>{VIEW_TEXT.nothingOdd}</span>}
-      </p>
+      <div className="ck-row-foot">
+        <p className="ck-evidence">
+          {jupiterPrice !== undefined && <span>{jupiterPrice}</span>}
+          {evidence.line.map((fact) => (
+            <span key={fact.id}>{fact.text}</span>
+          ))}
+          {evidence.line.length === 0 && jupiterPrice === undefined && <span>{VIEW_TEXT.nothingOdd}</span>}
+        </p>
+        {offer && onSell && (
+          <button type="button" className="ck-small-button ck-sell" onClick={() => onSell(holding.mint)} aria-label={offer.kind === 'part' ? SALE_SCREEN.row.labelPart(name) : SALE_SCREEN.row.label(name)}>
+            {offer.kind === 'part' ? SALE_SCREEN.row.part : SALE_SCREEN.row.sell}
+          </button>
+        )}
+      </div>
       <div className="ck-drawer" id={drawer} hidden={!open}>
         {open && (
           <div className="ck-arrive">

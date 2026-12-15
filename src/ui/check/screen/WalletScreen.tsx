@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { createWalletView, IDLE_VIEW, type ReadFailure, type WalletViewController } from '@client/wallet-view';
 import { yieldToBrowser } from '@client/yield-to-browser';
 import { shortAddress } from '@core/address';
+import { saleOffer } from '@core/part-sale';
+import { tokenLabel } from '@core/token-label';
 import { CHECK_TEXT } from '@core/copy/check';
 import { timeOfDay, VIEW_TEXT } from '@core/copy/wallet-screen';
 import { EXAMPLE_WALLETS } from '@core/constants';
@@ -26,6 +28,7 @@ import type { ShareSheet } from '../share/ShareSheet';
 import { WhoSees } from '../WhoSees';
 
 import { Holdings } from './Holdings';
+import { rowName } from './Row';
 import { Notices } from './Notices';
 import { Steps, Waiting } from './Steps';
 import { Empty, RentOnly, Unpriced } from './States';
@@ -84,6 +87,27 @@ export function WalletScreen({ address }: { readonly address: string }) {
     const inputs = controller.inputs();
     if (inputs) closing.openBurn({ accounts: inputs.reading.accounts, readings: inputs.readings, quotes: inputs.quotes }, () => controller.view().coingecko);
   };
+  // The way into selling is the connected owner's, one row at a time. It reads the rows as they are when it is pressed.
+  const openSale = closing.openSale;
+  const coingeckoNow = useCallback(() => controller.view().coingecko, [controller]);
+  const sell = useCallback(
+    (mint: string) => {
+      const row = controller.view().rows.find((r) => r.holding.mint === mint);
+      const offer = row ? saleOffer(row.holding) : null;
+      if (!row || !offer) return;
+      const { holding } = row;
+      const symbol = tokenLabel(mint, holding.reading.marketData === 'read' ? holding.reading.token.symbol : null);
+      openSale(
+        {
+          request: { holding, rowQuote: offer.rowQuote, ...(offer.kind === 'part' ? { amount: offer.amount, offeredPart: true } : {}) },
+          name: holding.marketData === 'unlisted' ? VIEW_TEXT.unlistedName : rowName(row),
+          symbol,
+        },
+        coingeckoNow,
+      );
+    },
+    [controller, openSale, coingeckoNow],
+  );
   const failure = view.failure;
   const ready = phase === 'ready';
   const waitingForChain = phase === 'reading' || phase === 'idle';
@@ -179,7 +203,7 @@ export function WalletScreen({ address }: { readonly address: string }) {
           </p>
           {!waitingForChain && reading && valuation && <ClosePanel reading={reading} rent={valuation.rent} onReview={() => closing.open()} opening={closing.opening} />}
           {owns && !view.coingecko.unavailable && rows.length > 0 && <BurnPanel candidates={candidates} ready={ready} opening={closing.opening} onOpen={openBurn} />}
-          <Holdings view={view} onRecord={openRecord} onRefresh={refreshQuotes} />
+          <Holdings view={view} onRecord={openRecord} onRefresh={refreshQuotes} onSell={owns ? sell : undefined} />
         </>
       )}
       {(screen === 'empty' || screen === 'rent') && <Notices view={view} />}
@@ -228,8 +252,27 @@ export function WalletScreen({ address }: { readonly address: string }) {
           }}
         />
       )}
+      {closing.selling && reading && (
+        <closing.selling.Sheet
+          sale={closing.selling.sale}
+          flow={closing.selling.flow}
+          viewed={{ address: reading.owner, ownerKind: reading.ownerKind }}
+          target={closing.selling.target}
+          onClose={closing.closeSale}
+          onDone={readAgain}
+          onShare={(receipt) => {
+            setShared(receipt);
+            closing.closeSale();
+            openShare();
+          }}
+          onCloseAccounts={(accounts) => {
+            closing.closeSale();
+            closing.open(null, accounts);
+          }}
+        />
+      )}
       {/* A modal sheet hides what is behind it, so what a run came to is told once the sheet is put away. */}
-      <Toasts announced={closing.failed ? CLOSE_SCREEN.failedTitle : announced} toasts={closing.sheet || closing.burning ? [] : closing.toasts} onDismiss={closing.dismiss} />
+      <Toasts announced={closing.failed ? CLOSE_SCREEN.failedTitle : announced} toasts={closing.sheet || closing.burning || closing.selling ? [] : closing.toasts} onDismiss={closing.dismiss} />
     </div>
   );
 }

@@ -18,11 +18,12 @@ export interface BuildCounts {
 /** JavaScript that arrives only when its part is first used, gzip: what a browser downloaded at each step of one production
  * build, in the order below. Measured, not computed: measure again when a part changes. */
 export const LAZY_PARTS = [
-  { part: 'The wallet view', when: 'An address is opened', kb: 91 },
-  { part: 'Wallet connection', when: 'Connect is pressed', kb: 6 },
-  { part: 'Closing accounts', when: 'A close is first reviewed', kb: 26 },
-  { part: 'Burning, beyond what closing loaded', when: 'The burn check is first opened', kb: 16 },
-  { part: 'Share card', when: 'A card is first made', kb: 5 },
+  { part: 'The wallet view', when: 'An address is opened', kb: 93 },
+  { part: 'Wallet connection', when: 'Connect is pressed', kb: 7 },
+  { part: 'Closing accounts', when: 'A close is first reviewed', kb: 28 },
+  { part: 'Burning, beyond what closing loaded', when: 'The burn check is first opened', kb: 17 },
+  { part: 'Selling, beyond what closing loaded', when: 'Sell is first pressed on a row', kb: 10 },
+  { part: 'Share card', when: 'A card is first made', kb: 6 },
 ] as const;
 
 const lamports = (n: number) => String(n / 1_000_000_000);

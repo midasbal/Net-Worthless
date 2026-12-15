@@ -171,7 +171,9 @@
 .ck-chevron { display: grid; place-items: center; color: var(--text3); transition: transform 0.25s ease; }
 .ck-chevron .lp-icon { width: 18px; height: 18px; }
 .ck-row[data-open] .ck-chevron { transform: rotate(180deg); }
-.ck-evidence { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-height: 1.55em; margin: 0 16px 14px 66px !important; color: var(--text3); font-size: 13px; line-height: 1.55; }
+.ck-row-foot { display: flex; align-items: flex-start; gap: 14px; margin: 0 16px 14px 66px; }
+.ck-sell { flex: none; }
+.ck-evidence { display: -webkit-box; flex: 1 1 0; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-height: 1.55em; margin: 0 !important; color: var(--text3); font-size: 13px; line-height: 1.55; }
 .ck-evidence span + span::before { content: '\00b7'; margin: 0 7px; }
 .ck-drawer:not([hidden]) { padding: 4px 16px 22px 66px; border-top: 1px solid var(--line); }
 .ck-drawer h3 { margin-top: 18px; font-size: 14px; }
@@ -222,7 +224,8 @@
   .ck-cell-sale { grid-column: 3 / 5; }
   .ck-cell .ck-listed, .ck-cell .ck-sale { align-items: flex-start; }
   .ck-cell-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
-  .ck-evidence { -webkit-line-clamp: 2; line-clamp: 2; min-height: 3.1em; margin: 0 12px 14px 60px !important; }
+  .ck-row-foot { margin: 0 12px 14px 60px; }
+  .ck-evidence { -webkit-line-clamp: 2; line-clamp: 2; min-height: 3.1em; }
   .ck-drawer:not([hidden]) { padding: 4px 12px 20px; }
   .ck-facts li { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .ck-order { margin-right: auto; }
@@ -514,3 +517,49 @@ label.bn-pick { cursor: pointer; }
 
 /* Nothing to offer here: the room stays, the button is neither seen nor reachable. */
 .ck-actions[data-empty] { visibility: hidden; }
+
+/* Selling one token: jade is what was verified, amber is care, and the one irreversible button wears amber. */
+.sl-review > * + * { margin-top: 16px; }
+.sl-token { display: flex; flex-direction: column; gap: 2px; }
+.sl-token b { font-size: 18px; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.sl-token small { color: var(--text3); font-size: 14px; overflow-wrap: anywhere; }
+.sl-part { padding: 14px 16px; border: 1px solid var(--line); border-top: 3px solid var(--warning); border-radius: var(--radius-m); background: var(--raised); }
+.sl-part h3 { margin: 0; font-size: 14px; }
+.sh .sl-part p { margin-top: 8px; color: var(--text2); font-size: 13.5px; line-height: 1.55; }
+.sh .sl-part p b { color: var(--text); font-weight: 600; }
+.sh .sl-hero { margin-top: 22px; padding: 6px 0 0; text-align: center; }
+.sh .sl-hero .st-figure { font-size: 48px; }
+.sl-figures { margin-top: 12px !important; }
+.sl-figures dd { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
+.sl-figures dd small { color: var(--text3); font-family: var(--sans); font-size: 12.5px; letter-spacing: 0; }
+.sl-slippage { min-width: 0; margin: 0; padding: 0; border: 0; }
+.sl-slippage legend { padding: 0; font-size: 14px; font-weight: 600; }
+.sl-segments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.sl-segments label { position: relative; display: grid; place-items: center; min-height: 44px; border: 1px solid var(--control); border-radius: 99px; background: var(--raised); font-family: var(--mono); font-size: 14px; cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease; }
+.sl-segments label:hover { transform: translateY(-1px); }
+.sl-segments label[data-on] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.sl-segments input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.sl-segments label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sl-slippage .ck-note { margin-top: 8px; }
+.sl-facts { margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--line); }
+.sl-facts li { padding: 9px 0; border-top: 1px solid var(--line); color: var(--text2); font-size: 13.5px; line-height: 1.5; }
+.sl-check { padding: 14px 16px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius-m); background: var(--raised); }
+.sl-check h3 { margin: 0; font-size: 14px; }
+.sh .sl-check p { margin-top: 6px; color: var(--text2); font-size: 13.5px; line-height: 1.55; }
+.sh .sl-until { color: var(--text2); }
+.sl-expired { margin-top: 16px; border-color: var(--warning); }
+.sl-confirms { padding: 12px 16px; border: 1px solid var(--warning); border-radius: var(--radius-m); background: var(--raised); }
+.sl-confirms h3 { margin: 0; font-size: 14px; }
+.sl-confirms .sh-option { align-items: flex-start; margin-top: 8px; padding: 6px 0; line-height: 1.5; }
+.sl-confirms .sh-option input { flex: none; margin-top: 1px; accent-color: var(--warning); }
+.sh .sl-confirm { flex: 1 1 100%; min-height: 44px; border-color: var(--warning); background: var(--warning); color: var(--on-accent); }
+.sh .sl-confirm[aria-disabled='true'] { border-color: var(--line); background: var(--raised); color: var(--text2); opacity: 1; }
+.sh .btn-primary.sl-confirm { border-color: var(--accent); background: var(--accent); }
+.sh .sl-second { margin-top: 14px; color: var(--text2); font-size: 13.5px; line-height: 1.5; }
+.sh .sl-second[data-empty] { visibility: hidden; }
+.sl-closefirst { margin-top: 18px; }
+.sl-closefirst .btn { min-height: 44px; margin-top: 10px; background: var(--raised); font-family: inherit; font-size: 14px; cursor: pointer; }
+.sl-closefirst .ck-note { margin-top: 8px; }
+.sl-evidence code { word-break: break-word; }
+@media (max-width: 420px) { .sh .sl-hero .st-figure { font-size: 40px; } }
+@media (prefers-reduced-motion: reduce) { .sl-segments label { transition: none; } .sl-segments label:hover { transform: none; } }
