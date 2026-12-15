@@ -22,6 +22,9 @@ export default function NotFound() {
           <Link className="btn" href="/">
             {NOT_FOUND_TEXT.home}
           </Link>
+          <Link className="btn" href="/docs/introduction">
+            {NOT_FOUND_TEXT.docs}
+          </Link>
         </div>
       </main>
     </>

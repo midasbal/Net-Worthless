@@ -7,6 +7,8 @@
   --surface: #141412;
   --raised: #1b1a17;
   --line: #2a2824;
+  /* The outline of anything that can be pressed or typed into: 3:1 on every surface (WCAG 1.4.11). Hairlines that only divide keep --line. */
+  --control: #6b675f;
   --text: #ede9e1;
   --text2: #a39e94;
   --text3: #878279;
@@ -32,7 +34,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
 .wm { display: inline-block; line-height: 1; white-space: nowrap; font-weight: 700; letter-spacing: -0.035em; }
 .wm b { position: relative; top: 0.17em; font-weight: inherit; color: var(--accent); }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border: 1px solid var(--line); border-radius: 99px; color: var(--text); font-size: 15.5px; font-weight: 600; text-decoration: none; transition: transform 0.25s ease; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border: 1px solid var(--control); border-radius: 99px; color: var(--text); font-size: 15.5px; font-weight: 600; text-decoration: none; transition: transform 0.25s ease; }
 .btn:hover { transform: translateY(-1px); }
 .btn-primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .btn:focus-visible, .wm-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -41,6 +43,10 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
 .site-header { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; height: 72px; max-width: 1240px; margin: 0 auto; padding: 0 clamp(20px, 4vw, 40px); }
 .site-header .wm-link { color: var(--text); font-size: 25px; text-decoration: none; }
 .site-header .btn { min-height: 40px; padding: 0 16px; font-size: 14px; }
+.site-end { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.site-docs { display: inline-flex; align-items: center; min-height: 40px; padding: 0 10px; color: var(--text2); font-size: 14px; text-decoration: none; }
+.site-docs:hover { color: var(--text); }
+.site-docs:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (max-width: 640px) {
   .site-header { height: 60px; }
   .site-header .wm-link { font-size: 22px; }

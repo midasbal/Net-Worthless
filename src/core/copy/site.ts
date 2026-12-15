@@ -3,6 +3,7 @@ export const SITE = {
   check: 'Check a wallet',
   skip: 'Skip to content',
   checkTitle: 'Check a wallet | Net Worthless',
+  docs: 'Docs',
 } as const;
 
 /** What a shared link says of the site: its description, and the words on its preview image. */
@@ -18,4 +19,5 @@ export const NOT_FOUND_TEXT = {
   code: '404',
   line: 'Nothing at this address. Not even a deposit to take back.',
   home: 'Back to the start',
+  docs: 'Read the docs',
 } as const;

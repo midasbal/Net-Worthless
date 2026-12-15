@@ -7,7 +7,7 @@ import type { Mint } from '@core/address';
 import { planBatches } from '@core/batch-planner';
 import { classify } from '@core/classify';
 import { analyzeAccount } from '@core/closability';
-import { MARKET_RECORD, PRIORITY_FEE_CAP_LAMPORTS } from '@core/constants';
+import { BATCH, MARKET_RECORD, PRIORITY_FEE_CAP_LAMPORTS } from '@core/constants';
 import { grantConsent, requiredTexts, typedMatches, type ConsentedBurn, type RequiredText } from '@core/consent';
 import { BURN_TEXT } from '@core/copy/burn';
 import { CHECKED_ROW, KEEP_REASON } from '@core/copy/gate';
@@ -82,6 +82,11 @@ export interface BurnReview {
   readonly items: readonly BurnItem[];
   /** Empty accounts closed before any burn; null when closing them was not ticked, or there are none. */
   readonly closeFirst: { readonly accounts: readonly string[]; readonly rentLamports: bigint; readonly walletRequests: number } | null;
+  /**
+   * How often the wallet is asked, as planned: the closes first, then the burns. One more when the checks lapse before the
+   * approval, or when the wallet has too little SOL for the first fee and one transaction has to go first.
+   */
+  readonly walletRequests: number;
   /** The rent of the burned accounts. */
   readonly rentLamports: bigint;
   readonly maxFeeLamports: bigint;
@@ -110,6 +115,10 @@ export interface BurnState {
   readonly stage: RunStage;
   readonly request: (WalletRequest & { readonly text: string }) | null;
   readonly result: BurnResult | null;
+  /** While the gate runs: tokens judged so far, of those asked. */
+  readonly progress: { readonly done: number; readonly total: number } | null;
+  /** A review is being prepared: no tick can change under it. */
+  readonly reviewing: boolean;
 }
 
 /** How often a burn is gated and built before giving up: once, and once more if the approvals lapsed before the wallet. */
@@ -137,7 +146,7 @@ const consentOf = (verdict: GateVerdict, unlisted: boolean) => ({ mint: verdict.
 
 export function createBurnController(deps: BurnControllerDeps) {
   const listeners = new Set<(state: BurnState) => void>();
-  let state: BurnState = { phase: 'idle', rows: [], emptiesTicked: false, checks: new Map(), stage: 'idle', request: null, result: null };
+  let state: BurnState = { phase: 'idle', rows: [], emptiesTicked: false, checks: new Map(), stage: 'idle', request: null, result: null, progress: null, reviewing: false };
   const set = (next: Partial<BurnState>) => {
     state = { ...state, ...next };
     for (const listener of listeners) listener(state);
@@ -151,7 +160,7 @@ export function createBurnController(deps: BurnControllerDeps) {
 
   const off = (): boolean => deps.coingecko().unavailable;
   const switchedOff = (row: BurnRow): BurnRow => ({ ...row, state: 'kept', ticked: false, text: FALLBACK_TEXT.burnOff });
-  const busy = () => state.phase === 'checking' || state.phase === 'running';
+  const busy = () => state.phase === 'checking' || state.phase === 'running' || state.reviewing;
   const idleOrThrow = () => {
     if (busy()) throw new Error('the controller is busy');
   };
@@ -198,17 +207,22 @@ export function createBurnController(deps: BurnControllerDeps) {
     const asked = (mints ? waiting.filter((m) => mints.includes(m)) : waiting).slice(0, MARKET_RECORD.maxGateEvaluationsPerRun);
     if (asked.length === 0) return state.rows;
     latest = null;
-    set({ phase: 'checking' });
+    set({ phase: 'checking', progress: { done: 0, total: asked.length } });
     try {
-      replaceRows(await gate.check(asked));
+      let done = 0;
+      await gate.check(asked, (mint, verdict) => {
+        if (verdict) replaceRows(new Map([[mint, verdict]]));
+        set({ progress: { done: (done += 1), total: asked.length } });
+      });
     } finally {
-      set({ phase: 'choosing' });
+      set({ phase: 'choosing', progress: null });
     }
     return state.rows;
   }
 
   /** One token at a time: there is no way to tick several. */
   function tick(mint: Mint, ticked: boolean): boolean {
+    if (state.reviewing) return false;
     idleOrThrow();
     const row = state.rows.find((r) => r.mint === mint);
     if (!row || row.state !== 'offered' || off()) return false;
@@ -219,6 +233,7 @@ export function createBurnController(deps: BurnControllerDeps) {
 
   /** The empty accounts are a choice of their own: a burn does not bring them with it. */
   function tickEmpties(ticked: boolean): void {
+    if (state.reviewing) return;
     idleOrThrow();
     current();
     latest = null;
@@ -228,6 +243,16 @@ export function createBurnController(deps: BurnControllerDeps) {
   /** The confirmation screen: what will be destroyed, what comes back and what must be typed. Reads the wallet; signs nothing. */
   async function review(): Promise<{ readonly kind: 'review'; readonly review: BurnReview } | { readonly kind: 'nothing'; readonly explanation: string }> {
     idleOrThrow();
+    latest = null;
+    set({ reviewing: true });
+    try {
+      return await reviewed();
+    } finally {
+      set({ reviewing: false });
+    }
+  }
+
+  async function reviewed(): Promise<{ readonly kind: 'review'; readonly review: BurnReview } | { readonly kind: 'nothing'; readonly explanation: string }> {
     const { viewed, screen } = current();
     if (off()) return { kind: 'nothing', explanation: FALLBACK_TEXT.burnOff };
     const ticked = state.rows.filter((r) => r.ticked);
@@ -265,11 +290,14 @@ export function createBurnController(deps: BurnControllerDeps) {
     const rentLamports = items.reduce((n, i) => n + i.rentLamports, 0n);
     // The burns are built only after the gate has run again: one transaction an account is the most they can be.
     const transactions = BigInt(closes.totals.transactions + items.reduce((n, i) => n + i.accounts.size, 0));
+    const burned = items.reduce((n, i) => n + i.accounts.size, 0);
+    const walletRequests = (closeFirst?.walletRequests ?? 0) + Math.ceil(Math.ceil(burned / BATCH.maxBurnClosePairsPerTransaction) / BATCH.maxTransactionsPerWave);
     const maxFeeLamports = transactions * (BASE_FEE_LAMPORTS_PER_SIGNATURE + BigInt(PRIORITY_FEE_CAP_LAMPORTS.closeOrBurn));
     latest = Object.freeze({
       owner: viewed.address,
       items: items.map((i) => ({ ...i, required: required.get(i.mint) ?? null, ask: ask(i.mint, required.get(i.mint) ?? null) })),
       closeFirst,
+      walletRequests,
       rentLamports,
       maxFeeLamports,
       permission: deps.session.mayAct(viewed),
@@ -372,7 +400,10 @@ export function createBurnController(deps: BurnControllerDeps) {
       const sentBurn = runs.some((r) => r.transactions.some((t) => t.purpose === 'burn-close' && t.signature !== null));
       const signed = runs.some((r) => r.transactions.some((t) => t.signature !== null));
       const kind: BurnResult['kind'] = burned.length === review.items.length ? 'done' : burned.length > 0 ? 'partial' : sentBurn ? 'failed' : 'nothing-burned';
-      const explanation = kind === 'done' ? BURN_TEXT.done : why !== BURN_TEXT.done ? why : kind === 'partial' ? BURN_TEXT.partly : BURN_TEXT.nothingBurned;
+      // "Nothing to take back here" is the executor's word for a run with nothing left to do: said of a refused burn it misleads,
+      // and each token's own reason is listed.
+      const said = why === BURN_TEXT.done || why.startsWith(RUN_TEXT.nothingToDo) ? null : why;
+      const explanation = kind === 'done' ? BURN_TEXT.done : (said ?? (kind === 'partial' ? BURN_TEXT.partly : BURN_TEXT.nothingBurned));
       const result: BurnResult = { kind, explanation, burned, kept: [...kept].map(([mint, reason]) => ({ mint, reason })), mismatched: [], receipt: signed ? await deps.executor.receipt(viewed.address) : null };
       set({ phase: 'finished', stage: runs.at(-1)?.stage ?? 'idle', request: null, result, rows: state.rows.map((r) => (burned.includes(r.mint) ? { ...r, state: 'burned', ticked: false, text: null } : { ...r, ticked: false })) });
       return result;

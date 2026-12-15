@@ -60,6 +60,7 @@ export const CLOSE_SCREEN = {
     transactions: 'Transactions',
     transaction: (n: number, count: number) => `Transaction ${n}: ${count} ${count === 1 ? 'account' : 'accounts'}`,
     undone: 'Still there',
+    burned: 'Burned',
     share: 'Make a share card',
     forget: 'Forget this record in this browser',
     forgetBlocked: 'Not while something is still unresolved.',
@@ -69,5 +70,6 @@ export const CLOSE_SCREEN = {
   },
   outcome: { confirmed: 'Landed', failed: 'Failed', expired: 'Expired', refused: 'Refused', unresolved: 'Unknown', held: 'Held', 'not-signed': 'Not signed', stopped: 'Stopped' },
   landed: (n: number) => `${n} ${n === 1 ? 'account' : 'accounts'} closed.`,
+  burnedTokens: (n: number) => `${n} ${n === 1 ? 'token' : 'tokens'} burned.`,
   dismiss: 'Dismiss',
 } as const;

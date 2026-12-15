@@ -9,9 +9,10 @@ import { shortAddress } from '@core/address';
 import { CLOSE_SCREEN } from '@core/copy/close-screen';
 import { LINK_LABEL } from '@core/copy/evidence';
 import { linkTo } from '@core/links';
+import { fromBaseUnits } from '@core/money';
 import type { Receipt } from '@core/receipt';
 
-import { formatSol } from '../screen/format';
+import { formatSol, tokenAmount } from '../screen/format';
 import { StateCard } from '../StateCard';
 
 const words = CLOSE_SCREEN.receipt;
@@ -20,6 +21,7 @@ const signed = (lamports: bigint) => `${lamports < 0n ? '-' : '+'}${formatSol(la
 export function ReceiptView({ flow, receipt, onShare }: { readonly flow: CloseFlow; readonly receipt: Receipt; readonly onShare: () => void }) {
   const [forgotten, setForgotten] = useState<'kept' | 'forgotten' | 'blocked'>('kept');
   const complete = receipt.status === 'complete';
+  const burned = receipt.transactions.filter((t) => t.outcome === 'confirmed').flatMap((t) => t.burned);
   return (
     <div className="sh-receipt">
       <StateCard id="ck-receipt" tone={complete ? 'calm' : receipt.status === 'nothing' ? 'refused' : 'care'} icon={complete ? 'tick' : receipt.status === 'unknown' ? 'clock' : 'alert'} title={receipt.headline}>
@@ -46,6 +48,22 @@ export function ReceiptView({ flow, receipt, onShare }: { readonly flow: CloseFl
       </dl>
       <p className="ck-note">{receipt.definitions.gross}</p>
       <p className="ck-note">{receipt.definitions.net}</p>
+      {burned.length > 0 && (
+        <>
+          <h3 className="sh-h">{words.burned}</h3>
+          <ul className="sh-accounts">
+            {burned.map((token) => (
+              <li key={token.account}>
+                <span>
+                  <b>{token.symbol ?? CLOSE_SCREEN.token(shortAddress(token.mint))}</b>
+                  <small>{CLOSE_SCREEN.account(shortAddress(token.account))}</small>
+                </span>
+                <span className="sh-amount">{tokenAmount(fromBaseUnits(token.rawAmount, token.decimals))}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {receipt.transactions.length > 0 && (
         <>
           <h3 className="sh-h">{words.transactions}</h3>

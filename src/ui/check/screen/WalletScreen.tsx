@@ -15,10 +15,11 @@ import { formatUsd } from '@core/money';
 import type { Receipt } from '@core/receipt';
 
 import { Mark } from '../../landing/Mark';
+import { BurnPanel } from '../burn/BurnPanel';
 import { ClosePanel } from '../close/ClosePanel';
 import { Toasts } from '../close/Toasts';
 import { useClosing } from '../close/useClosing';
-import { useWallet } from '../connect/store';
+import { session, useWallet } from '../connect/store';
 import { StateCard, type Tone } from '../StateCard';
 import { Icon, type IconName } from '../../landing/Icon';
 import type { ShareSheet } from '../share/ShareSheet';
@@ -76,6 +77,13 @@ export function WalletScreen({ address }: { readonly address: string }) {
   };
 
   const { phase, reading, valuation, rows, quoted } = view;
+  // Burning is offered to the connected owner only, and never while CoinGecko is unavailable.
+  const owns = reading !== null && session()?.mayAct({ address: reading.owner, ownerKind: reading.ownerKind }).allowed === true;
+  const candidates = rows.filter((r) => r.holding.burn === 'if-gate-allows' && r.holding.status !== 'Sellable' && r.holding.status !== 'Blocked' && r.holding.status !== 'Collectible').length;
+  const openBurn = () => {
+    const inputs = controller.inputs();
+    if (inputs) closing.openBurn({ accounts: inputs.reading.accounts, readings: inputs.readings, quotes: inputs.quotes }, () => controller.view().coingecko);
+  };
   const failure = view.failure;
   const ready = phase === 'ready';
   const waitingForChain = phase === 'reading' || phase === 'idle';
@@ -150,17 +158,27 @@ export function WalletScreen({ address }: { readonly address: string }) {
           <Steps view={view} />
           <Notices view={view} />
           {waitingForChain && <Waiting />}
-          {unpriced ? <Unpriced view={view} /> : <Summary view={view} onRefresh={refreshQuotes} />}
-          {!unpriced && (
-            // In its place from the start; what it opens says why when there is no card yet.
-            <p className="ck-actions">
-              <button type="button" className="ck-small-button" onClick={openShare}>
-                <Icon name="share" />
-                {SHARE_TEXT.open}
-              </button>
-            </p>
+          {unpriced ? (
+            // The card stands on the figures it replaces, unseen beneath it: it takes their height, so nothing below moves.
+            <div className="ck-stack">
+              <div className="ck-ghost" aria-hidden="true">
+                <Summary view={view} onRefresh={refreshQuotes} />
+              </div>
+              <Unpriced view={view} />
+            </div>
+          ) : (
+            <Summary view={view} onRefresh={refreshQuotes} />
           )}
+          {/* In its place from the start; what it opens says why when there is no card yet. With nothing priced there is no card
+              to offer, and the line keeps its room, unseen, so that nothing below it moves when that becomes known. */}
+          <p className="ck-actions" data-empty={unpriced ? '' : undefined}>
+            <button type="button" className="ck-small-button" onClick={openShare}>
+              <Icon name="share" />
+              {SHARE_TEXT.open}
+            </button>
+          </p>
           {!waitingForChain && reading && valuation && <ClosePanel reading={reading} rent={valuation.rent} onReview={() => closing.open()} opening={closing.opening} />}
+          {owns && !view.coingecko.unavailable && rows.length > 0 && <BurnPanel candidates={candidates} ready={ready} opening={closing.opening} onOpen={openBurn} />}
           <Holdings view={view} onRecord={openRecord} onRefresh={refreshQuotes} />
         </>
       )}
@@ -192,8 +210,26 @@ export function WalletScreen({ address }: { readonly address: string }) {
           }}
         />
       )}
+      {closing.burning && reading && valuation && (
+        <closing.burning.Sheet
+          burn={closing.burning.burn}
+          flow={closing.burning.flow}
+          viewed={{ address: reading.owner, ownerKind: reading.ownerKind }}
+          screen={closing.burning.screen}
+          reading={reading}
+          rows={rows}
+          empties={valuation.rent}
+          onClose={closing.closeBurn}
+          onDone={readAgain}
+          onShare={(receipt) => {
+            setShared(receipt);
+            closing.closeBurn();
+            openShare();
+          }}
+        />
+      )}
       {/* A modal sheet hides what is behind it, so what a run came to is told once the sheet is put away. */}
-      <Toasts announced={closing.failed ? CLOSE_SCREEN.failedTitle : announced} toasts={closing.sheet ? [] : closing.toasts} onDismiss={closing.dismiss} />
+      <Toasts announced={closing.failed ? CLOSE_SCREEN.failedTitle : announced} toasts={closing.sheet || closing.burning ? [] : closing.toasts} onDismiss={closing.dismiss} />
     </div>
   );
 }

@@ -13,18 +13,16 @@ import type { Receipt } from '@core/receipt';
 import type { ViewedWallet } from '@client/wallet/session';
 import type { WalletReading } from '@core/wallet-reading';
 
-import { Icon } from '../../landing/Icon';
 import { formatSol } from '../screen/format';
 import { rowName } from '../screen/Row';
 import { Sheet } from '../Sheet';
 import { StateCard } from '../StateCard';
 
 import { ReceiptView } from './ReceiptView';
+import { RunPanel } from './RunPanel';
 
 /** The result the reader has already put away: opening the sheet again reviews anew. */
 let putAway: unknown = null;
-
-const STAGES = ['planning', 'simulating', 'awaiting-signature', 'sending', 'confirming'] as const;
 
 interface Props {
   readonly flow: CloseFlow;
@@ -119,23 +117,7 @@ export function CloseSheet({ flow, viewed, reading, rows, receipt, onClose, onDo
       </>
     );
   } else if (running) {
-    const at = STAGES.indexOf(state.stage as (typeof STAGES)[number]);
-    body = (
-      <div className="sh-run">
-        <ol className="sh-stages">
-          {STAGES.map((stage, i) => (
-            <li key={stage} data-state={i < at ? 'done' : i === at ? 'now' : 'next'} aria-current={i === at ? 'step' : undefined}>
-              <span className="ck-step-mark" aria-hidden="true">
-                {i < at && <Icon name="tick" />}
-              </span>
-              <span>{CLOSE_SCREEN.stages[stage]}</span>
-            </li>
-          ))}
-        </ol>
-        {state.request && <p className="sh-request">{state.request.text}</p>}
-        <p className="ck-note">{CLOSE_SCREEN.keepOpen}</p>
-      </div>
-    );
+    body = <RunPanel stage={state.stage} request={state.request?.text ?? null} />;
   } else if (prepared === 'failed') {
     body = <StateCard id="ck-check-failed" tone="care" icon="unplug" title={CLOSE_SCREEN.failedTitle} line={CLOSE_SCREEN.failedLine} />;
     footer = (

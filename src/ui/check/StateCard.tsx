@@ -20,12 +20,14 @@ interface Props {
   readonly line?: string | null;
   readonly children?: ReactNode;
   readonly actions?: ReactNode;
+  /** The card stands where the headline figures stood: it takes their height on a wide screen, so nothing below moves. */
+  readonly standsIn?: boolean;
 }
 
-export function StateCard({ id, tone, icon, title, level = 2, line, children, actions }: Props) {
+export function StateCard({ id, tone, icon, title, level = 2, line, children, actions, standsIn = false }: Props) {
   const Heading = level === 1 ? 'h1' : 'h2';
   return (
-    <section className="st" data-tone={tone} aria-labelledby={`${id}-h`}>
+    <section className="st" data-tone={tone} data-stands-in={standsIn ? '' : undefined} aria-labelledby={`${id}-h`}>
       <Dots id={`${id}-dots`} />
       <span className="st-mark" aria-hidden="true">
         <Icon name={icon} />

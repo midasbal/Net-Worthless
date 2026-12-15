@@ -14,7 +14,7 @@ import { BURN_TEXT } from '@core/copy/burn';
 import { FALLBACK_TEXT } from '@core/copy/fallback';
 import { createCoinGeckoStatus } from '@core/fallback';
 import { KEEP_REASON } from '@core/copy/gate';
-import { RUN_TEXT } from '@core/copy/run';
+import { RECEIPT_TEXT, RUN_TEXT } from '@core/copy/run';
 import { SIGN_REFUSED } from '@core/copy/wallet';
 import type { QuoteResult } from '@core/domain';
 import { createGateApproved } from '@core/gate/factory';
@@ -386,5 +386,92 @@ describe('burning', () => {
     expect(result.explanation).toContain('You declined in your wallet. Nothing more was sent.');
     expect(result.explanation).not.toContain('Nothing was sent.');
     expect([w.wallet.calls.length, w.sent.length]).toEqual([2, 1]);
+  });
+});
+
+describe('what a screen needs of the burn step', () => {
+  it('says how far the gate has got, one token at a time, and offers each as it is judged', async () => {
+    const w = await setup(held(1, 2, 3));
+    w.controller.open(viewed, await w.screen());
+    const seen: [number | undefined, number][] = [];
+    w.controller.subscribe((s) => seen.push([s.progress?.done, s.rows.filter((r) => r.state === 'offered').length]));
+    await w.controller.check();
+    expect(seen.filter(([done]) => done !== undefined).map(([done, offered]) => [done, offered])).toEqual([[0, 0], [0, 1], [1, 1], [1, 2], [2, 2], [2, 3], [3, 3]]);
+    expect(w.controller.getState().progress).toBeNull();
+  });
+
+  it('locks the ticks while a review is being prepared', async () => {
+    const w = await setup(held(1, 2));
+    w.controller.open(viewed, await w.screen());
+    await w.controller.check();
+    w.controller.tick(mint(1), true);
+    const preparing = w.controller.review();
+    expect(w.controller.getState().reviewing).toBe(true);
+    expect(w.controller.tick(mint(2), true)).toBe(false);
+    w.controller.tickEmpties(true);
+    await expect(async () => w.controller.check()).rejects.toThrow();
+    const result = await preparing;
+    expect([result.kind === 'review' && result.review.items.map((i) => i.mint), w.controller.getState().emptiesTicked, w.controller.getState().reviewing]).toEqual([[mint(1)], false, false]);
+  });
+
+  it('counts the wallet requests before the wallet is opened, the closes first among them', async () => {
+    const one = await setup(held(1));
+    expect((await one.ticked(1)).walletRequests).toBe(1);
+    const both = await setup({ ...held(1), 7: {} });
+    expect((await both.ticked(1)).walletRequests).toBe(2);
+    expect(both.wallet.calls.length).toBe(0);
+  });
+
+  it('keeps no tick from before when it is opened again', async () => {
+    const w = await setup(held(1));
+    w.controller.open(viewed, await w.screen());
+    await w.controller.check();
+    w.controller.tick(mint(1), true);
+    w.controller.open(viewed, await w.screen());
+    expect(rows(w.controller).map((r) => r.slice(1))).toEqual([['not-checked', false]]);
+    expect(await w.controller.review()).toEqual({ kind: 'nothing', explanation: BURN_TEXT.nothingTicked });
+  });
+});
+
+describe('a burn the network refuses', () => {
+  it('never opens the wallet, says nothing was burned, and gives the token’s reason', async () => {
+    const w = await setup({ 1: { amount: 5_000_000n, mint: mint(1), refuses: 11 } });
+    const review = await w.ticked(1);
+    const result = await w.controller.confirm(review, typed(review));
+    expect([result.kind, result.explanation, result.burned, w.wallet.calls.length, w.sent.length]).toEqual(['nothing-burned', BURN_TEXT.nothingBurned, [], 0, 0]);
+    expect(result.kept.map((k) => k.mint)).toEqual([mint(1)]);
+    expect(result.kept[0]!.reason).not.toBe(RUN_TEXT.nothingToDo);
+  });
+});
+
+describe('one confirm, and what the chain says afterwards', () => {
+  it('cannot be confirmed twice, and reads success from the receipt', async () => {
+    const w = await setup(held(1));
+    const review = await w.ticked(1);
+    const first = w.controller.confirm(review, typed(review));
+    await expect(async () => w.controller.confirm(review, typed(review))).rejects.toThrow();
+    const result = await first;
+    expect((await w.controller.confirm(review, typed(review))).explanation).toBe(BURN_TEXT.reviewAgain);
+    // What was destroyed is read from the chain's token balances, which this model does not record (test/receipt.test.ts does).
+    expect([w.wallet.calls.length, result.receipt?.status, result.receipt?.headline, result.receipt?.closedAccounts]).toEqual([1, 'complete', RECEIPT_TEXT.headline.complete, 1]);
+  });
+
+  it('is settled after a reload in the executor’s own words, with nothing sent again', async () => {
+    const w = await setup(held(1));
+    const send = w.deps.send;
+    // The answer to the send is lost, and then the network cannot be read: what happened is not known.
+    Object.assign(w.deps, {
+      send: async (body: Record<string, unknown>) => {
+        await send(body);
+        w.offline.reads = true;
+        throw new ReadError('network');
+      },
+    });
+    const review = await w.ticked(1);
+    expect((await w.controller.confirm(review, typed(review))).kind).toBe('failed');
+    w.offline.reads = false;
+    const sent = w.sent.length;
+    const report = await w.executor().resume(OWNER);
+    expect([report?.explanation, w.sent.length]).toEqual([RUN_TEXT.alreadyClosed(1, 0), sent]);
   });
 });

@@ -17,11 +17,16 @@ export function Header({ action }: { readonly action?: ReactNode } = {}) {
       <Link className="wm-link" href="/">
         <Wordmark />
       </Link>
-      {action ?? (
-        <a className="btn" href={CHECK_PATH}>
-          {SITE.check}
-        </a>
-      )}
+      <div className="site-end">
+        <Link className="site-docs" href="/docs/introduction">
+          {SITE.docs}
+        </Link>
+        {action ?? (
+          <a className="btn" href={CHECK_PATH}>
+            {SITE.check}
+          </a>
+        )}
+      </div>
     </header>
   );
 }

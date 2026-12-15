@@ -4,14 +4,17 @@
 // settling a run a reload interrupted.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { ActionResult } from '@client/action-controller';
 import type { CloseFlow } from '@client/close-flow';
-import { noticesOf } from '@client/close-notices';
+import { burnNoticesOf, noticesOf, type Notice } from '@client/close-notices';
+import type { BurnController, BurnScreen } from '@client/burn-controller';
+import type { BurnFlow } from '@client/burn-flow';
+import type { CoinGeckoState } from '@core/fallback';
 import { CLOSE_SCREEN } from '@core/copy/close-screen';
 import type { Receipt } from '@core/receipt';
 
 import { loadSession } from '../connect/store';
 
+import type { BurnSheet } from '../burn/BurnSheet';
 import type { CloseSheet } from './CloseSheet';
 import type { Toast } from './Toasts';
 
@@ -22,14 +25,28 @@ export interface Closing {
   readonly receipt: Receipt | null;
 }
 
+export interface Burning {
+  readonly Sheet: typeof BurnSheet;
+  readonly burn: BurnFlow;
+  readonly flow: CloseFlow;
+  /** What the screen read and quoted when the sheet was asked for. */
+  readonly screen: BurnScreen;
+}
+
 /** What was found of a run from before a reload. */
 export interface Resumed {
   readonly explanation: string;
   readonly receipt: Receipt;
 }
 
+/**
+ * Wallets whose browser record this page has already dealt with. A run is "from before a reload" only if its record was there
+ * when the page first showed the wallet, and nothing had been run on this page: what this page runs itself, it tells itself.
+ */
+const looked = new Set<string>();
+
 /** Results already told, however often the screen is drawn anew. */
-const told = new WeakSet<ActionResult>();
+const told = new WeakSet<object>();
 let toastId = 0;
 
 /** Whether this browser holds a record of a run for this wallet: looked at without loading anything. */
@@ -59,19 +76,35 @@ export function useClosing(owner: string | null) {
   const shown = useRef<typeof CloseSheet | null>(null);
 
   const dismiss = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), []);
+  const tell = useCallback((notices: readonly Notice[]) => setToasts((all) => [...all, ...notices.map((notice) => ({ ...notice, id: ++toastId }))]), []);
+  const [burning, setBurning] = useState<Burning | null>(null);
+  const unwatchBurn = useRef<(() => void) | null>(null);
+  const watchBurn = useCallback(
+    (controller: BurnController) => {
+      unwatchBurn.current ??= controller.subscribe(({ phase, result }) => {
+        if (phase !== 'finished' || !result || told.has(result)) return;
+        told.add(result);
+        if (result.receipt) setReceipt(result.receipt);
+        tell(burnNoticesOf(result, CLOSE_SCREEN.burnedTokens));
+      });
+    },
+    [tell],
+  );
+  useEffect(() => () => unwatchBurn.current?.(), []);
 
   const watch = useCallback((flow: CloseFlow) => {
     unwatch.current ??= flow.controller.subscribe(({ phase, result }) => {
       if (phase !== 'finished' || !result || told.has(result)) return;
       told.add(result);
       if (result.receipt) setReceipt(result.receipt);
-      setToasts((all) => [...all, ...noticesOf(result, CLOSE_SCREEN.landed).map((notice) => ({ ...notice, id: ++toastId }))]);
+      tell(noticesOf(result, CLOSE_SCREEN.landed));
     });
-  }, []);
+  }, [tell]);
   useEffect(() => () => unwatch.current?.(), []);
 
   const open = useCallback(
     (kept: Receipt | null = null) => {
+      if (owner) looked.add(owner);
       setOpening(true);
       setFailed(false);
       void load()
@@ -85,14 +118,34 @@ export function useClosing(owner: string | null) {
         )
         .finally(() => setOpening(false));
     },
-    [watch],
+    [watch, owner],
+  );
+
+  const openBurn = useCallback(
+    (screen: BurnScreen, coingecko: () => CoinGeckoState) => {
+      if (owner) looked.add(owner);
+      setOpening(true);
+      setFailed(false);
+      void load()
+        .then(async ({ flow }) => {
+          const session = await loadSession();
+          const entry = await import('../burn/entry');
+          const burn = entry.startBurnFlow(session, flow, coingecko);
+          watch(flow);
+          watchBurn(burn.controller);
+          setBurning({ Sheet: entry.BurnSheet, burn, flow, screen });
+        })
+        .catch(() => setFailed(true))
+        .finally(() => setOpening(false));
+    },
+    [watch, watchBurn, owner],
   );
 
   // After a reload: what was sent is settled, nothing is sent, and what is left is said.
-  const asked = useRef<string | null>(null);
   useEffect(() => {
-    if (!owner || asked.current === owner || !hasRecord(owner)) return;
-    asked.current = owner;
+    if (!owner || looked.has(owner)) return;
+    looked.add(owner);
+    if (!hasRecord(owner)) return;
     void load()
       .then(async ({ flow }) => {
         watch(flow);
@@ -105,9 +158,9 @@ export function useClosing(owner: string | null) {
       })
       // Nothing is concluded when the network cannot be asked: the next visit asks again.
       .catch(() => {
-        asked.current = null;
+        looked.delete(owner);
       });
   }, [owner, watch]);
 
-  return { sheet, close: () => setSheet(null), open, opening, failed, toasts, dismiss, receipt, resumed };
+  return { sheet, close: () => setSheet(null), open, burning, openBurn, closeBurn: () => setBurning(null), opening, failed, toasts, dismiss, receipt, resumed };
 }

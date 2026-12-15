@@ -94,7 +94,7 @@ export const HOW_TEXT = {
     steps: [
       { title: 'Look', text: 'Paste an address or connect a wallet. Reading needs no signature.', pill: 'Read only', tone: 'plain' },
       { title: 'Compare', text: 'See listed value beside what would sell, with evidence where the two are 3% or more apart.', pill: 'Explained', tone: 'good' },
-      { title: 'Clean up', text: 'Take back deposits in empty accounts, burn what has no market, or sell one token at a time.', pill: 'Your call', tone: 'care' },
+      { title: 'Clean up', text: 'Take back deposits in empty accounts, and burn what has no market.', pill: 'Your call', tone: 'care' },
       { title: 'Keep the record', text: 'Each transaction is checked before you sign, then followed until it confirms or expires.', pill: 'Receipt', tone: 'good' },
     ],
   },
@@ -178,7 +178,7 @@ export const FOOTER_TEXT = {
   tagline: 'Net worth, less the worthless.',
   about: 'See what your Solana wallet would really sell for, take back the SOL in empty accounts, and clear out the rest safely.',
   columns: {
-    product: { heading: 'Product', check: 'Check a wallet', how: 'How it works', proof: 'Proof', faq: 'FAQ' },
+    product: { heading: 'Product', check: 'Check a wallet', how: 'How it works', proof: 'Proof', faq: 'FAQ', docs: 'Docs' },
     source: { heading: 'Source', repository: 'GitHub repository', licence: 'MIT licence' },
     data: { heading: 'Data' },
   },

@@ -13,6 +13,9 @@ export const BURN_TEXT = {
   typeMint: (characters: number | 'all') => (characters === 'all' ? 'Type its whole mint address to burn it.' : `Type the last ${characters} characters of its mint address to burn it.`),
   closeFirst: (accounts: number, sol: string, requests: number) => `First, ${some(accounts, 'empty account')} will be closed (${sol} SOL, ${some(requests, 'wallet request')}). The burns come after.`,
   fees: (most: string) => `Network fees: never more than ${most} SOL.`,
+  /** Said before the wallet opens. */
+  requests: (n: number) =>
+    `Your wallet will ask ${n === 1 ? 'once' : `${n} times`}. It asks once more if the checks lapse before you approve, or if the wallet has too little SOL for the first fee and one transaction has to go first.`,
   walletRequest: (number: number, of: number, accounts: number, sol: string, burning: boolean) =>
     `Wallet request ${number} of ${of}: ${burning ? 'burn and close' : 'close'} ${some(accounts, 'account')}, about ${sol} SOL back.`,
   nothingTicked: 'Nothing is ticked.',

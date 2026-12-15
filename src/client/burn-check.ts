@@ -45,8 +45,8 @@ export function createBurnCheck(deps: BurnCheckDeps) {
     return read;
   }
 
-  /** A verdict for each mint the wallet holds, in the order given. */
-  async function check(mints: readonly Mint[]): Promise<ReadonlyMap<Mint, GateVerdict>> {
+  /** A verdict for each mint the wallet holds, in the order given. `onVerdict` hears each as it is reached, for a screen's progress. */
+  async function check(mints: readonly Mint[], onVerdict?: (mint: Mint, verdict: GateVerdict | null) => void): Promise<ReadonlyMap<Mint, GateVerdict>> {
     const verdicts = new Map<Mint, GateVerdict>();
     const readings = await deps.market(mints);
     let wallet = await deps.wallet();
@@ -54,7 +54,10 @@ export function createBurnCheck(deps: BurnCheckDeps) {
       // Read again before it grows stale under a long list.
       if (deps.clock.now() - wallet.readAt >= MARKET_RECORD.gateFreshMs / 2) wallet = await deps.wallet();
       const held = holdingsOf(wallet.accounts).find((h) => h.mint === mint);
-      if (!held) continue;
+      if (!held) {
+        onVerdict?.(mint, null);
+        continue;
+      }
       const holding = valueHolding(held, readings.get(mint) ?? UNCHECKED);
       let quote: GateInput['quote'] = null;
       let market: GateInput['market'] = null;
@@ -69,7 +72,9 @@ export function createBurnCheck(deps: BurnCheckDeps) {
         // Nothing CoinGecko says could allow burning a program-minted token, so its pools are not read for it.
         if (quoteAllowsBurn(result, holding.marketData) && !mintedByProgram(holding)) market = await pools(mint);
       }
-      verdicts.set(mint, evaluateBurn({ holding, ownerKind: wallet.ownerKind, readAt: wallet.readAt, quote, market, nowMs: deps.clock.now() }));
+      const verdict = evaluateBurn({ holding, ownerKind: wallet.ownerKind, readAt: wallet.readAt, quote, market, nowMs: deps.clock.now() });
+      verdicts.set(mint, verdict);
+      onVerdict?.(mint, verdict);
     }
     return verdicts;
   }

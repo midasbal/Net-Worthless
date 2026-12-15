@@ -26,6 +26,8 @@ export interface CloseFlow {
   readonly executor: Executor;
   /** A run is under way, or something of it may still land. */
   unresolved(): boolean;
+  /** Another controller over the same executor (burning): while it reports a run under way or unsettled, the page is held too. */
+  hold(subscribe: (listener: () => void) => unknown, unsettled: () => boolean): void;
   /** Forgets this browser's record of what was run. Refused, and nothing forgotten, while anything is unresolved. */
   forget(owner: string): Promise<boolean>;
 }
@@ -46,22 +48,29 @@ export function createCloseFlow(deps: CloseFlowDeps): CloseFlow {
   });
   const controller = createCloseController({ ...io, rpc, executor, session: deps.session });
 
-  const unsettled = (state = controller.getState()): boolean => state.phase === 'running' || (state.result?.run?.transactions.some((t) => t.outcome === 'unresolved' || t.outcome === 'held') ?? false);
+  const closing = (state = controller.getState()): boolean => state.phase === 'running' || (state.result?.run?.transactions.some((t) => t.outcome === 'unresolved' || t.outcome === 'held') ?? false);
+  const others: (() => boolean)[] = [];
+  const unsettled = (): boolean => closing() || others.some((one) => one());
   // Leaving in the middle of a run loses what is on screen about it: the browser asks first, for as long as that is so.
   const ask = (event: Event) => event.preventDefault();
   let asking = false;
-  controller.subscribe((state) => {
-    const needed = unsettled(state);
+  const look = () => {
+    const needed = unsettled();
     if (needed === asking || !deps.page) return;
     asking = needed;
     if (needed) deps.page.addEventListener('beforeunload', ask);
     else deps.page.removeEventListener('beforeunload', ask);
-  });
+  };
+  controller.subscribe(look);
 
   return {
     controller,
     executor,
-    unresolved: () => unsettled(),
+    unresolved: unsettled,
+    hold(subscribe, one) {
+      others.push(one);
+      subscribe(look);
+    },
     async forget(owner) {
       if (unsettled() || (await executor.heldAccounts(owner)).length > 0) return false;
       if ((await executor.receipt(owner)).status === 'unknown') return false;

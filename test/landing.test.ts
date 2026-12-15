@@ -278,7 +278,10 @@ describe('the page as served, before any script', () => {
     expect(footer).not.toContain('vercel.app');
     for (const href of [REPOSITORY_URL, LICENSE_URL, ATTRIBUTION.coingecko.url.replaceAll('&', '&amp;')]) expect(footer).toContain(`href="${href}"`);
     for (const [, anchor] of footer.matchAll(/href="#([a-z-]+)"/g)) expect(html, anchor).toContain(`id="${anchor}"`);
-    expect(footer).not.toMatch(/Docs|Feedback/);
+    // The docs exist now, so the footer leads to them; there is still no feedback file to link.
+    expect(footer).toContain('href="/docs/introduction"');
+    expect(existsSync(join(root, 'src/app/docs/[slug]/page.tsx'))).toBe(true);
+    expect(footer).not.toMatch(/Feedback/);
     expect(existsSync(join(root, 'FEEDBACK.md'))).toBe(false);
     expect(read('LICENSE')).toContain('Copyright (c) 2026 Taylan Bal');
   });
@@ -373,7 +376,9 @@ describe('tokens', () => {
   });
 
   it('every text level passes AA on the grounds it sits on', () => {
-    for (const colour of ['text', 'text2', 'text3', 'accent', 'refused', 'warning']) for (const ground of ['bg', 'surface']) expect(contrast(token(colour), token(ground)), `${colour} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+    for (const colour of ['text', 'text2', 'text3', 'accent', 'refused', 'warning']) for (const ground of ['bg', 'surface', 'raised']) expect(contrast(token(colour), token(ground)), `${colour} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+    // What can be pressed or typed into is outlined at 3:1 (WCAG 1.4.11); the hairline that only divides is not held to it.
+    for (const ground of ['bg', 'surface', 'raised']) expect(contrast(token('control'), token(ground)), `control on ${ground}`).toBeGreaterThanOrEqual(3);
     for (const colour of ['text', 'text2', 'accent']) expect(contrast(token(colour), token('raised')), `${colour} on raised`).toBeGreaterThanOrEqual(4.5);
     expect(contrast(token('on-accent'), token('accent'))).toBeGreaterThanOrEqual(4.5);
     // The flat blocks that take ink: the footer and the jade card, the paper card, the footer's ink button.

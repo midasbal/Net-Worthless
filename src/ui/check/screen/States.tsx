@@ -90,7 +90,7 @@ export function Unpriced({ view }: { readonly view: WalletView }) {
   const lamports = view.reading?.solLamports ?? null;
   const words = VIEW_TEXT.states.unpriced;
   return (
-    <StateCard id="ck-unpriced" tone="calm" icon="inbox" title={words.title} line={words.line}>
+    <StateCard id="ck-unpriced" tone="calm" icon="inbox" title={words.title} line={words.line} standsIn>
       {rent && rent.accounts > 0 ? <Figure label={words.rent} lamports={rent.lamports} view={view} /> : lamports !== null && <Figure label={VIEW_TEXT.sol} lamports={lamports} view={view} />}
       <Checked view={view} />
     </StateCard>

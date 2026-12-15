@@ -14,7 +14,7 @@ const SPARSE = 45;
 /** Days this far apart are not joined by a line: nothing is drawn for what was not traded. */
 const BREAK_SECONDS = 14 * 86_400;
 
-function Chart({ series }: { readonly series: readonly DayCandle[] }) {
+export function Chart({ series }: { readonly series: readonly DayCandle[] }) {
   const first = series[0];
   const last = series.at(-1);
   if (!first || !last || series.length < 2) return <p className="ck-note">{VIEW_TEXT.record.noChart}</p>;

@@ -1,5 +1,7 @@
 // The footer: one flat block of the accent, ink on it. Only links that exist. It carries what SPEC 5 and 10 ask of every footer:
 // CoinGecko's attribution, "Powered by Jupiter" with the API's name, and the never-asks line.
+import Link from 'next/link';
+
 import { ATTRIBUTION, CHECK_PATH, LICENSE_URL, PRODUCT_NAME, REPOSITORY_URL } from '@core/constants';
 import { FOOTER_TEXT } from '@core/copy/landing';
 
@@ -29,6 +31,9 @@ export function Footer() {
             </li>
             <li>
               <a href="#faq">{product.faq}</a>
+            </li>
+            <li>
+              <Link href="/docs/introduction">{product.docs}</Link>
             </li>
           </ul>
         </nav>
