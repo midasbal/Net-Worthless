@@ -7,6 +7,8 @@ import { calendarDay, timeOfDay, VIEW_TEXT } from '@core/copy/wallet-screen';
 import type { DayCandle } from '@core/market-record';
 import { formatPriceUsd } from '@core/money';
 
+import { Attribution } from './Attribution';
+
 const WIDTH = 600;
 const HEIGHT = 140;
 /** Up to this many days, each gets its own mark. */
@@ -76,6 +78,8 @@ export function RecordPanel({ mint, record, unavailable, onOpen }: Props) {
             ))}
           </ul>
           <p className="ck-note">{VIEW_TEXT.record.readAt(timeOfDay(record.readAt))}</p>
+          {/* SPEC 7: one attribution for each market record, which is CoinGecko's own data. Nothing of Jupiter's is in it. */}
+          <Attribution coingecko jupiter={false} />
           {failed && (
             <button type="button" className="ck-small-button" onClick={() => onOpen(mint)}>
               {VIEW_TEXT.record.again}

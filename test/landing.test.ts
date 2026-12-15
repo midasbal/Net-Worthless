@@ -278,11 +278,11 @@ describe('the page as served, before any script', () => {
     expect(footer).not.toContain('vercel.app');
     for (const href of [REPOSITORY_URL, LICENSE_URL, ATTRIBUTION.coingecko.url.replaceAll('&', '&amp;')]) expect(footer).toContain(`href="${href}"`);
     for (const [, anchor] of footer.matchAll(/href="#([a-z-]+)"/g)) expect(html, anchor).toContain(`id="${anchor}"`);
-    // The docs exist now, so the footer leads to them; there is still no feedback file to link.
+    // The docs exist now, so the footer leads to them. FEEDBACK.md exists too (R6.5); the footer does not link it.
     expect(footer).toContain('href="/docs/introduction"');
     expect(existsSync(join(root, 'src/app/docs/[slug]/page.tsx'))).toBe(true);
     expect(footer).not.toMatch(/Feedback/);
-    expect(existsSync(join(root, 'FEEDBACK.md'))).toBe(false);
+    expect(existsSync(join(root, 'FEEDBACK.md'))).toBe(true);
     expect(read('LICENSE')).toContain('Copyright (c) 2026 Taylan Bal');
   });
 
