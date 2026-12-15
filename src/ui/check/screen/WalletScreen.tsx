@@ -1,22 +1,33 @@
 'use client';
 
 // One wallet on screen. This module and all it imports, the engine included, load with one import() once there is an address.
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
-import { createWalletView, IDLE_VIEW, type WalletView, type WalletViewController } from '@client/wallet-view';
+import { createWalletView, IDLE_VIEW, type ReadFailure, type WalletViewController } from '@client/wallet-view';
 import { yieldToBrowser } from '@client/yield-to-browser';
 import { shortAddress } from '@core/address';
 import { CHECK_TEXT } from '@core/copy/check';
-import { FALLBACK_TEXT } from '@core/copy/fallback';
 import { timeOfDay, VIEW_TEXT } from '@core/copy/wallet-screen';
+import { EXAMPLE_WALLETS } from '@core/constants';
+import { SHARE_TEXT } from '@core/copy/share-sheet';
+import { CLOSE_SCREEN } from '@core/copy/close-screen';
 import { formatUsd } from '@core/money';
-import { lamportsUsd } from '@core/sellable';
+import type { Receipt } from '@core/receipt';
 
 import { Mark } from '../../landing/Mark';
+import { ClosePanel } from '../close/ClosePanel';
+import { Toasts } from '../close/Toasts';
+import { useClosing } from '../close/useClosing';
+import { useWallet } from '../connect/store';
+import { StateCard, type Tone } from '../StateCard';
+import { Icon, type IconName } from '../../landing/Icon';
+import type { ShareSheet } from '../share/ShareSheet';
+import { WhoSees } from '../WhoSees';
 
-import { Attribution } from './Attribution';
-import { formatSol } from './format';
 import { Holdings } from './Holdings';
+import { Notices } from './Notices';
+import { Steps, Waiting } from './Steps';
+import { Empty, RentOnly, Unpriced } from './States';
 import { Summary } from './Summary';
 
 const createController = (): WalletViewController =>
@@ -28,50 +39,18 @@ const createController = (): WalletViewController =>
     pause: yieldToBrowser,
   });
 
-/** What is being done now, in words that are true of it. */
-function phaseLine(view: WalletView): string | null {
-  const { phase, quoted } = view;
-  if (view.refreshing) return VIEW_TEXT.phase.refreshing(quoted.done, quoted.total);
-  if (phase === 'reading' || phase === 'idle') return VIEW_TEXT.phase.reading(view.accountsRead);
-  if (phase === 'pricing') return VIEW_TEXT.phase.pricing;
-  if (phase === 'quoting') return VIEW_TEXT.phase.quoting(quoted.done, quoted.total);
-  if (phase === 'ready' && quoted.total > 0) return VIEW_TEXT.phase.ready(quoted.done, quoted.total);
-  return null;
-}
+const FAILED_LOOK: Record<ReadFailure, { readonly tone: Tone; readonly icon: IconName }> = {
+  'invalid-address': { tone: 'care', icon: 'question' },
+  'rate-limited': { tone: 'care', icon: 'clock' },
+  network: { tone: 'care', icon: 'unplug' },
+  unreadable: { tone: 'refused', icon: 'alert' },
+};
 
-/** A wallet with nothing in it: said once, calmly, with the one figure there is. */
-function Nothing({ view }: { readonly view: WalletView }) {
-  const lamports = view.reading?.solLamports ?? null;
-  const price = view.sol;
-  return (
-    <section className="ck-panel">
-      <h2>{VIEW_TEXT.empty.title}</h2>
-      <p>{VIEW_TEXT.empty.text}</p>
-      {lamports !== null && (
-        <p className="ck-panel-figure">
-          {VIEW_TEXT.sol} <b>{formatSol(lamports)} SOL</b>
-          {price && <span> {formatUsd(lamportsUsd(lamports, price.usd), 'down')}</span>}
-        </p>
-      )}
-      {price && <p className="ck-note">{VIEW_TEXT.solSource(VIEW_TEXT.priceSource[price.source], timeOfDay(price.at))}</p>}
-      {price?.source === 'coingecko' && <Attribution coingecko jupiter={false} />}
-    </section>
-  );
-}
-
-/** The shape of the screen while the chain is read: still, so that nothing moves and nothing is pretended. */
-const Waiting = () => (
-  <div className="ck-waiting" aria-hidden="true">
-    <div className="ck-headlines">
-      {[0, 1, 2, 3].map((i) => (
-        <span key={i} className="ck-still ck-still-figure" />
-      ))}
-    </div>
-    {[0, 1, 2, 3, 4].map((i) => (
-      <span key={i} className="ck-still ck-still-row" />
-    ))}
-  </div>
-);
+/** The focus to the field that checks another address. */
+const anotherAddress = () => document.getElementById('lp-address')?.focus();
+const openExample = () => {
+  window.location.hash = EXAMPLE_WALLETS[0].address;
+};
 
 export function WalletScreen({ address }: { readonly address: string }) {
   const [controller] = useState(createController);
@@ -81,77 +60,140 @@ export function WalletScreen({ address }: { readonly address: string }) {
     return () => controller.close();
   }, [controller, address]);
   const openRecord = useCallback((mint: string) => void controller.openRecord(mint), [controller]);
-  const readAgain = () => void controller.open(address);
+  const refreshQuotes = useCallback(() => void controller.refreshQuotes(), [controller]);
+  // The card and its drawing arrive when first asked for.
+  const [sharing, setSharing] = useState<{ readonly Sheet: typeof ShareSheet } | null>(null);
+  const openShare = () => void import('../share/ShareSheet').then((loaded) => setSharing({ Sheet: loaded.ShareSheet }));
+  const wallet = useWallet().session;
+  const connected = wallet?.status === 'connected' ? wallet.address : null;
+  const closing = useClosing(view.reading ? view.reading.owner : null);
+  const [shared, setShared] = useState<Receipt | null>(null);
+  const choices = useMemo(() => ({ connected, receipt: shared ?? closing.receipt }), [connected, shared, closing.receipt]);
+  const readAgain = () => {
+    // The panel with the button that was pressed goes away: the focus stays on the page.
+    document.getElementById('main')?.focus({ preventScroll: true });
+    void controller.open(address);
+  };
 
-  const { phase, reading, valuation, rows } = view;
-  const line = phaseLine(view);
-  const delegated = rows.filter((row) => row.delegated).length;
-  const failed = view.failure ? VIEW_TEXT.failed[view.failure] : null;
+  const { phase, reading, valuation, rows, quoted } = view;
+  const failure = view.failure;
   const ready = phase === 'ready';
-  const nothing = ready && rows.length === 0 && view.emptyAccounts === 0;
-  const announced = failed ? failed.title : ready && valuation?.couldSell.usd && valuation.listed.usd ? VIEW_TEXT.done(formatUsd(valuation.couldSell.usd, 'down'), formatUsd(valuation.listed.usd, 'half-up')) : '';
+  const waitingForChain = phase === 'reading' || phase === 'idle';
+  const noTokens = ready && rows.length === 0;
+  const screen = failure ? 'failed' : noTokens ? (view.emptyAccounts === 0 ? 'empty' : 'rent') : 'figures';
+  const unpriced = ready && rows.length > 0 && quoted.total === 0 && !view.coingecko.unavailable;
+  const announced = failure
+    ? VIEW_TEXT.states.failed[failure].title.join('')
+    : ready && valuation?.couldSell.usd && valuation.listed.usd
+      ? VIEW_TEXT.done(formatUsd(valuation.couldSell.usd, 'down'), formatUsd(valuation.listed.usd, 'half-up'))
+      : '';
 
   return (
     <div className="ck-view ck-arrive">
-      <h1 className="ck-title">
-        <Mark heading={VIEW_TEXT.heading} />
-      </h1>
-      <p className="ck-meta">
+      {screen === 'figures' && (
+        <h1 className="ck-title">
+          <Mark heading={VIEW_TEXT.heading} />
+        </h1>
+      )}
+      {/* A new line for each kind of screen, so that it is placed and not slid when the title above it changes. */}
+      <p key={screen} className="ck-meta">
         <span className="ck-address" title={address}>
           <span className="ck-address-long">{address}</span>
           <span className="ck-address-short">{shortAddress(address)}</span>
         </span>
-        <button type="button" className="ck-small-button" onClick={readAgain} disabled={!ready && phase !== 'failed'}>
+        {/* Not `disabled`: a button that leaves the tab order while it is focused drops the reader to the top of the page. */}
+        <button type="button" className="ck-small-button" onClick={() => (ready || phase === 'failed') && readAgain()} aria-disabled={!ready && phase !== 'failed'}>
           {VIEW_TEXT.readAgain}
         </button>
         {/* After the button, and as wide as it will be, so that its arrival moves nothing. */}
         <span className="ck-read">{reading ? VIEW_TEXT.readAt(timeOfDay(reading.readAt)) : '\u00a0'}</span>
       </p>
-      {/* SPEC 4.8, on screen before the first quote is asked. */}
-      <p className="ck-note ck-directly">{CHECK_TEXT.directly}</p>
-      {!failed && <p className="ck-phase">{line}</p>}
+      {/* SPEC 4.8, on screen before the first quote is asked. A screen with nothing to quote has the tiles below instead. */}
+      {screen === 'figures' && <p className="ck-note ck-directly">{CHECK_TEXT.directly}</p>}
 
-      {failed && (
-        <section className="ck-panel ck-panel-refused">
-          <h2>{failed.title}</h2>
-          <p>{failed.text}</p>
-          {view.failure !== 'invalid-address' && (
-            <button type="button" className="btn btn-primary" onClick={readAgain}>
-              {VIEW_TEXT.retry}
+      {failure && (
+        <StateCard
+          id="ck-failed"
+          level={1}
+          {...FAILED_LOOK[failure]}
+          title={VIEW_TEXT.states.failed[failure].title}
+          line={VIEW_TEXT.states.failed[failure].line}
+          actions={
+            <>
+              {failure !== 'invalid-address' && (
+                <button type="button" className="btn btn-primary" onClick={readAgain}>
+                  {VIEW_TEXT.retry}
+                </button>
+              )}
+              <button type="button" className="btn" onClick={anotherAddress}>
+                {VIEW_TEXT.another}
+              </button>
+            </>
+          }
+        />
+      )}
+
+      {closing.resumed && (
+        <div className="ck-banner ck-resumed">
+          <Icon name="clock" />
+          <span>
+            <b>{CLOSE_SCREEN.receipt.resumedTitle}. </b>
+            {closing.resumed.explanation}{' '}
+            <button type="button" className="ck-link" onClick={() => closing.open(closing.resumed!.receipt)}>
+              {CLOSE_SCREEN.receipt.view}
             </button>
-          )}
-        </section>
-      )}
-
-      {view.coingecko.unavailable && <p className="ck-banner">{FALLBACK_TEXT.bannerReadOnly(view.coingecko.keyEnded)}</p>}
-      {reading?.notices.map((notice) => (
-        <p key={notice} className="ck-banner">
-          {notice}
-        </p>
-      ))}
-      {delegated > 0 && <p className="ck-banner">{VIEW_TEXT.delegates(delegated)}</p>}
-      {!view.coingecko.unavailable && valuation?.health.coingecko === 'partial' && phase !== 'pricing' && <p className="ck-banner">{VIEW_TEXT.partialData}</p>}
-      {(phase === 'reading' || phase === 'idle') && <Waiting />}
-
-      {nothing ? (
-        <Nothing view={view} />
-      ) : (
-        <>
-          <Summary view={view} />
-          {ready && rows.length === 0 && <p className="ck-note">{VIEW_TEXT.noTokens}</p>}
-          <Holdings view={view} onRecord={openRecord} onRefresh={() => void controller.refreshQuotes()} />
-        </>
-      )}
-
-      {phase !== 'idle' && phase !== 'reading' && (
-        <div className="ck-said">
-          <p>{CHECK_TEXT.travels}</p>
-          <p className="ck-phone">{CHECK_TEXT.phone}</p>
+          </span>
         </div>
       )}
-      <p className="lp-sr" role="status">
-        {announced}
-      </p>
+      {screen === 'figures' && (
+        <>
+          <Steps view={view} />
+          <Notices view={view} />
+          {waitingForChain && <Waiting />}
+          {unpriced ? <Unpriced view={view} /> : <Summary view={view} onRefresh={refreshQuotes} />}
+          {!unpriced && (
+            // In its place from the start; what it opens says why when there is no card yet.
+            <p className="ck-actions">
+              <button type="button" className="ck-small-button" onClick={openShare}>
+                <Icon name="share" />
+                {SHARE_TEXT.open}
+              </button>
+            </p>
+          )}
+          {!waitingForChain && reading && valuation && <ClosePanel reading={reading} rent={valuation.rent} onReview={() => closing.open()} opening={closing.opening} />}
+          <Holdings view={view} onRecord={openRecord} onRefresh={refreshQuotes} />
+        </>
+      )}
+      {(screen === 'empty' || screen === 'rent') && <Notices view={view} />}
+      {screen === 'empty' && <Empty view={view} onExample={openExample} onAnother={anotherAddress} />}
+      {screen === 'rent' && <RentOnly view={view} onAnother={anotherAddress} />}
+      {screen === 'rent' && reading && valuation && <ClosePanel reading={reading} rent={valuation.rent} onReview={() => closing.open()} opening={closing.opening} />}
+
+      {!waitingForChain && (
+        <>
+          <WhoSees />
+          <p className="ck-said ck-phone">{CHECK_TEXT.phone}</p>
+        </>
+      )}
+      {sharing && <sharing.Sheet inputs={controller.inputs()} choices={choices} onClose={() => setSharing(null)} />}
+      {closing.sheet && reading && (
+        <closing.sheet.Sheet
+          flow={closing.sheet.flow}
+          viewed={{ address: reading.owner, ownerKind: reading.ownerKind }}
+          reading={reading}
+          rows={rows}
+          receipt={closing.sheet.receipt}
+          onClose={closing.close}
+          onDone={readAgain}
+          onShare={(receipt) => {
+            setShared(receipt);
+            closing.close();
+            openShare();
+          }}
+        />
+      )}
+      {/* A modal sheet hides what is behind it, so what a run came to is told once the sheet is put away. */}
+      <Toasts announced={closing.failed ? CLOSE_SCREEN.failedTitle : announced} toasts={closing.sheet ? [] : closing.toasts} onDismiss={closing.dismiss} />
     </div>
   );
 }

@@ -556,6 +556,39 @@ describe('check:bundle', () => {
     }
   });
 
+  // The one exception (15 Dec 2026): the seeded wallet is an example chip, so its address is there as that entry and nowhere else.
+  const SEEDED = 'HFMsAo7e8euZUpPr2bRPYj1GRwictFXoQUzQHVSZqcvX';
+  const OUTPUT = ['.next/static/chunks/a.js', '.next/server/chunks/ssr/b.js', '.next/server/chunks/b.js.map', '.next/server/app/page_client-reference-manifest.js'];
+  const where = async (text: string, file: string) => (await on(build({ 'a.js': built(['hello']) }, { [file]: text }))).findings.map((f) => f.rule);
+
+  it.each([
+    ['minified', `let c=[{id:"demo",address:"${SEEDED}",label:b.demo}];`],
+    ['as written, in a source map', JSON.stringify({ sourcesContent: [`export const EXAMPLE_WALLETS = [\n  { id: 'demo', address: '${SEEDED}', label: x },`] })],
+    ['twice in one file', `[{id:"demo",address:"${SEEDED}"}];[{id:'demo',address:'${SEEDED}'}]`],
+  ])('lets the seeded wallet in as its example entry, %s', async (_name, text) => {
+    for (const file of OUTPUT) expect(await where(text, file), file).toEqual([]);
+  });
+
+  it.each([
+    ['on its own', `const owner="${SEEDED}";`],
+    ['under another id', `{id:"test",address:"${SEEDED}"}`],
+    ['under another property', `{id:"demo",owner:"${SEEDED}"}`],
+    ['with something between the pair', `{id:"demo",label:"x",address:"${SEEDED}"}`],
+    ['with mismatched quotes', `{id:"demo',address:"${SEEDED}"}`],
+    ['with more after the address', `{id:"demo",address:"${SEEDED}x"}`],
+    ['a second time beside the entry', `[{id:"demo",address:"${SEEDED}"}];const again="${SEEDED}";`],
+    ['as a property name ending in id', `{uid:"demo",address:"${SEEDED}"}`],
+  ])('still refuses the address %s', async (_name, text) => {
+    for (const file of OUTPUT) expect(await where(text, file), file).toContain('test-only');
+  });
+
+  it('the entry sets nothing else aside: the signer, the keypair folder and the seed tool beside it still fail', async () => {
+    const entry = `{id:"demo",address:"${SEEDED}"}`;
+    for (const other of ['test-wallet-signer', 'test-wallet.json', '.keypairs', 'tools/seed', 'wallet-double']) {
+      expect(await where(`${entry};"${other}"`, '.next/static/chunks/a.js'), other).toContain('test-only');
+    }
+  });
+
   it('a server file may name the Helius origin and the key variables: it is the part that calls Helius', async () => {
     const { findings } = await on(build({ 'a.js': built(['hello']) }, { '.next/server/chunks/ssr/helius.js': 'const o = "https://mainnet.helius-rpc.com"; process.env.HELIUS_API_KEY' }));
     expect(findings).toEqual([]);

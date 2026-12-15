@@ -25,6 +25,9 @@
   .lp-under { min-height: 66px; }
 }
 
+.lp-dots { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; }
+.lp-dots circle { fill: var(--line); opacity: 0.55; }
+
 @media (prefers-reduced-motion: reduce) {
   .lp-mark-mover, .lp-mark-ink { transition: none; }
 }

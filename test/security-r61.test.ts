@@ -182,8 +182,13 @@ describe('3f: no signer, key path or test wallet in the product', () => {
     const needles = ['.keypairs', 'test-wallet.json', 'test-wallet-signer', 'createPrivateKey', 'createKeyPairSignerFromBytes', 'HFMsAo7e8euZUpPr2bRPYj1GRwictFXoQUzQHVSZqcvX', 'tools/seed'];
     // The secrets guard itself names key files and derives public halves; it is the one place that may.
     const guard = (file: string) => file.startsWith('scripts/check/'); // the guards name what they look for
-    const found = [...read('src'), ...read('scripts')].flatMap(([file, text]) => needles.filter((n) => text.includes(n) && !guard(file)).map((n) => `${file}: ${n}`));
+    // The one exception, the builder's decision of 15 Dec 2026 (check:bundle makes the same one in the build output): the seeded
+    // wallet is an example chip. In the one file that lists the examples, its entry's `id`, `address` pair is set aside, once.
+    const chip = `id: 'demo', address: 'HFMsAo7e8euZUpPr2bRPYj1GRwictFXoQUzQHVSZqcvX'`;
+    const searched = (file: string, text: string) => (file === 'src/core/constants.ts' ? text.replace(chip, '') : text);
+    const found = [...read('src'), ...read('scripts')].flatMap(([file, text]) => needles.filter((n) => searched(file, text).includes(n) && !guard(file)).map((n) => `${file}: ${n}`));
     expect(found).toEqual([]);
+    expect(read('src').filter(([, text]) => text.includes(chip)).map(([file]) => file)).toEqual(['src/core/constants.ts']);
   });
 });
 

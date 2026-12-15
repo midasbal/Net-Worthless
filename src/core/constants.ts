@@ -276,10 +276,14 @@ export const RPC_METHOD_ALLOWLIST = [
 ] as const;
 
 // SPEC 4.1: public on-chain addresses of unknown holders, from the research probes (read-only examples).
+/**
+ * The example wallets, in the order the chips show them. The first is the project's own test wallet: `check:bundle` lets its
+ * address into the build only as this `id`, `address` pair, so keep the two adjacent and on one line.
+ */
 export const EXAMPLE_WALLETS = [
-  { id: 'tidy', label: EXAMPLE_LABEL.tidy, address: 'GfE9RfiszsSiXiryNM4JsuncczLoCGHqCFod2gK1kwCk' },
-  { id: 'airdrop-heavy', label: EXAMPLE_LABEL.airdropHeavy, address: 'PEwvWiXaDwAN5yDJ18AYn8y892U1KkdqRSwE1UfJzqi' },
-  { id: 'spam-heavy', label: EXAMPLE_LABEL.spamHeavy, address: '4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW' },
+  { id: 'demo', address: 'HFMsAo7e8euZUpPr2bRPYj1GRwictFXoQUzQHVSZqcvX', label: EXAMPLE_LABEL.demo },
+  { id: 'spam-heavy', address: '4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW', label: EXAMPLE_LABEL.spamHeavy },
+  { id: 'airdrop-heavy', address: 'PEwvWiXaDwAN5yDJ18AYn8y892U1KkdqRSwE1UfJzqi', label: EXAMPLE_LABEL.airdropHeavy },
 ] as const;
 
 // SPEC 8.1. Applied by the copy guard to product copy only; token names are user data and are never checked.

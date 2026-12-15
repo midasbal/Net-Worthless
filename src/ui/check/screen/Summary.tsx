@@ -6,7 +6,8 @@ import { timeOfDay, VIEW_TEXT } from '@core/copy/wallet-screen';
 import { add, formatUsd, parseDecimal, ZERO } from '@core/money';
 import { lamportsUsd } from '@core/sellable';
 
-import { Attribution } from './Attribution';
+import { Icon, type IconName } from '../../landing/Icon';
+
 import { formatSol } from './format';
 
 /** An empty line that holds its place until its figure arrives. */
@@ -20,9 +21,11 @@ interface FigureProps {
   readonly tone?: 'real' | 'plain';
   readonly struck?: boolean;
   readonly notes: readonly (string | null)[];
+  /** A source that is not answering, said inside the figure's own tile, so that nothing moves to make room for it. */
+  readonly state?: { readonly icon: IconName; readonly text: string; readonly action?: { readonly label: string; readonly run: () => void } } | undefined;
 }
 
-function Figure({ label, value, tone = 'plain', struck = false, notes }: FigureProps) {
+function Figure({ label, value, tone = 'plain', struck = false, notes, state }: FigureProps) {
   return (
     <div className={`ck-headline ck-headline-${tone}`}>
       <dt>{label}</dt>
@@ -36,6 +39,22 @@ function Figure({ label, value, tone = 'plain', struck = false, notes }: FigureP
           <b>{value}</b>
         )}
         {notes.map((note) => note !== null && <small key={note}>{note}</small>)}
+        {state && (
+          <span className="ck-headline-state">
+            <Icon name={state.icon} />
+            <span>
+              {state.text}
+              {state.action && (
+                <>
+                  {' '}
+                  <button type="button" className="ck-link" onClick={state.action.run}>
+                    {state.action.label}
+                  </button>
+                </>
+              )}
+            </span>
+          </span>
+        )}
       </dd>
     </div>
   );
@@ -48,8 +67,8 @@ const Line = ({ label, value }: { readonly label: string; readonly value: string
   </div>
 );
 
-export function Summary({ view }: { readonly view: WalletView }) {
-  const { valuation, reading, quoted, phase } = view;
+export function Summary({ view, onRefresh }: { readonly view: WalletView; readonly onRefresh: () => void }) {
+  const { valuation, reading, phase } = view;
   if (!valuation || !reading) return null;
   const { listed, couldSell, cannotSell, gap, rent, notCounted, oldPrices, smallerSales } = valuation;
   const fallback = view.coingecko.unavailable;
@@ -84,22 +103,35 @@ export function Summary({ view }: { readonly view: WalletView }) {
   };
 
   return (
-    <section className="ck-summary">
+    <section className="ck-summary" aria-labelledby="ck-totals-h">
+      <h2 className="lp-sr" id="ck-totals-h">
+        {VIEW_TEXT.totals}
+      </h2>
       <dl className="ck-headlines">
-        <Figure
-          label={VIEW_TEXT.listed}
-          value={phase === 'pricing' && view.pricedAt === null ? VIEW_TEXT.checking : money(listed.usd, 'half-up')}
-          struck={gapIsReal}
-          notes={[listed.why, view.pricedAt !== null && listed.usd ? VIEW_TEXT.listedSource(timeOfDay(view.pricedAt)) : null]}
-        />
+        {fallback ? (
+          <Figure
+            label={VIEW_TEXT.atJupiter}
+            value={jupiter ? formatUsd(jupiter.usd, 'half-up') : pending ? VIEW_TEXT.checking : VIEW_TEXT.none}
+            state={{ icon: 'unplug', text: VIEW_TEXT.states.coingeckoPaused }}
+            notes={[jupiter ? jupiter.text : null]}
+          />
+        ) : (
+          <Figure
+            label={VIEW_TEXT.listed}
+            value={phase === 'pricing' && view.pricedAt === null ? VIEW_TEXT.checking : money(listed.usd, 'half-up')}
+            struck={gapIsReal}
+            notes={[listed.why, view.pricedAt !== null && listed.usd ? VIEW_TEXT.listedSource(timeOfDay(view.pricedAt)) : null]}
+          />
+        )}
         <Figure
           label={VIEW_TEXT.couldSell}
           tone="real"
           value={pending && couldSell.count === 0 ? VIEW_TEXT.checking : money(couldSell.usd, 'down')}
+          state={!pending && !view.refreshing && unanswered > 0 ? { icon: 'unplug', text: couldSell.count === 0 ? VIEW_TEXT.states.jupiterDown : VIEW_TEXT.incomplete(unanswered), action: { label: VIEW_TEXT.askAgain, run: onRefresh } } : undefined}
           notes={[
-            couldSell.why,
+            unanswered > 0 && !pending ? null : couldSell.why,
             between ? VIEW_TEXT.quotesSource(timeOfDay(between[0]), timeOfDay(between[1])) : null,
-            between ? (pending ? VIEW_TEXT.soFar : unanswered > 0 ? VIEW_TEXT.incomplete(unanswered) : VIEW_TEXT.allIn) : null,
+            between ? (pending ? VIEW_TEXT.soFar : unanswered > 0 ? null : VIEW_TEXT.allIn) : null,
           ]}
         />
         <Figure
@@ -118,11 +150,7 @@ export function Summary({ view }: { readonly view: WalletView }) {
         />
       </dl>
 
-      <svg className="ck-progress" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true" data-on={(phase === 'quoting' || view.refreshing) && quoted.total > 0 ? '' : undefined}>
-        <rect width={quoted.total > 0 ? (quoted.done / quoted.total) * 100 : 0} height="1" />
-      </svg>
-
-      <p className="ck-verdict">{jupiter ? jupiter.text : verdict()}</p>
+      <p className="ck-verdict">{fallback ? '' : verdict()}</p>
 
       <dl className="ck-lines">
         {!fallback && (
@@ -136,7 +164,6 @@ export function Summary({ view }: { readonly view: WalletView }) {
         <Line label={VIEW_TEXT.lines.notCounted} value={notes.length > 0 ? notes.join(' · ') : VIEW_TEXT.nothing} />
       </dl>
       {valuation.solCheck && <p className="ck-note ck-care">{valuation.solCheck.text}</p>}
-      {view.rows.length === 0 && <Attribution coingecko={!fallback} jupiter={false} />}
     </section>
   );
 }

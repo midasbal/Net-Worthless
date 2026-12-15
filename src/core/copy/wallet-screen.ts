@@ -7,12 +7,18 @@ export const VIEW_TEXT = {
   phase: {
     reading: (accounts: number) => (accounts === 0 ? 'Reading token accounts' : `Reading token accounts: ${accounts} so far`),
     pricing: 'Asking CoinGecko for listed prices',
+    read: (accounts: number) => `${accounts} token ${accounts === 1 ? 'account' : 'accounts'} read`,
+    prices: 'CoinGecko prices',
+    priced: 'CoinGecko asked',
+    quotes: 'Jupiter quotes',
+    noQuotes: 'Nothing to quote',
     quoting: (done: number, total: number) => `Asking Jupiter: ${done} of ${total} quoted`,
     refreshing: (done: number, total: number) => `Asking again: ${done} of ${total} quoted`,
     ready: (done: number, total: number) => `${done} of ${total} quoted`,
   },
   waiting: "Jupiter's limit for requests without a key is reached for now, so the rest wait their turn. The largest holdings were asked first.",
 
+  totals: 'Totals',
   listed: 'CoinGecko lists',
   couldSell: 'You could sell about',
   gap: 'The gap',
@@ -60,7 +66,7 @@ export const VIEW_TEXT = {
     `${n} ${n === 1 ? 'holding has' : 'holdings have'} an approval that lets another address move tokens out of this wallet. Open ${n === 1 ? 'it' : 'them'} below to see which.`,
   partialData: "Some of CoinGecko's data could not be read, so listed figures are not complete.",
   jupiterErrors: (n: number) => `Jupiter did not answer for ${n} ${n === 1 ? 'holding' : 'holdings'}. Their figures are not known.`,
-  askAgain: 'Ask for quotes again',
+  askAgain: 'Ask again',
   refresh: 'Refresh quotes',
   quotesMove: "Quotes move. These are what Jupiter answered at the times shown.",
 
@@ -115,14 +121,31 @@ export const VIEW_TEXT = {
     readAt: (time: string) => `Record read ${time}`,
   },
 
-  empty: { title: 'Nothing to take back here', text: 'This wallet holds no tokens and has no empty accounts to close.' },
-  noTokens: 'This wallet holds no tokens.',
-  failed: {
-    'invalid-address': { title: 'That is not a Solana address', text: 'Nothing was read. Paste the address again.' },
-    'rate-limited': { title: 'Too many requests just now', text: 'The wallet was not read. Wait a minute, then try again.' },
-    network: { title: 'The connection failed', text: 'The wallet was not read and nothing changed. Check your connection, then try again.' },
-    unreadable: { title: "Couldn't read this wallet", text: 'The RPC provider did not give a usable answer, so no figure is shown. Nothing changed. Try again.' },
+  states: {
+    empty: { title: ['Nothing to ', 'take back', ''], line: 'No tokens and no empty accounts. This wallet travels light.' },
+    rentOnly: {
+      title: ['Only ', 'rent', ' left here'],
+      line: (n: number) => `No tokens, and ${n} empty ${n === 1 ? 'account' : 'accounts'} still holding a deposit.`,
+      figure: 'Rent in those accounts',
+    },
+    unpriced: {
+      title: 'Nothing here was worth a quote',
+      line: 'Jupiter is not asked about tokens under $0.05, tokens CoinGecko does not list, or collectibles.',
+      rent: 'Rent in empty accounts',
+    },
+    checked: (time: string) => `Checked ${time}: every token account under both token programs.`,
+    failed: {
+      'invalid-address': { title: ['That is not an ', 'address', ''], line: 'Nothing was read. Paste the address again.' },
+      'rate-limited': { title: ['Too many requests ', 'just now', ''], line: 'The wallet was not read. Give it a minute, then try again.' },
+      network: { title: ['The connection ', 'failed', ''], line: 'The wallet was not read and nothing changed. Check your connection, then try again.' },
+      unreadable: { title: ["Couldn't read this ", 'wallet', ''], line: 'The RPC provider did not give a usable answer, so no figure is shown. Nothing changed.' },
+    },
+    jupiterDown: 'Jupiter is not answering',
+    coingeckoPaused: 'CoinGecko is paused',
   },
+  atJupiter: "At Jupiter's prices",
+  example: 'Open an example wallet',
+  another: 'Check another address',
   retry: 'Try again',
   done: (sell: string, listed: string) => `Finished. You could sell about ${sell}; CoinGecko lists ${listed}.`,
 } as const;

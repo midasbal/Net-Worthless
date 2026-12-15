@@ -11,17 +11,20 @@ import { judgeAddress } from '../landing/address-input';
 import { AddressForm } from '../landing/AddressForm';
 import { Mark } from '../landing/Mark';
 
+import { StateCard } from './StateCard';
+import { WhoSees } from './WhoSees';
+
 import './check.css';
 
 type Refusal = 'invalid' | 'phrase' | 'secret';
 type Route = { readonly kind: 'front'; readonly refused?: Refusal } | { readonly kind: 'wallet'; readonly address: string };
 
-/** The one that shows the most comes first. */
-const EXAMPLES = [
-  { id: 'spam-heavy', words: CHECK_TEXT.example.spamHeavy },
-  { id: 'airdrop-heavy', words: CHECK_TEXT.example.airdropHeavy },
-  { id: 'tidy', words: CHECK_TEXT.example.tidy },
-] as const;
+/** What each example's chip says, by its id. */
+const EXAMPLE_WORDS = {
+  demo: CHECK_TEXT.example.demo,
+  'spam-heavy': CHECK_TEXT.example.spamHeavy,
+  'airdrop-heavy': CHECK_TEXT.example.airdropHeavy,
+} as const;
 
 const decoded = (text: string): string => {
   try {
@@ -31,11 +34,15 @@ const decoded = (text: string): string => {
   }
 };
 
-/** The screen the page's address asks for. Anything that is not an address is taken out of the address at once: it may be a secret. */
-function useRoute(): Route | null {
+/**
+ * The screen the page's address asks for. Anything that is not an address is taken out of the address at once: it may be a secret.
+ * The second value shows the warning screen for a secret pasted into the front page's own field.
+ */
+function useRoute(): readonly [Route | null, (route: Route) => void] {
   const [route, setRoute] = useState<Route | null>(null);
   useEffect(() => {
     let shown = '';
+    let arrived = false;
     const read = () => {
       const fragment = window.location.hash.slice(1);
       // The skip link's own fragment: the screen stays, and the address goes back where it was.
@@ -55,18 +62,21 @@ function useRoute(): Route | null {
         setRoute(verdict.kind === 'empty' ? { kind: 'front' } : { kind: 'front', refused: verdict.kind });
       }
       window.scrollTo(0, 0);
+      // Not on the first read: a page that has just opened keeps the focus where a browser puts it.
+      if (arrived) document.getElementById('main')?.focus({ preventScroll: true });
+      arrived = true;
     };
     queueMicrotask(read);
     window.addEventListener('hashchange', read);
     return () => window.removeEventListener('hashchange', read);
   }, []);
-  return route;
+  return [route, setRoute];
 }
 
 type Screen = ComponentType<{ readonly address: string }>;
 
 export function CheckApp() {
-  const route = useRoute();
+  const [route, setRoute] = useRoute();
   const [view, setView] = useState<Screen | 'failed' | null>(null);
   const wanted = route?.kind === 'wallet';
 
@@ -89,37 +99,52 @@ export function CheckApp() {
   }
 
   if (route.kind === 'front') {
+    const refused = route.refused;
+    const said = refused ? CHECK_TEXT.refused[refused] : null;
     return (
       <div className="ck ck-front">
-        <h1 className="ck-title">
-          <Mark heading={CHECK_TEXT.heading} />
-        </h1>
-        <p className="ck-lead">{CHECK_TEXT.lead}</p>
-        <AddressForm key={route.refused ?? 'empty'} {...(route.refused ? { refused: route.refused } : {})} />
+        {said ? (
+          <StateCard key={refused} id="ck-refused" level={1} tone={refused === 'invalid' ? 'care' : 'refused'} icon={refused === 'invalid' ? 'question' : 'lock'} title={said.title} line={said.line}>
+            {said.after && <p className="st-after">{said.after}</p>}
+          </StateCard>
+        ) : (
+          <>
+            <h1 className="ck-title">
+              <Mark heading={CHECK_TEXT.heading} />
+            </h1>
+            <p className="ck-lead">{CHECK_TEXT.lead}</p>
+          </>
+        )}
+        <AddressForm
+          key={refused ?? 'empty'}
+          onSecret={(kind) => {
+            setRoute({ kind: 'front', refused: kind });
+            // The form is drawn anew under the warning: the focus stays on the page.
+            document.getElementById('main')?.focus({ preventScroll: true });
+            window.scrollTo(0, 0);
+          }}
+        />
         <section className="ck-examples" aria-labelledby="ck-examples-h">
           <h2 id="ck-examples-h">{CHECK_TEXT.examples}</h2>
           <ul>
-            {EXAMPLES.map(({ id, words }) => (
+            {EXAMPLE_WALLETS.map(({ id, address }) => (
               <li key={id}>
                 <button
                   type="button"
                   className="ck-chip"
                   onClick={() => {
-                    window.location.hash = EXAMPLE_WALLETS.find((w) => w.id === id)?.address ?? '';
+                    window.location.hash = address;
                   }}
                 >
-                  <b>{words.title}</b>
-                  <span>{words.shows}</span>
+                  <b>{EXAMPLE_WORDS[id].title}</b>
+                  <span>{EXAMPLE_WORDS[id].shows}</span>
                 </button>
               </li>
             ))}
           </ul>
         </section>
-        <div className="ck-said">
-          <p>{CHECK_TEXT.directly}</p>
-          <p>{CHECK_TEXT.travels}</p>
-          <p className="ck-phone">{CHECK_TEXT.phone}</p>
-        </div>
+        <WhoSees />
+        <p className="ck-said ck-phone">{CHECK_TEXT.phone}</p>
       </div>
     );
   }
@@ -133,12 +158,22 @@ export function CheckApp() {
       {Screen ? (
         <Screen key={route.address} address={route.address} />
       ) : (
-        <div className="ck-state" role="status">
-          <p>{view === 'failed' ? CHECK_TEXT.loadFailed : CHECK_TEXT.loading}</p>
-          {view === 'failed' && (
-            <button type="button" className="btn" onClick={() => window.location.reload()}>
-              {CHECK_TEXT.retry}
-            </button>
+        <div role="status">
+          {view === 'failed' ? (
+            <StateCard
+              id="ck-unloaded"
+              tone="care"
+              icon="unplug"
+              title={CHECK_TEXT.loadFailedTitle}
+              line={CHECK_TEXT.loadFailed}
+              actions={
+                <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
+                  {CHECK_TEXT.retry}
+                </button>
+              }
+            />
+          ) : (
+            <p className="ck-opening">{CHECK_TEXT.loading}</p>
           )}
         </div>
       )}

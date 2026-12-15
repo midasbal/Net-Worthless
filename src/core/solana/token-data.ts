@@ -9,9 +9,11 @@ import { PROGRAM_IDS } from '../constants';
 import { fromDoubleExact, type Decimal } from '../money';
 
 // Built once: constructing them (the extension union above all) costs far more than decoding an account with them.
-const tokenDecoder = getTokenDecoder();
-const mintDecoder = getMintDecoder();
-const extensionDecoder = getExtensionDecoder();
+// Marked pure: they only build decoders, and without the mark a bundle that takes anything from this folder keeps them, and
+// with them everything this module imports (big.js a second time, in the wallet's own chunk).
+const tokenDecoder = /* @__PURE__ */ getTokenDecoder();
+const mintDecoder = /* @__PURE__ */ getMintDecoder();
+const extensionDecoder = /* @__PURE__ */ getExtensionDecoder();
 import type { TokenProgramName } from './types';
 
 const BASE_TOKEN_BYTES = 165;

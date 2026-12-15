@@ -16,7 +16,7 @@ import type { InfoReading, RiskFacts } from '@core/token-info';
 import { safeImageUrl, sanitizeTokenName, sanitizeTokenSymbol, type UntrustedText } from '@core/untrusted-text';
 
 import { createLookup, createRpcCall, ReadError, type RpcCall } from './account-reader';
-import { withRetries } from './simulation-gate';
+import { withRetries } from './retries';
 
 const decimal = z.nullable(z.string());
 const pool = z.object({ address: z.string(), name: z.string(), createdAt: z.nullable(z.string()), reserveUsd: decimal, volume24hUsd: decimal, otherSide: z.optional(z.enum(['money', 'token', 'unknown'])), money: z.optional(z.nullable(z.object({ asset: z.enum(['SOL', 'USDC', 'USDT']), usd: z.string() }))) });

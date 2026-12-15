@@ -2,6 +2,7 @@
   "name": "net-worthless",
   "version": "0.0.0",
   "private": true,
+  "sideEffects": ["*.css"],
   "license": "MIT",
   "packageManager": "pnpm@12.25.1",
   "engines": {

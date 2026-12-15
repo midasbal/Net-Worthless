@@ -75,10 +75,11 @@ describe('constants', () => {
     expect(BREAKER.consecutiveFailures).toBe(3);
     expect(BREAKER.windowMs).toBe(60_000);
     expect(ATTRIBUTION.coingecko).toEqual({ text: 'Powered by Coingecko API', url: 'https://www.coingecko.com/en/api/?utm_source=networthless&utm_medium=referral' });
+    // The test wallet first; the recorded "tidy" wallet is no longer offered (one of its tokens is named with a slur).
     expect(EXAMPLE_WALLETS.map((w) => w.address)).toEqual([
-      'GfE9RfiszsSiXiryNM4JsuncczLoCGHqCFod2gK1kwCk',
-      'PEwvWiXaDwAN5yDJ18AYn8y892U1KkdqRSwE1UfJzqi',
+      'HFMsAo7e8euZUpPr2bRPYj1GRwictFXoQUzQHVSZqcvX',
       '4mAeCBbUuRotXviibCCUQb6suij7fWoVv7sZvwvyG5XW',
+      'PEwvWiXaDwAN5yDJ18AYn8y892U1KkdqRSwE1UfJzqi',
     ]);
   });
 

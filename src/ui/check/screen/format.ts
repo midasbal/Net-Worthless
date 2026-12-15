@@ -6,5 +6,5 @@ const ONE = fromInteger(1n);
 export const tokenAmount = (value: Decimal): string => (lt(value, ONE) ? formatPriceUsd(value).slice(1) : formatDecimal(value, { places: 2, rounding: 'down', trim: true }));
 
 const SOL_DECIMALS = 9;
-/** Lamports as SOL, rounded down: what can be had is never rounded up. */
-export const formatSol = (lamports: bigint): string => formatDecimal(fromBaseUnits(lamports, SOL_DECIMALS), { places: 4, rounding: 'down', trim: true });
+/** Lamports as SOL, rounded down: what can be had is never rounded up. A fee takes more places than four to be seen. */
+export const formatSol = (lamports: bigint, places = 4): string => formatDecimal(fromBaseUnits(lamports, SOL_DECIMALS), { places, rounding: 'down', trim: true });

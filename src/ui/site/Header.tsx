@@ -1,12 +1,14 @@
 // TEMPORARY: the builder will give the header's design. Until then: the wordmark, and the way to the app.
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import { CHECK_PATH } from '@core/constants';
 import { SITE } from '@core/copy/site';
 
 import { Wordmark } from './Wordmark';
 
-export function Header() {
+/** `action`: what stands at the header's end; by default, the way to the app. */
+export function Header({ action }: { readonly action?: ReactNode } = {}) {
   return (
     <header className="site-header">
       <a className="skip" href="#main">
@@ -15,9 +17,11 @@ export function Header() {
       <Link className="wm-link" href="/">
         <Wordmark />
       </Link>
-      <a className="btn" href={CHECK_PATH}>
-        {SITE.check}
-      </a>
+      {action ?? (
+        <a className="btn" href={CHECK_PATH}>
+          {SITE.check}
+        </a>
+      )}
     </header>
   );
 }

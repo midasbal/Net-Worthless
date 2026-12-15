@@ -7,7 +7,7 @@ export const SUBTITLE = 'See what your Solana wallet can really sell today, then
 export const NEVER_ASKS = 'This app never asks for a seed phrase or a private key.';
 
 export const EXAMPLE_LABEL = {
-  tidy: 'Example: tidy wallet',
+  demo: "Example: the project's test wallet",
   airdropHeavy: 'Example: airdrop-heavy wallet',
   spamHeavy: 'Example: spam-heavy wallet',
 } as const;

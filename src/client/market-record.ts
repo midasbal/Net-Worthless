@@ -11,7 +11,7 @@ import { marketFacts, pagingStep, poolsToCheck, type DayCandle, type MarketFacts
 import { sum, tryParseDecimal, type Decimal } from '@core/money';
 
 import { createLookup, ReadError, type RpcCall } from './account-reader';
-import { withRetries } from './simulation-gate';
+import { withRetries } from './retries';
 
 /** CoinGecko returns twenty pools a page: a full page means there may be more. */
 const POOL_PAGE = 20;

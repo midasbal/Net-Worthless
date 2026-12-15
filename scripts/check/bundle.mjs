@@ -44,6 +44,13 @@ export const TEST_ONLY = [
   { rule: 'build-path', text: '/root/long-tail', message: 'the build machine\'s absolute path' },
 ];
 
+// The one exception, the builder's decision of 15 Dec 2026: the seeded wallet is offered as an example wallet, so its address is
+// in the build as that entry's `id`, `address` pair. Exactly that pair, in either quote style, is set aside before the address is
+// looked for. The address anywhere else, and every other needle, still fails.
+const SEEDED_WALLET = 'HFMsAo7e8euZUpPr2bRPYj1GRwictFXoQUzQHVSZqcvX';
+const SEEDED_CHIP = new RegExp(`\\bid: ?(["'])demo\\1, ?address: ?(["'])${SEEDED_WALLET}\\2`, 'g');
+const searched = (text, needle) => (needle === SEEDED_WALLET ? text.replace(SEEDED_CHIP, '') : text);
+
 const walkFiles = (dir) =>
   readdirSync(dir)
     .sort()
@@ -123,7 +130,7 @@ export async function check(root, options = {}) {
       if (!/\.(?:js|mjs|cjs|css|json|html|txt|map|rsc|nft\.json)$/.test(file)) continue;
       const text = readFileSync(file, 'utf8');
       const rel = posix.join('.next', ...file.slice(next.length + 1).split(/[\\/]/));
-      for (const { rule, text: needle, message } of TEST_ONLY) if (text.includes(needle)) findings.push(finding(GUARD, rule, rel, message));
+      for (const { rule, text: needle, message } of TEST_ONLY) if (searched(text, needle).includes(needle)) findings.push(finding(GUARD, rule, rel, message));
     }
   }
   if (bigJsCopies > 1) findings.push(finding(GUARD, 'big-js', '.next/static', `big.js is in ${bigJsCopies} client files: it must be one copy, through core/money (R0.4)`));

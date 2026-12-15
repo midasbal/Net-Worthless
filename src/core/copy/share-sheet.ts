@@ -1,0 +1,35 @@
+// The words around the share card: the sheet that shows it. What the card itself says is in `share-card` (the builder's wording).
+export const SHARE_TEXT = {
+  open: 'Make a share card',
+  title: 'Share card',
+  close: 'Close',
+  preview: (lines: string) => `The card, as an image. It says: ${lines}`,
+  drawing: 'Drawing the card',
+  drawFailed: 'The card could not be drawn in this browser.',
+  address: 'Show my wallet address on the card',
+  addressLater: 'The card carries no address. It can be added only to your own wallet, once it is connected.',
+  download: 'Download PNG',
+  share: 'Share',
+  copy: 'Copy text for X',
+  copied: 'Text copied. Attach the downloaded image to your post.',
+  copyFailed: 'Your browser did not allow copying. Select the text below and copy it.',
+  shareFailed: 'Sharing did not finish. You can download the image instead.',
+  nothingSent: 'The card is drawn in your browser. Nothing is uploaded or sent anywhere.',
+  none: {
+    'not-read': { title: 'No card yet', line: 'The wallet is still being read.' },
+    'still-quoting': { title: 'Not yet: quotes are still arriving', line: 'A card shows finished figures only. Open it again when every quote is in.' },
+    incomplete: { title: 'No card from incomplete figures', line: 'Some figures on this screen are not whole, so a card would say more than is known. Ask for quotes again, or read the wallet again.' },
+    'coingecko-paused': { title: 'No card while CoinGecko is paused', line: "The card's figures and words are CoinGecko's, and they cannot be read just now." },
+    'no-sol-price': { title: 'No card without a SOL price', line: 'The dollar figures of a sale need it. Read the wallet again.' },
+    'nothing-to-say': { title: 'Nothing for a card to say', line: 'This wallet has nothing CoinGecko lists and Jupiter was asked about.' },
+    'wording-missing': { title: 'No card for this wallet', line: 'One of its sentences could not be written in full.' },
+  },
+  times: {
+    prices: (time: string) => `CoinGecko prices ${time}`,
+    quotes: (from: string, to: string) => (from === to ? `Jupiter quotes ${from}` : `Jupiter quotes ${from} to ${to}`),
+    day: (date: string) => `${date}, times UTC`,
+  },
+  wordmark: ['Net Worth', 'less'],
+  /** The post's text: the card's sentence, then where it comes from. */
+  post: (headline: string, address: string, coingecko: string | null, jupiter: string) => [headline, address, ...(coingecko === null ? [] : [coingecko]), jupiter].filter((line) => line !== '').join('\n'),
+} as const;

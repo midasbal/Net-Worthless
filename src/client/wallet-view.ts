@@ -25,7 +25,7 @@ import { createJupiterOrderClient, type JupiterOrderClient } from './jupiter-ord
 import { createJupiterPriceClient } from './jupiter-price';
 import { createMarketRecords, type MarketRecord } from './market-record';
 import { createQuoteScheduler } from './quote-scheduler';
-import { withRetries } from './simulation-gate';
+import { withRetries } from './retries';
 
 /** `ready`: every quote that will be asked has been answered. */
 export type ViewPhase = 'idle' | 'reading' | 'pricing' | 'quoting' | 'ready' | 'failed';
@@ -143,6 +143,19 @@ const failureOf = (error: unknown): ReadFailure => {
   if (error.code === 'network') return 'network';
   return error.apiCode === 'rate_limited' ? 'rate-limited' : 'unreadable';
 };
+
+/** What the screen's figures are computed from, for what must show the same figures elsewhere: the share card. */
+export interface ViewInputs {
+  readonly owner: string;
+  readonly reading: WalletReading;
+  readonly readings: ReadonlyMap<string, MarketReading>;
+  readonly quotes: ReadonlyMap<string, QuoteResult>;
+  readonly solUsd: Decimal | null;
+  readonly solPriceSource: 'coingecko' | 'jupiter';
+  readonly coingeckoUnavailable: boolean;
+  readonly pricedAt: number | null;
+  readonly nowMs: number;
+}
 
 export function createWalletView(deps: WalletViewDeps) {
   const every = deps.publishEveryMs ?? 300;
@@ -432,6 +445,24 @@ export function createWalletView(deps: WalletViewDeps) {
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       return () => void listeners.delete(listener);
+    },
+    /** Null until the wallet has been read. */
+    inputs(): ViewInputs | null {
+      const one = run;
+      if (!one || !one.reading || one.phase === 'reading') return null;
+      const coingecko = enrichment.status.state();
+      const rate = solRate(coingecko, { coingeckoSimple: one.sol?.usd ?? null, jupiter: one.jupiter?.sol ?? null });
+      return {
+        owner: one.address,
+        reading: one.reading,
+        readings: shownReadings(one.readings, coingecko),
+        quotes: one.quotes,
+        solUsd: rate?.usd ?? null,
+        solPriceSource: rate?.source ?? 'coingecko',
+        coingeckoUnavailable: coingecko.unavailable,
+        pricedAt: coingecko.unavailable ? null : one.pricedAt,
+        nowMs: deps.clock.now(),
+      };
     },
     open,
     refreshQuotes,

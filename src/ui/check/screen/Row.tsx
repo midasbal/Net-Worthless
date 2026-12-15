@@ -167,7 +167,17 @@ export const Row = memo(function Row({ row, open, record, jupiterPrice, unavaila
   const linked = new Set(evidence.line.flatMap((f) => (f.link ? [f.link.kind] : [])));
   const poolTarget = { kind: 'pool', target: pool ?? '' };
   return (
-    <li className="ck-row" data-open={open ? '' : undefined}>
+    <li
+      className="ck-row"
+      data-open={open ? '' : undefined}
+      onKeyDown={(event) => {
+        // Escape closes the drawer and gives the focus back to the row that opened it.
+        if (event.key !== 'Escape' || !open) return;
+        event.stopPropagation();
+        onToggle(holding.mint);
+        event.currentTarget.querySelector<HTMLButtonElement>('.ck-row-top')?.focus();
+      }}
+    >
       <button type="button" className="ck-row-top" aria-expanded={open} aria-controls={drawer} onClick={() => onToggle(holding.mint)}>
         <Logo url={holding.reading.marketData === 'read' ? holding.reading.token.imageUrl : null} name={symbol ?? name} />
         <span className="ck-name">

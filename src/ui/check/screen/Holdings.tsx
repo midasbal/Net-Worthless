@@ -1,6 +1,6 @@
 // Every holding, ordered by the size of its gap, a page at a time so that a wallet of hundreds stays quick. While quotes are
 // arriving the order is by listed value, so that rows do not move under the reader.
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import type { ViewRow, WalletView } from '@client/wallet-view';
 import { VIEW_TEXT } from '@core/copy/wallet-screen';
@@ -52,6 +52,8 @@ interface Props {
 
 export function Holdings({ view, onRecord, onRefresh }: Props) {
   const [filter, setFilter] = useState<Filter>('all');
+  const refresh = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const [chosen, setOrder] = useState<Order>('gap');
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
@@ -68,7 +70,6 @@ export function Holdings({ view, onRecord, onRefresh }: Props) {
   const rows = useMemo(() => [...(filter === 'all' ? view.rows : view.rows.filter((r) => r.holding.status === FILTERS[filter]))].sort(ORDERS[order]), [view.rows, filter, order]);
   if (view.rows.length === 0) return null;
   const fallback = view.coingecko.unavailable;
-  const errors = settled && !view.refreshing ? (view.valuation?.notCounted.errors.count ?? 0) : 0;
   const page = rows.slice(0, shown);
   return (
     <section className="ck-holdings" aria-labelledby="ck-holdings-h">
@@ -84,7 +85,7 @@ export function Holdings({ view, onRecord, onRefresh }: Props) {
             ))}
           </select>
         </label>
-        <button type="button" className="ck-small-button" onClick={onRefresh} disabled={!settled || view.refreshing}>
+        <button ref={refresh} type="button" className="ck-small-button" onClick={() => settled && !view.refreshing && onRefresh()} aria-disabled={!settled || view.refreshing}>
           {VIEW_TEXT.refresh}
         </button>
       </div>
@@ -107,22 +108,7 @@ export function Holdings({ view, onRecord, onRefresh }: Props) {
             </button>
           ))}
       </div>
-      <p className="ck-note ck-list-note" data-care={errors > 0 ? '' : undefined}>
-        {errors > 0 ? (
-          <>
-            {VIEW_TEXT.jupiterErrors(errors)}{' '}
-            <button type="button" className="ck-small-button" onClick={onRefresh}>
-              {VIEW_TEXT.askAgain}
-            </button>
-          </>
-        ) : view.waiting ? (
-          VIEW_TEXT.waiting
-        ) : !settled && chosen === 'gap' ? (
-          VIEW_TEXT.sortWaits
-        ) : (
-          VIEW_TEXT.quotesMove
-        )}
-      </p>
+      <p className="ck-note ck-list-note">{view.waiting ? VIEW_TEXT.waiting : !settled && chosen === 'gap' ? VIEW_TEXT.sortWaits : VIEW_TEXT.quotesMove}</p>
       <Attribution coingecko={!fallback} />
       <div className="ck-columns" aria-hidden="true">
         <span>{VIEW_TEXT.column.token}</span>
@@ -130,7 +116,7 @@ export function Holdings({ view, onRecord, onRefresh }: Props) {
         <span>{VIEW_TEXT.column.sell}</span>
       </div>
       {/* A new list when the order changes by itself, so that rows are replaced and not slid under the reader. */}
-      <ul key={order} className="ck-rows ck-arrive">
+      <ul key={order} ref={list} className="ck-rows ck-arrive">
         {page.map((row) => (
           <Row
             key={row.holding.mint}
@@ -145,7 +131,15 @@ export function Holdings({ view, onRecord, onRefresh }: Props) {
         ))}
       </ul>
       {rows.length > page.length && (
-        <button type="button" className="ck-more" onClick={() => setShown((n) => n + PAGE)}>
+        <button
+          type="button"
+          className="ck-more"
+          onClick={() => {
+            // With nothing left to show the button goes away: the focus moves to the first row it brought.
+            if (rows.length <= shown + PAGE) queueMicrotask(() => list.current?.querySelectorAll<HTMLButtonElement>('.ck-row-top')[shown]?.focus());
+            setShown((n) => n + PAGE);
+          }}
+        >
           {VIEW_TEXT.more(Math.min(PAGE, rows.length - page.length))}
         </button>
       )}

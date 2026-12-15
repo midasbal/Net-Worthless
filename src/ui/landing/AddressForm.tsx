@@ -10,14 +10,17 @@ import { ENTER_TEXT } from '@core/copy/landing';
 import { judgeAddress } from './address-input';
 
 /** `refused`: why an address that arrived in the page's own address was not used. `label`: the placeholder, where it differs. */
-export function AddressForm({ refused, label }: { readonly refused?: keyof typeof ENTER_TEXT.refused; readonly label?: string } = {}) {
+export function AddressForm({ refused, label, onSecret }: { readonly refused?: keyof typeof ENTER_TEXT.refused; readonly label?: string; readonly onSecret?: (kind: 'phrase' | 'secret') => void } = {}) {
   const field = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<string>(refused ? ENTER_TEXT.refused[refused] : '');
   const warned = message === ENTER_TEXT.refused.phrase || message === ENTER_TEXT.refused.secret;
 
   const refuse = (kind: keyof typeof ENTER_TEXT.refused) => {
     setMessage(ENTER_TEXT.refused[kind]);
-    if (field.current && (kind === 'phrase' || kind === 'secret')) field.current.value = '';
+    if (kind === 'phrase' || kind === 'secret') {
+      if (field.current) field.current.value = '';
+      onSecret?.(kind);
+    }
   };
   const onInput = () => {
     const verdict = judgeAddress(field.current?.value ?? '');
